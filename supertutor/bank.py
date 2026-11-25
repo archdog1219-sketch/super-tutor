@@ -48,6 +48,10 @@ def validate_question(q: BankQuestion, pack: ExamPack) -> None:
 
 
 class BankStore:
+    def validate(self, q: BankQuestion) -> None:
+        """Raise ValueError if this question cannot be filed in this bank."""
+        validate_question(q, self._pack)
+
     def __init__(self, db_path: Path, pack: ExamPack):
         self._path = db_path
         self._pack = pack
