@@ -1,0 +1,91 @@
+import pytest
+
+from supersat.bank import BankStore
+from supersat.cbexport import import_cb_export, is_cb_export, parse_fields, split_passage
+from supersat.pack import SAT_PACK
+from tests.pdfutil import make_pdf
+
+RW = (
+    "Question ID: f1bfbed3\nAssessment Test Domain Skill Difficulty\n"
+    "SAT Reading and Writing Information and Ideas Inferences Hard\nQuestion\n"
+    "A long passage that wraps across\nseveral lines of text.\n______\nWhich choice most logically completes the text?\n"
+    "Answer\nA. first choice\nwhich wraps\nB. second choice\nC. third choice\nD. fourth choice\n"
+    "Correct Answer: B\nRationale\nChoice B is the best answer because it fits.\n"
+)
+MATH_GRID = (
+    "Question ID: ac472881\nAssessment Test Domain Skill Difficulty\n"
+    "SAT Math Algebra Linear equations in one\nvariable\nHard\nQuestion\nIn the given equation, what is the value?\n"
+    "Correct Answer: 403\nRationale\nThe correct answer is 403.\n"
+)
+NO_ANSWER_LINE = (
+    "Question ID: e62cfe5f\nAssessment Test Domain Skill Difficulty\nSAT Math Algebra Linear functions Medium\nQuestion\n"
+    "What is the width?\nRationale\nThe correct answer is 2.6. According to the model, it is so.\n"
+)
+CHOICE_NO_LINE = (
+    "Question ID: 11112222\nAssessment Test Domain Skill Difficulty\nSAT Math Geometry and Trigonometry Circles Easy\n"
+    "Question\nWhich is it?\nAnswer\nA.\nB.\nC.\nD.\nRationale\nChoice C is the best answer because of reasons.\n"
+)
+
+
+def test_reading_question_fields_are_read_from_the_page():
+    f = parse_fields(RW)
+    assert (f.record_id, f.section, f.domain, f.skill, f.difficulty) == (
+        "f1bfbed3", "rw", "Information and Ideas", "Inferences", "hard")
+    assert f.correct == "B" and f.choices["A"] == "first choice which wraps" and set(f.choices) == set("ABCD")
+    assert f.rationale.startswith("Choice B is the best answer")
+
+
+def test_math_header_that_wraps_over_lines_is_joined():
+    f = parse_fields(MATH_GRID)
+    assert (f.section, f.domain, f.skill, f.correct) == ("math", "Algebra", "Linear equations in one variable", "403")
+
+
+def test_answer_is_taken_from_the_rationale_when_the_page_has_no_answer_line():
+    assert parse_fields(NO_ANSWER_LINE).correct == "2.6"
+    assert parse_fields(CHOICE_NO_LINE).correct == "C"
+
+
+def test_an_answer_that_lives_only_in_a_picture_is_a_clear_error():
+    page = NO_ANSWER_LINE.replace("The correct answer is 2.6.", "The correct answer is . ")
+    with pytest.raises(ValueError, match="only inside an image"):
+        parse_fields(page)
+
+
+def test_a_page_that_is_not_a_question_is_rejected():
+    with pytest.raises(ValueError):
+        parse_fields("Just some page text")
+
+
+def test_passage_is_the_text_before_the_last_paragraph():
+    body = "line one\nline two\n______\nWhich choice is best?"
+    passage, stem = split_passage(body, [100, 85.7, 71.4, 45.2])  # the last gap is a paragraph break
+    assert passage == "line one line two ______" and stem == "Which choice is best?"
+    assert split_passage("only one\nparagraph", [10, -4.3]) == (None, "only one paragraph")
+
+
+def test_detects_a_college_board_export(tmp_path):
+    assert is_cb_export(make_pdf(tmp_path / "cb.pdf", ["Question ID: abc Assessment Test Domain Skill Difficulty"]))
+    assert not is_cb_export(make_pdf(tmp_path / "other.pdf", ["Some other book"]))
+    assert not is_cb_export(tmp_path / "missing.pdf")
+
+
+def test_importing_a_pdf_adds_questions_without_a_model(tmp_path):
+    store = BankStore(tmp_path / "sat.db", SAT_PACK)
+    pdf = make_pdf(tmp_path / "cb.pdf", ["Question ID: 0a0a0a0a Assessment Test Domain Skill Difficulty SAT Math"])
+    result = import_cb_export(pdf, store, progress=lambda *a: None)
+    # a malformed page is reported, never fatal
+    assert result.added == 0 and result.records == 1 and "page 1" in result.problems[0]
+
+
+def test_a_picture_only_continuation_page_does_not_break_the_import(tmp_path):
+    """A record's second page can hold only an equation (no text); it must be cut, not crash."""
+    import pypdfium2 as pdfium
+
+    from supersat.cbexport import _content_bounds, _Page
+
+    pdf = make_pdf(tmp_path / "blank.pdf", [""])
+    doc = pdfium.PdfDocument(str(pdf))
+    page = doc[0]
+    tp = page.get_textpage()
+    top, bottom = _content_bounds(_Page(0, page, tp, tp.get_text_range()))
+    assert (top, bottom) == (page.get_height(), 0.0)

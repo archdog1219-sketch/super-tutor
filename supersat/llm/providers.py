@@ -1,0 +1,185 @@
+"""One function per AI service. Each takes a ready HTTP client, the key and the model, and returns a ``Completion``.
+
+Every failure becomes an ``LlmUnavailable`` with a plain-English hint that never contains the key.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+from collections.abc import Awaitable, Callable
+import json
+import os
+import shutil
+import tempfile
+from typing import Any
+
+import httpx
+
+from supersat.llm.secrets import redact
+from supersat.llm.types import Completion, LlmUnavailable
+
+Message = dict[str, Any]
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+ANTHROPIC_MAX = 4096
+REASONING_MAX = 8192  # reasoning models spend part of the cap thinking
+
+
+def _b64(png: bytes) -> str:
+    return base64.b64encode(png).decode()
+
+
+def _fail(label: str, status: int, body: str, model: str, key: str) -> LlmUnavailable:
+    try:
+        message = (json.loads(body).get("error") or {}).get("message") or body
+    except (ValueError, AttributeError):
+        message = body
+    message = redact(str(message), key)[:200]
+    if status in (401, 403):
+        return LlmUnavailable("invalid_key", f"{label} rejected the API key. Check it in Settings.")
+    if status == 429:
+        return LlmUnavailable("rate_limited", f"{label} says you've reached a rate or quota limit. Wait a little, or switch provider in Settings.")
+    if status == 404 or (status == 400 and "model" in message.lower()):
+        return LlmUnavailable("other", f"{label} doesn't have a model called '{model}'. Pick another model in Settings.")
+    return LlmUnavailable("other", f"{label} had a problem (HTTP {status}). Try again in a moment. {message}".strip())
+
+
+async def _post(client: httpx.AsyncClient, label: str, url: str, headers: dict[str, str], payload: dict, model: str, key: str) -> dict:
+    try:
+        response = await client.post(url, headers=headers, json=payload)
+    except httpx.TransportError as exc:
+        raise LlmUnavailable("network", f"Couldn't reach {label}. Check your internet connection and try again.") from exc
+    if response.status_code >= 400:
+        raise _fail(label, response.status_code, response.text, model, key)
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise LlmUnavailable("other", f"{label} sent a reply the app couldn't read. Try again.") from exc
+
+
+def _nonempty(label: str, text: str) -> str:
+    if not text.strip():
+        raise LlmUnavailable("other", f"{label} returned an empty reply. Try again.")
+    return text
+
+
+async def call_anthropic(client: httpx.AsyncClient, key: str, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
+    msgs = [dict(m) for m in messages]
+    if images:
+        blocks = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": _b64(images[0])}}]
+        msgs[-1] = {"role": msgs[-1]["role"], "content": [*blocks, {"type": "text", "text": msgs[-1]["content"]}]}
+    data = await _post(
+        client, "Claude", ANTHROPIC_URL,
+        {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+        {"model": model, "max_tokens": ANTHROPIC_MAX, "system": system, "messages": msgs}, model, key,
+    )
+    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+    usage = data.get("usage") or {}
+    return Completion(_nonempty("Claude", text), data.get("model") or model, usage.get("input_tokens"), usage.get("output_tokens"))
+
+
+async def call_openai(client: httpx.AsyncClient, key: str, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
+    msgs: list[Message] = [{"role": "system", "content": system}, *[dict(m) for m in messages]]
+    if images:
+        msgs[-1] = {"role": msgs[-1]["role"], "content": [
+            {"type": "text", "text": msgs[-1]["content"]},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{_b64(images[0])}"}},
+        ]}
+    data = await _post(
+        client, "OpenAI", OPENAI_URL, {"Authorization": f"Bearer {key}", "content-type": "application/json"},
+        {"model": model, "messages": msgs, "max_completion_tokens": REASONING_MAX}, model, key,
+    )
+    try:
+        text = data["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        text = ""
+    usage = data.get("usage") or {}
+    return Completion(_nonempty("OpenAI", text), data.get("model") or model, usage.get("prompt_tokens"), usage.get("completion_tokens"))
+
+
+async def call_gemini(client: httpx.AsyncClient, key: str, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
+    contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in messages]
+    if images:
+        contents[-1]["parts"].insert(0, {"inlineData": {"mimeType": "image/png", "data": _b64(images[0])}})
+    data = await _post(
+        client, "Gemini", GEMINI_URL.format(model=model),
+        {"x-goog-api-key": key, "content-type": "application/json"},  # a header, so the key never appears in a URL or a log
+        {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents, "generationConfig": {"maxOutputTokens": REASONING_MAX}},
+        model, key,
+    )
+    try:
+        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+    except (KeyError, IndexError, TypeError):
+        text = ""
+    usage = data.get("usageMetadata") or {}
+    return Completion(_nonempty("Gemini", text), model, usage.get("promptTokenCount"), usage.get("candidatesTokenCount"))
+
+
+# ---- Claude through the student's own Claude Code sign-in ----------------------------------------------------------
+
+Runner = Callable[[list[str], str, str, dict[str, str]], Awaitable[tuple[int, str, str]]]
+
+
+async def default_runner(argv: list[str], stdin: str, cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=cwd, env=env
+        )
+    except FileNotFoundError:
+        return 127, "", "command not found: claude"
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(stdin.encode()), timeout=180)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return 1, "", "timed out"
+    return proc.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
+
+
+def _flatten(messages: list[Message]) -> str:
+    if len(messages) == 1:
+        return str(messages[0]["content"])
+    turns = "\n\n".join(f"{'Student' if m['role'] == 'user' else 'Tutor'}: {m['content']}" for m in messages)
+    return f"Conversation so far:\n\n{turns}\n\nReply to the student's last message."
+
+
+def _classify_cli(text: str) -> LlmUnavailable:
+    low = text.lower()
+    if "not logged in" in low or "/login" in low or "not signed in" in low or "authenticat" in low:
+        return LlmUnavailable("not_logged_in", "Claude Code isn't signed in. Run `claude` in a terminal, enter /login, then try again.")
+    if "limit" in low and ("usage" in low or "reached" in low or "reset" in low):
+        return LlmUnavailable("usage_limit", "Your Claude usage limit was reached. Wait for it to reset, or switch to another provider in Settings.")
+    if "command not found" in low or "no such file" in low:
+        return LlmUnavailable("not_installed", "Claude Code isn't installed. Install it from claude.com/claude-code, or pick another provider in Settings.")
+    return LlmUnavailable("other", "Claude Code returned an error. Try again; if it keeps happening, run `claude` in a terminal to check it works.")
+
+
+async def call_claude_code(runner: Runner, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
+    if images:
+        raise LlmUnavailable("other", "Claude through your subscription can't read images here. Use an API-key provider to import scanned pages.")
+    # Isolated on purpose: without these flags the CLI loads the student's own plugins, tools and notes into every request
+    # (hundreds of thousands of tokens) and can leak them into the prompt. Prompt goes over stdin, not the command line.
+    argv = [
+        "claude", "-p", "--system-prompt", system, "--model", model, "--tools", "", "--setting-sources", "",
+        "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+        "--exclude-dynamic-system-prompt-sections", "--output-format", "json",
+    ]
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}  # keep it on the subscription
+    workdir = tempfile.mkdtemp(prefix="supersat-")
+    try:
+        code, out, err = await runner(argv, _flatten(messages), workdir, env)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise _classify_cli(err or out) if code != 0 else LlmUnavailable("other", "Claude Code sent a reply the app couldn't read. Try again.") from None
+    if not isinstance(data, dict):
+        raise LlmUnavailable("other", "Claude Code sent a reply the app couldn't read. Try again.")
+    if data.get("is_error") or code != 0:
+        raise _classify_cli(str(data.get("result") or err))
+    usage = data.get("usage") or {}
+    in_tok = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    used = next(iter(data.get("modelUsage") or {}), model)
+    return Completion(_nonempty("Claude", str(data.get("result") or "")), used, in_tok, usage.get("output_tokens"))

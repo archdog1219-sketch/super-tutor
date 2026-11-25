@@ -1,0 +1,12 @@
+Super SAT
+
+Super SAT began as a private fork of HKUDS/DeepTutor (https://github.com/HKUDS/DeepTutor), which is licensed under
+the Apache License 2.0. The study logic, the AI provider layer and the local server in this repository were written
+for Super SAT. Any file in this repository that is derived from DeepTutor keeps its original copyright notice and
+Apache-2.0 header, and is listed below.
+
+Derived files:
+  (none yet)
+
+Super SAT is not affiliated with, endorsed by, or sponsored by the College Board, DECA, MBA Research, HKUDS or the
+DeepTutor project. "SAT" is a registered trademark of the College Board.

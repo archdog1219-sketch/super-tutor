@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lamplight — mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#15182b;--bg2:#1c2040;--ink:#ece8dc;--ink2:#a6a8c0;--lamp:#ffb547;--lamp2:#ffb54733;--ok:#7ad3a2;--bad:#ff8b7b;--line:#2d3358}
+@media (prefers-color-scheme:light){:root{--bg:#f6f2e9;--bg2:#fff;--ink:#1b1e38;--ink2:#5d607a;--line:#e3dcc9;--lamp2:#ffb54744;--ok:#17724a;--bad:#c4412f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;min-height:100vh}
+.shell{display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+.rail{background:var(--bg2);border-right:1px solid var(--line);padding:26px 22px;display:flex;flex-direction:column;gap:26px}
+.brand{display:flex;gap:10px;align-items:center;font:600 24px Newsreader,Georgia,serif;letter-spacing:.01em}
+.brand small{display:block;font:500 12px Manrope;color:var(--ink2);letter-spacing:0}
+.menu{display:flex;gap:4px;flex-wrap:wrap}.menu a{color:var(--ink2);text-decoration:none;font-size:14px;font-weight:600;padding:5px 10px;border-radius:99px}.menu a[aria-current]{background:var(--lamp2);color:var(--lamp)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+.trail h2{font:600 15px Manrope;color:var(--ink2);margin:0 0 14px}
+.trail ol{list-style:none;margin:0;padding:0;position:relative}
+.trail ol::before{content:"";position:absolute;left:13px;top:12px;bottom:12px;width:2px;background:repeating-linear-gradient(var(--line) 0 6px,transparent 6px 12px)}
+.trail li{display:flex;gap:14px;align-items:center;padding:7px 0;position:relative;font-size:15px}
+.lamp{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--bg2);border:2px solid var(--line);font-size:13px;z-index:1}
+.done .lamp{background:var(--lamp);border-color:var(--lamp);color:#2a1c00;box-shadow:0 0 14px var(--lamp2),0 0 2px var(--lamp)}
+.cur .lamp{border-color:var(--lamp);color:var(--lamp);box-shadow:0 0 0 4px var(--lamp2)}
+.cur{font-weight:700}.todo{color:var(--ink2)}
+.quiz .lamp{border-radius:8px}
+.pct{margin-top:auto;border-top:1px solid var(--line);padding-top:16px}.pct b{font:600 40px Newsreader,serif;color:var(--lamp)}.pct span{color:var(--ink2);font-size:13px;margin-left:8px}
+.bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--lamp);width:41%}
+.main{padding:28px clamp(18px,5vw,72px) 80px;position:relative;overflow:hidden}
+.main::before{content:"";position:absolute;inset:-120px 0 auto 25%;height:420px;background:radial-gradient(ellipse at 40% 0,var(--lamp2),transparent 65%);pointer-events:none}
+.demo{display:flex;gap:8px;align-items:center;margin-bottom:26px;font-size:13px;color:var(--ink2);position:relative}
+.demo button{font:600 12px Manrope;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:3px 12px;cursor:pointer}.demo button[aria-pressed=true]{background:var(--lamp);color:#2a1c00;border-color:var(--lamp)}
+.crumb{color:var(--ink2);font-size:14px;margin-bottom:6px;position:relative}.crumb b{color:var(--ink)}
+.stem{font:400 27px/1.5 Newsreader,Georgia,serif;max-width:34em;margin:6px 0 28px;position:relative}
+.stem mark{background:var(--lamp2);color:inherit;border-radius:3px;padding:0 2px;box-shadow:inset 0 -2px 0 var(--lamp)}
+.opts{display:grid;gap:12px;max-width:40em;position:relative}
+.opt{display:flex;gap:16px;align-items:center;padding:15px 18px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);font:500 17px Manrope;color:inherit;text-align:left;cursor:pointer;position:relative;width:100%}
+.opt:hover{border-color:var(--lamp)}
+.k{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--ink2);display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--ink2);flex:none}
+.opt.sel{border-color:var(--lamp);box-shadow:0 0 0 3px var(--lamp2)}.opt.sel .k{background:var(--lamp);color:#2a1c00;border-color:var(--lamp)}
+.opt.out{color:var(--ink2)}.opt.out span.t{text-decoration:line-through;text-decoration-thickness:2px}.opt.out{background:transparent;border-style:dashed}
+.opt.right{border-color:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}.opt.right .k{background:var(--ok);border-color:var(--ok);color:#10261b}
+.opt.wrong{border-color:var(--bad)}.opt.wrong .k{background:var(--bad);border-color:var(--bad);color:#2b0f0b}
+.acts{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;position:relative}
+.btn{font:700 15px Manrope;border-radius:12px;border:1px solid var(--line);padding:11px 20px;background:transparent;color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--lamp);border-color:var(--lamp);color:#2a1c00}
+.card{margin-top:30px;max-width:40em;border-radius:16px;background:var(--bg2);border:1px solid var(--line);padding:22px;position:relative}
+.card.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.v{font:600 28px Newsreader,serif;color:var(--bad);margin:0}
+.why{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.why span{border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-size:13px}.why .on{background:var(--lamp2);border-color:var(--lamp);color:var(--lamp);font-weight:700}
+.expl{font:400 19px/1.7 Newsreader,Georgia,serif;margin:12px 0 0;max-width:36em}
+.chat{display:grid;gap:10px;margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+.msg{padding:10px 14px;border-radius:14px;max-width:34em;font-size:15.5px}.msg.me{margin-left:auto;background:var(--lamp2);border:1px solid var(--lamp)}.msg.ai{background:var(--bg);border:1px solid var(--line)}
+.ask{display:flex;gap:8px}.ask input{flex:1;font:inherit;border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--bg);color:var(--ink)}
+.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:18px;position:relative}
+.sk{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--bg2)}.sk b{font:600 19px Newsreader,serif;display:block}.sk .bar i{width:60%}
+.view{display:none}.view.on{display:block}
+@media (max-width:860px){.shell{grid-template-columns:1fr}.rail{border-right:0;border-bottom:1px solid var(--line)}.trail ol{display:flex;gap:6px;overflow:auto}.trail ol::before{display:none}.trail li span:last-child{display:none}.pct{display:none}}
+@media (prefers-reduced-motion:no-preference){.opt{transition:border-color .15s,box-shadow .15s}}
+[hidden]{display:none!important}</style></head><body>
+<div class="shell">
+<aside class="rail">
+ <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M7 25h20l-4-12H11z" fill="#ffb547"/><path d="M17 13V6" stroke="#ffb547" stroke-width="2.4" stroke-linecap="round"/><path d="M11 29h12" stroke="#ece8dc" stroke-width="2.6" stroke-linecap="round"/><path d="M5 12l3 2M29 12l-3 2M17 3v0" stroke="#ffb547" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg><div>Lamplight<small>SAT study room</small></div></div>
+ <nav class="menu" aria-label="Main"><a href="#" aria-current="page">Practice</a><a href="#">My plan</a><a href="#">Mock test</a><a href="#">Bank</a><a href="#">Settings</a></nav>
+ <div class="trail"><h2>Algebra</h2>
+  <ol>
+   <li class="done"><span class="lamp">✓</span><span>Linear equations</span></li>
+   <li class="done"><span class="lamp">✓</span><span>Linear functions</span></li>
+   <li class="cur"><span class="lamp">3</span><span>Two-variable equations</span></li>
+   <li class="todo quiz"><span class="lamp">⚡</span><span>Checkpoint</span></li>
+   <li class="todo"><span class="lamp">4</span><span>Systems</span></li>
+   <li class="todo"><span class="lamp">5</span><span>Inequalities</span></li>
+   <li class="todo quiz"><span class="lamp">★</span><span>Area test</span></li>
+  </ol></div>
+ <div class="pct"><b>41%</b><span>of the math path</span><div class="bar" role="progressbar" aria-valuenow="41" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+</aside>
+<main class="main">
+ <div class="demo">Mockup state <button data-s="a" aria-pressed="true">Answering</button><button data-s="b" aria-pressed="false">After answering</button><button data-s="c" aria-pressed="false">My plan</button></div>
+ <div class="view on" id="p">
+  <div class="crumb"><b>Two-variable equations</b> · 3 of your last 5 right, one more to finish this skill · Hard</div>
+  <p class="stem">A farm stand sells apples for <mark>$1.20 each</mark> and pears for <mark>$0.90 each</mark>. Mia buys 12 pieces of fruit and pays $12.60. How many apples did she buy?</p>
+  <div class="opts" id="opts">
+   <button class="opt out" data-k="A"><span class="k">A</span><span class="t">4</span></button>
+   <button class="opt" data-k="B"><span class="k">B</span><span class="t">5</span></button>
+   <button class="opt" data-k="C"><span class="k">C</span><span class="t">6</span></button>
+   <button class="opt" data-k="D"><span class="k">D</span><span class="t">8</span></button>
+  </div>
+  <div class="acts" id="acts"><button class="btn pri">Check answer</button><button class="btn">I don't know</button><button class="btn">Cross out</button></div>
+  <div id="after" hidden>
+   <div class="card bad" role="status"><h2 class="v">Wrong</h2><div>The answer is <b>C, 6 apples</b>. You chose B.</div>
+    <div class="why" role="group" aria-label="Why did you miss it"><span>Misread</span><span>Careless slip</span><span class="on">Didn't know the concept</span><span>Ran out of time</span><span>Guessed</span></div>
+    <p class="expl">Call the apples <i>a</i> and the pears 12 − <i>a</i>. The money gives 1.20<i>a</i> + 0.90(12 − <i>a</i>) = 12.60, so 0.30<i>a</i> = 1.80 and <i>a</i> = 6. Averaging the two prices would only work if she bought the same number of each.</p>
+    <div class="chat"><div class="msg me">Why can't I just average the prices?</div><div class="msg ai">$12.60 over 12 pieces is $1.05 each. That sits closer to $1.20 than to $0.90, so she bought more apples than pears — a plain average assumes an even split.</div><div class="ask"><input aria-label="Ask a follow-up" placeholder="Ask the tutor a follow-up"><button class="btn pri">Send</button></div></div>
+   </div>
+   <div class="acts"><button class="btn pri">Next question</button></div>
+  </div>
+ </div>
+ <div class="view" id="h"><h1 style="font:600 36px Newsreader,serif;margin:6px 0">Your plan</h1><p style="color:var(--ink2);max-width:40em">Five areas are ready for their area test. Algebra and Data &amp; Problem-Solving still have open skills.</p>
+  <div class="skills"><div class="sk"><b>Linear equations</b>Done<div class="bar"><i style="width:100%"></i></div></div><div class="sk"><b>Linear functions</b>Done<div class="bar"><i style="width:90%"></i></div></div><div class="sk"><b>Two-variable</b>3 of 5 right<div class="bar"><i></i></div></div><div class="sk"><b>Percentages</b>2 of 5 right<div class="bar"><i style="width:40%"></i></div></div></div></div>
+</main></div>
+<script>
+const $$=s=>[...document.querySelectorAll(s)],$=s=>document.querySelector(s);
+function show(s){$$('.demo button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));$('#p').classList.toggle('on',s!=='c');$('#h').classList.toggle('on',s==='c');
+const a=s==='b';$('#after').hidden=!a;$('#acts').hidden=a;$$('#opts .opt').forEach(o=>{o.classList.remove('sel','right','wrong');if(a){if(o.dataset.k==='C')o.classList.add('right');if(o.dataset.k==='B')o.classList.add('wrong')}else if(o.dataset.k==='B')o.classList.add('sel')})}
+$$('.demo button').forEach(b=>b.onclick=()=>show(b.dataset.s));show('a');
+</script></body></html>

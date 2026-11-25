@@ -1,0 +1,30 @@
+# data and secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+*.db
+*.sqlite
+settings/
+data/
+backups/
+# python
+__pycache__/
+*.pyc
+.venv
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+# node / desktop
+node_modules/
+.next/
+out/
+.local/
+# os / editor
+.DS_Store
+.idea/
+.vscode/
