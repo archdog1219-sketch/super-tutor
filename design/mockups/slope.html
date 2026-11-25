@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slope — mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f3f8f4;--grid:#d9e8de;--ink:#0e3b3a;--ink2:#41615f;--mark:#ffd23f;--ok:#1f7a4d;--bad:#c23b3b;--line:#0e3b3a;--white:#fff}
+@media (prefers-color-scheme:dark){:root{--paper:#0f2322;--grid:#173533;--ink:#e6f2ec;--ink2:#9cb8b1;--line:#e6f2ec;--white:#14302e}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 "Instrument Sans",system-ui,sans-serif;color:var(--ink);background:var(--paper);
+ background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px}
+h1,h2,h3,.brand{font-family:"Bricolage Grotesque",sans-serif;letter-spacing:-.02em;margin:0}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside{padding:22px 18px;border-right:2px solid var(--line);background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(2px)}
+.brand{display:flex;align-items:center;gap:10px;font-size:26px;font-weight:800;margin-bottom:28px}
+nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;margin-bottom:2px}
+nav a[aria-current]{background:var(--mark);font-weight:600;box-shadow:3px 3px 0 var(--line);border:2px solid var(--line);padding:7px 10px}
+nav a:hover:not([aria-current]){background:color-mix(in srgb,var(--mark) 35%,transparent)}
+.who{margin-top:28px;font-size:13px;color:var(--ink2);border-top:2px dashed var(--grid);padding-top:14px}
+main{padding:28px clamp(16px,4vw,48px) 64px;max-width:1040px}
+.tabs{display:inline-flex;gap:0;border:2px solid var(--line);border-radius:999px;overflow:hidden;margin-bottom:22px;background:var(--white)}
+.tabs button{font:inherit;font-weight:600;border:0;background:none;color:var(--ink);padding:7px 16px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.tabs button:focus-visible,a:focus-visible,.row:focus-visible,button:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.panel{background:var(--white);border:2px solid var(--line);border-radius:14px;box-shadow:5px 5px 0 var(--line);padding:22px}
+.title{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.title h1{font-size:30px;font-weight:800}
+.pct{font:800 40px "Bricolage Grotesque";}
+.pct small{font:500 14px "Instrument Sans";color:var(--ink2);margin-left:6px}
+.areas{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+.areas span{border:2px solid var(--line);border-radius:999px;padding:3px 12px;font-weight:500;font-size:14px}
+.areas .on{background:var(--mark);font-weight:700}.areas .done{opacity:.6}
+.graph{width:100%;height:auto;display:block;margin-top:6px}
+.graph text{font:500 12px "Instrument Sans";fill:var(--ink2)}
+.now{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.now b{font:700 18px "Bricolage Grotesque"}
+.bar{flex:1;min-width:180px;height:12px;border:2px solid var(--line);border-radius:99px;overflow:hidden;background:var(--paper)}
+.bar i{display:block;height:100%;background:var(--ink)}
+.hl{background:linear-gradient(transparent 55%,var(--mark) 55%);padding:0 2px}
+.q{margin-top:26px}
+.qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px;flex-wrap:wrap}
+.chip{font-size:13px;font-weight:600;border:2px solid var(--line);border-radius:99px;padding:1px 10px}
+.chip.hard{background:#ffd9d6}
+.stem{font-size:19px;line-height:1.55;margin:4px 0 18px;max-width:62ch}
+.rows{display:grid;gap:10px}
+.row{display:flex;align-items:center;gap:14px;border:2px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--white);cursor:pointer;position:relative;font:inherit;text-align:left;color:inherit;width:100%}
+.row:hover{background:color-mix(in srgb,var(--mark) 30%,var(--white))}
+.row .dot{width:30px;height:30px;border:2px solid var(--line);border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;background:var(--white)}
+.row.sel{background:color-mix(in srgb,var(--mark) 45%,var(--white))}.row.sel .dot{background:var(--ink);color:var(--paper)}
+.row.out{opacity:.55}.row.out::after{content:"";position:absolute;left:10px;right:10px;top:50%;height:2px;background:var(--line)}
+.row.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--white))}.row.right .dot{background:var(--ok);border-color:var(--ok);color:#fff}
+.row.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--white))}.row.wrong .dot{background:var(--bad);border-color:var(--bad);color:#fff}
+.actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btn{font:600 15px "Instrument Sans";border:2px solid var(--line);border-radius:10px;padding:9px 18px;background:var(--white);color:var(--ink);cursor:pointer;box-shadow:3px 3px 0 var(--line)}
+.btn.pri{background:var(--mark)}
+.result{margin-top:22px;border:2px solid var(--bad);border-left-width:10px;border-radius:12px;padding:16px 18px;background:color-mix(in srgb,var(--bad) 7%,var(--white))}
+.result h2{color:var(--bad);font-size:24px}
+.why{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.expl{border-top:2px dashed var(--grid);margin-top:12px;padding-top:12px}
+.chat{margin-top:14px;display:grid;gap:8px}
+.msg{padding:9px 13px;border-radius:12px;max-width:62ch;border:2px solid var(--line)}
+.msg.me{margin-left:auto;background:var(--mark)}.msg.ai{background:var(--white)}
+.ask{display:flex;gap:8px}.ask input{flex:1;font:inherit;border:2px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--white);color:var(--ink)}
+.view{display:none}.view.on{display:block}
+.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:16px}
+.skill{border:2px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--white)}
+.skill b{display:block;font:700 16px "Bricolage Grotesque"}
+.skill .bar{margin-top:8px;height:10px}
+@media (max-width:760px){.app{grid-template-columns:1fr}aside{display:flex;gap:12px;align-items:center;overflow:auto;border-right:0;border-bottom:2px solid var(--line)}.brand{margin:0}.who{display:none}nav{display:flex}}
+@media (prefers-reduced-motion:no-preference){.row{transition:background .12s}}
+[hidden]{display:none!important}</style></head><body>
+<div class="app">
+<aside>
+ <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="31" rx="9" fill="#0e3b3a" stroke="#0e3b3a" stroke-width="2"/><path d="M8 0v34M17 0v34M26 0v34M0 8h34M0 17h34M0 26h34" stroke="#2c6a66" stroke-width=".8" opacity=".7"/><path d="M6 26 L16 20 L22 14 L28 7" stroke="#ffd23f" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28" cy="7" r="3.4" fill="#ffd23f"/></svg>slope</div>
+ <nav aria-label="Main"><a href="#" aria-current="page" data-go="practice">Practice</a><a href="#" data-go="home">My plan</a><a href="#">Mock test</a><a href="#">Question bank</a><a href="#">Settings</a></nav>
+ <div class="who">Signed in with Claude<br>4,113 questions in your bank</div>
+</aside>
+<main>
+ <div class="tabs" role="group" aria-label="Mockup state"><button aria-pressed="true" data-state="answering">Answering</button><button aria-pressed="false" data-state="answered">After answering</button><button aria-pressed="false" data-state="home">My plan</button></div>
+
+ <div class="view on" id="practice">
+  <section class="panel" aria-label="Mastery roadmap">
+   <div class="title"><h1>Algebra</h1><div class="pct">41%<small>of the math path</small></div></div>
+   <div class="areas"><span class="done">Reading &amp; writing ✓</span><span class="on">Algebra</span><span>Advanced Math</span><span>Data &amp; Problem-Solving</span><span>Geometry</span></div>
+   <svg class="graph" viewBox="0 0 760 170" role="img" aria-label="Roadmap: two skills done, working on the third, then a checkpoint, two more skills and the area test">
+    <g stroke="var(--grid)"><path d="M40 20H740M40 60H740M40 100H740M40 140H740"/></g>
+    <path d="M60 128 L170 106 L280 84" stroke="var(--ink)" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M280 84 L390 62 L500 50 L610 36 L710 22" stroke="var(--ink)" stroke-width="3" stroke-dasharray="3 9" fill="none" stroke-linecap="round" opacity=".65"/>
+    <g fill="var(--ink)"><circle cx="60" cy="128" r="9"/><circle cx="170" cy="106" r="9"/></g>
+    <circle cx="280" cy="84" r="13" fill="#ffd23f" stroke="var(--ink)" stroke-width="3"/>
+    <g fill="var(--white)" stroke="var(--ink)" stroke-width="3"><circle cx="500" cy="50" r="9"/><circle cx="610" cy="36" r="9"/></g>
+    <path d="M390 62 l9 -16 l-4 0 l4 -14 l-12 18 l5 0z" transform="translate(-6 8)" fill="#ffd23f" stroke="var(--ink)" stroke-width="2"/>
+    <path d="M710 8l5 11 12 1-9 8 3 12-11-7-11 7 3-12-9-8 12-1z" fill="var(--white)" stroke="var(--ink)" stroke-width="3" transform="translate(0 -2)"/>
+    <g text-anchor="middle"><text x="60" y="160">Linear equations</text><text x="170" y="160">Linear functions</text><text x="280" y="160" style="font-weight:700;fill:var(--ink)">Two-variable</text><text x="390" y="160">Checkpoint</text><text x="500" y="160">Systems</text><text x="610" y="160">Inequalities</text><text x="710" y="160">Area test</text></g>
+   </svg>
+   <div class="now"><span>Now: <b>Linear equations in two variables</b></span><div class="bar" role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" aria-label="This skill"><i style="width:75%"></i></div><span>3 of your last 5 right — <span class="hl">need 4</span></span></div>
+  </section>
+
+  <section class="q" aria-label="Question">
+   <div class="qhead"><span>Algebra · Linear equations in two variables</span><span class="chip hard">Hard</span></div>
+   <p class="stem">A farm stand sells apples for $1.20 each and pears for $0.90 each. Mia buys 12 pieces of fruit and pays $12.60. How many apples did she buy?</p>
+   <div class="rows" id="rows">
+    <button class="row out" data-k="A"><span class="dot">A</span>4</button>
+    <button class="row" data-k="B"><span class="dot">B</span>5</button>
+    <button class="row" data-k="C"><span class="dot">C</span>6</button>
+    <button class="row" data-k="D"><span class="dot">D</span>8</button>
+   </div>
+   <div class="actions" id="act"><button class="btn pri">Check answer</button><button class="btn">I don't know</button><button class="btn">Cross out answers</button></div>
+   <div id="after" hidden>
+    <div class="result" role="status"><h2>Wrong</h2><p>Correct answer: <b>C, 6 apples</b>. You picked B.</p>
+     <div class="why" role="group" aria-label="Why did you miss it"><span class="chip">Misread</span><span class="chip">Careless slip</span><span class="chip" style="background:var(--mark)">Didn't know the concept ✓</span><span class="chip">Ran out of time</span><span class="chip">Guessed</span></div>
+     <div class="expl"><b>Here's the idea.</b> Call the apples <i>a</i> and the pears <i>12 − a</i>. Then 1.20<i>a</i> + 0.90(12 − <i>a</i>) = 12.60, which simplifies to 0.30<i>a</i> + 10.80 = 12.60, so <i>a</i> = 6. Averaging the two prices only works when she buys the same number of each.</div>
+     <div class="chat"><div class="msg me">Why can't I just average the prices?</div><div class="msg ai">Averaging assumes half apples, half pears. The total tells you she paid $1.05 per fruit on average, which is closer to the apple price. That's why it's more than 6 pears' worth of apples.</div><div class="ask"><input aria-label="Ask a follow-up" placeholder="Ask the tutor a follow-up"><button class="btn pri">Send</button></div></div>
+     <div class="actions"><button class="btn pri">Next question</button></div>
+    </div>
+   </div>
+  </section>
+ </div>
+
+ <div class="view" id="home">
+  <section class="panel"><div class="title"><h1>Your plan</h1><div class="pct">79%<small>course mastery</small></div></div>
+   <p>Five areas are ready for their area test. Algebra and Data &amp; Problem-Solving still have open skills.</p>
+   <div class="skills">
+    <div class="skill"><b>Linear equations</b>Done · 5 of 5<div class="bar"><i style="width:100%"></i></div></div>
+    <div class="skill"><b>Linear functions</b>Done · 4 of 5<div class="bar"><i style="width:90%"></i></div></div>
+    <div class="skill"><b>Two-variable</b>3 of 5 right<div class="bar"><i style="width:60%"></i></div></div>
+    <div class="skill"><b>Percentages</b>Open · 2 of 5<div class="bar"><i style="width:40%"></i></div></div>
+   </div></section>
+ </div>
+</main></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function show(state){
+ $$('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.state===state));
+ $('#home').classList.toggle('on',state==='home');$('#practice').classList.toggle('on',state!=='home');
+ const answered=state==='answered';$('#after').hidden=!answered;$('#act').hidden=answered;
+ $$('#rows .row').forEach(r=>{r.classList.remove('sel','right','wrong');if(answered){if(r.dataset.k==='C')r.classList.add('right');if(r.dataset.k==='B')r.classList.add('wrong')}else if(r.dataset.k==='B')r.classList.add('sel')});
+ $$('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.go===(state==='home'?'home':'practice')));
+}
+$$('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.state));show('answering');
+</script></body></html>

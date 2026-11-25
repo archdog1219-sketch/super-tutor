@@ -1,0 +1,581 @@
+"""HTTP contract of /api. Models are faked; nothing here calls Claude."""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import pytest
+
+from supersat import api as sat_router
+from supersat import profile as sat_profile
+from supersat.bank import BankQuestion, Choice
+from supersat.llm import LlmUnavailable, Completion, DeepNotConfirmed
+from supersat.services import build_services
+
+HISTORY = json.dumps({
+    "schema": "sat-history/v1", "source": "compass",
+    "attempts": [{"test_or_set": "T1", "section": "math", "domain": "Algebra", "skill": "Linear functions",
+                  "correct": False, "student_answer": "A", "correct_answer": "B"}],
+})
+
+
+def question(qid="q1", skill="linear-functions"):
+    return BankQuestion(id=qid, skill_id=skill, kind="mcq", stem_latex="Solve $x+1=2$.", key="B", source="t",
+                        choices=[Choice(label=c, text_latex=c) for c in "ABCD"])
+
+
+class FakeLLM:
+    def __init__(self, text="Because $x=1$.", exc=None):
+        self.text, self.exc = text, exc
+
+    async def __call__(self, task, system, messages, **kw):
+        if self.exc:
+            raise self.exc
+        return Completion(text=self.text, model="haiku", input_tokens=1, output_tokens=1)
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(sat_profile, "_profile_path", lambda: tmp_path / "profile.json")
+    holder = {"llm": FakeLLM()}
+    services = build_services(tmp_path / "sat.db", llm=lambda *a, **k: holder["llm"](*a, **k))
+    app = FastAPI()
+    app.include_router(sat_router.router, prefix="/api")
+    app.dependency_overrides[sat_router.get_services] = lambda: services
+    return TestClient(app), services, holder
+
+
+def test_profile_round_trips(env):
+    client, *_ = env
+    first = client.get("/api/profile").json()
+    assert first["onboarded"] is False and first["tutor_style"] == "coach" and "claude" not in first
+    client.post("/api/profile", json={"onboarded": True, "source": "compass"})
+    again = client.get("/api/profile").json()
+    assert (again["onboarded"], again["source"]) == (True, "compass")
+
+
+def test_handoff_prompt(env):
+    client, *_ = env
+    assert "sat-history/v1" in client.get("/api/handoff-prompt", params={"source": "compass"}).json()["prompt"]
+    assert client.get("/api/handoff-prompt", params={"source": "nope"}).status_code == 422
+
+
+def test_history_preview_then_commit(env):
+    client, services, _ = env
+    good = client.post("/api/history/preview", json={"text": "```json\n" + HISTORY + "\n```"}).json()
+    assert good["ok"] is True and good["preview"]["total"] == 1 and good["fix_prompt"] is None
+    assert client.post("/api/history/commit", json={"text": HISTORY}).json() == {"inserted": 1}
+    assert client.post("/api/history/commit", json={"text": HISTORY}).json() == {"inserted": 0}
+    assert len(services.attempts.all()) == 1
+
+
+def test_garbage_history_returns_a_fix_prompt(env):
+    client, *_ = env
+    bad = client.post("/api/history/preview", json={"text": "{ nope"}).json()
+    assert bad["ok"] is False and bad["errors"] and "corrected JSON" in bad["fix_prompt"]
+    assert client.post("/api/history/commit", json={"text": "{ nope"}).status_code == 422
+
+
+def test_practice_never_leaks_the_key_and_records_the_attempt(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    nxt = client.post("/api/practice/next", json={"skill_ids": [], "exclude": []}).json()
+    assert nxt["id"] == "q1" and "key" not in nxt
+    wrong = client.post("/api/practice/answer", json={"question_id": "q1", "answer": "A", "time_seconds": 12}).json()
+    assert (wrong["correct"], wrong["correct_answer"]) == (False, "B")
+    right = client.post("/api/practice/answer", json={"question_id": "q1", "answer": "b", "time_seconds": 9}).json()
+    assert right["correct"] is True
+    assert [a.correct for a in services.attempts.all()] == [False, True]
+
+
+def test_empty_bank_is_a_clear_404(env):
+    client, *_ = env
+    r = client.post("/api/practice/next", json={"skill_ids": [], "exclude": []})
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "bank_empty"
+
+
+def test_explain_requires_an_answer_and_returns_linted_text(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    assert client.post("/api/practice/explain", json={"question_id": "q1", "answer": ""}).status_code == 422
+    ok = client.post("/api/practice/explain", json={"question_id": "q1", "answer": "A"}).json()
+    assert ok["text"] == "Because $x=1$." and ok["cached"] is False
+
+
+def test_explain_surfaces_a_logged_out_cli_as_503_with_a_hint(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = FakeLLM(exc=LlmUnavailable("not_logged_in", "Run claude and /login"))
+    r = client.post("/api/practice/explain", json={"question_id": "q1", "answer": "A"})
+    assert r.status_code == 503
+    assert r.json()["detail"] == {"code": "not_logged_in", "hint": "Run claude and /login"}
+
+
+def test_unconfirmed_plan_is_a_409(env):
+    client, _, holder = env
+    holder["llm"] = FakeLLM(exc=DeepNotConfirmed("plan"))
+    r = client.post("/api/plan", json={"force": False, "confirmed": False})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "deep_confirmation_required"
+
+
+def test_diagnostic_and_skillmap(env):
+    client, services, _ = env
+    services.bank.add_many([question("a"), question("b", "circles")])
+    diag = client.post("/api/diagnostic").json()
+    assert {q["id"] for q in diag["questions"]} == {"a", "b"} and "linear-functions" not in diag["missing_skills"]
+    assert all("key" not in q for q in diag["questions"])
+    rows = client.get("/api/skillmap").json()["skills"]
+    assert len(rows) == 29 and {"id", "name", "domain", "accuracy", "confidence", "n"} <= set(rows[0])
+
+
+def test_bank_import_preview_and_commit(env, monkeypatch):
+    client, services, _ = env
+
+    async def fake_parse(path, llm=None, **kw):
+        from supersat.bankimport import BankImportPreview
+
+        return BankImportPreview(questions=[question("up1")], problems=["page 2: bad"], pages_via_vision=0)
+
+    monkeypatch.setattr(sat_router, "parse_bank_pdf", fake_parse)
+    r = client.post("/api/bank/import/preview", files={"file": ("bank.pdf", b"%PDF-1.4", "application/pdf")})
+    body = r.json()
+    assert r.status_code == 200 and len(body["questions"]) == 1 and body["problems"] == ["page 2: bad"]
+    committed = client.post("/api/bank/import/commit", json={"questions": body["questions"]}).json()
+    assert committed == {"inserted": 1} and client.get("/api/bank/counts").json() == {"linear-functions": 1}
+
+
+def test_usage_starts_empty(env):
+    client, *_ = env
+    assert client.get("/api/usage").json() == {}
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def test_whiteboard_draw_returns_a_spec(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = FakeLLM(text=json.dumps({"elements": [{"t": "point", "label": "A", "x": 0, "y": 0}]}))
+    r = client.post("/api/whiteboard/draw", json={"question_id": "q1", "instruction": "show it"})
+    assert r.status_code == 200 and r.json()["spec"]["elements"][0]["label"] == "A"
+
+
+def test_whiteboard_draw_failure_is_a_clear_502(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = FakeLLM(text="not json")
+    r = client.post("/api/whiteboard/draw", json={"question_id": "q1"})
+    assert r.status_code == 502 and r.json()["detail"]["code"] == "diagram_failed"
+
+
+def test_whiteboard_review_sends_the_image_and_returns_feedback(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = FakeLLM(text="Nice start; check the radius.")
+    r = client.post(
+        "/api/whiteboard/review",
+        data={"question_id": "q1", "summary": "Board: 2 strokes", "note": "is this right?"},
+        files={"image": ("board.png", PNG, "image/png")},
+    )
+    assert r.status_code == 200 and r.json() == {"text": "Nice start; check the radius."}
+
+
+def test_whiteboard_review_rejects_non_png_uploads(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    r = client.post(
+        "/api/whiteboard/review",
+        data={"question_id": "q1", "summary": "x"},
+        files={"image": ("board.png", b"<html>nope</html>", "image/png")},
+    )
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "invalid_image"
+
+
+def test_whiteboard_review_unknown_question_is_404(env):
+    client, *_ = env
+    r = client.post(
+        "/api/whiteboard/review",
+        data={"question_id": "missing", "summary": "x"},
+        files={"image": ("board.png", PNG, "image/png")},
+    )
+    assert r.status_code == 404
+
+
+def test_practice_skips_answered_questions_and_recycles_when_all_are_done(env):
+    client, services, _ = env
+    services.bank.add_many([question("q1"), question("q2")])
+    ask = lambda: client.post("/api/practice/next", json={"skill_ids": [], "exclude": []}).json()["id"]
+    first = ask()
+    client.post("/api/practice/answer", json={"question_id": first, "answer": "B"})
+    second = ask()
+    assert second != first
+    client.post("/api/practice/answer", json={"question_id": second, "answer": "B"})
+    assert ask() in {"q1", "q2"}  # everything answered: recycle, not bank_empty
+
+
+def test_whole_pdf_import_runs_as_a_polled_job(env, monkeypatch):
+    import time
+
+    from supersat.bankimport import BankImportPreview
+
+    client, services, _ = env
+
+    async def fake_parse(path, llm, **kw):
+        kw["progress"](1, 1, BankImportPreview(questions=[question("j1")]))
+        return BankImportPreview(questions=[question("j1")], problems=[], pages_via_vision=0)
+
+    monkeypatch.setattr("supersat.bankjobs.parse_bank_pdf", fake_parse)
+    files = {"file": ("big.pdf", b"%PDF-1.4", "application/pdf")}
+    with client:
+        needs = client.post("/api/bank/import/start", files=files)
+        assert needs.status_code == 409 and needs.json()["detail"]["code"] == "deep_confirmation_required"
+        job_id = client.post("/api/bank/import/start?confirmed_opus=true", files=files).json()["job_id"]
+        for _ in range(100):
+            view = client.get(f"/api/bank/import/jobs/{job_id}").json()
+            if view["state"] != "running":
+                break
+            time.sleep(0.02)
+    assert view["state"] == "done" and view["found"] == 1 and view["questions"][0]["id"] == "j1"
+    assert client.get("/api/bank/import/jobs/nope").status_code == 404
+
+
+def test_official_rationale_and_picture_come_back_with_the_answer(env):
+    client, services, _ = env
+    q = question("cb1")
+    q.rationale_text = "Choice B is correct because it is."
+    q.question_image = True
+    q.choices = [Choice(label=c, text_latex="") for c in "ABCD"]
+    services.bank.add_with_images([(q, {"question": b"\x89PNG-q"})])
+    nxt = client.post("/api/practice/next", json={"skill_ids": [], "exclude": []}).json()
+    assert nxt["image"] is True and nxt["stem_latex"] == "Solve $x+1=2$."
+    done = client.post("/api/practice/answer", json={"question_id": "cb1", "answer": "B"}).json()
+    assert done["rationale_text"] == "Choice B is correct because it is." and done["rationale_image"] is False
+    img = client.get("/api/bank/image/cb1/question")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content == b"\x89PNG-q"
+    assert client.get("/api/bank/image/cb1/rationale").status_code == 404
+    assert client.get("/api/bank/image/cb1/other").status_code == 422
+
+
+def test_college_board_export_needs_no_confirmation_and_reports_what_was_added(env, monkeypatch):
+    import time
+
+    from supersat.cbexport import CbResult
+
+    client, services, _ = env
+    monkeypatch.setattr(sat_router, "is_cb_export", lambda path: True)
+
+    def fake_import(path, store, *, progress=None, cancel=None):
+        progress(10, 10, 7)
+        return CbResult(added=7, records=8, problems=["page 4 (Question ID: x): bad"])
+
+    monkeypatch.setattr("supersat.bankjobs.import_cb_export", fake_import)
+    files = {"file": ("export.pdf", b"%PDF-1.4", "application/pdf")}
+    with client:
+        started = client.post("/api/bank/import/start", files=files)  # no confirmed_opus
+        assert started.status_code == 200
+        job_id = started.json()["job_id"]
+        for _ in range(100):
+            view = client.get(f"/api/bank/import/jobs/{job_id}").json()
+            if view["state"] != "running":
+                break
+            time.sleep(0.02)
+    assert view["state"] == "done" and view["added"] == 7 and view["found"] == 7
+    assert view["problems"] == ["page 4 (Question ID: x): bad"] and view["questions"] is None
+
+
+# ---- tutor style, mistake reasons, domain mastery --------------------------
+
+def test_tutor_style_is_saved_in_the_profile_and_reaches_the_explanation(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    assert client.get("/api/profile").json()["tutor_style"] == "coach"
+    assert client.post("/api/profile", json={"tutor_style": "strict"}).json()["tutor_style"] == "strict"
+    assert client.post("/api/profile", json={"tutor_style": "pirate"}).status_code == 422
+    seen = []
+
+    class Spy(FakeLLM):
+        async def __call__(self, task, system, messages, **kw):
+            seen.append(system)
+            return await super().__call__(task, system, messages, **kw)
+
+    holder["llm"] = Spy()
+    client.post("/api/practice/explain", json={"question_id": "q1", "answer": "A"})
+    assert "terse" in seen[0]
+
+
+def test_a_wrong_answer_can_be_tagged_with_a_reason_and_shows_in_the_summary(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    wrong = client.post("/api/practice/answer", json={"question_id": "q1", "answer": "A"}).json()
+    assert wrong["attempt_id"]
+    ok = client.post("/api/practice/mistake", json={"attempt_id": wrong["attempt_id"], "reason": "misread"})
+    assert ok.status_code == 200
+    summary = client.get("/api/mistakes").json()
+    assert summary["by_reason"] == {"misread": 1} and summary["reasons"]["misread"]
+    assert client.post("/api/practice/mistake", json={"attempt_id": wrong["attempt_id"], "reason": "x"}).status_code == 422
+    assert client.post("/api/practice/mistake", json={"attempt_id": "nope", "reason": "guess"}).status_code == 404
+
+
+def _answer_n(client, qid, answers):
+    for a in answers:
+        client.post("/api/practice/answer", json={"question_id": qid, "answer": a})
+
+
+# ---- follow-up chat about an explanation ------------------------------------
+
+class Spy(FakeLLM):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.calls = []
+
+    async def __call__(self, task, system, messages, **kw):
+        self.calls.append((task, system, messages, kw))
+        return await super().__call__(task, system, messages, **kw)
+
+
+def test_chat_answers_a_follow_up_with_the_question_and_explanation_in_view(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = spy = Spy(text="Because you subtract 1 from both sides: $x=1$.")
+    r = client.post("/api/practice/chat", json={
+        "question_id": "q1", "answer": "A", "explanation": "Subtract 1 from both sides.",
+        "history": [{"role": "user", "content": "why?"}, {"role": "assistant", "content": "Because."}],
+        "message": "Why subtract and not add?",
+    })
+    assert r.status_code == 200 and "subtract 1" in r.json()["text"]
+    task, system, messages, _ = spy.calls[0]
+    assert task.value == "tutor_chat"
+    prompt = messages[-1]["content"]
+    for needle in ("Solve $x+1=2$.", "Subtract 1 from both sides.", "why?", "Because.", "Why subtract and not add?"):
+        assert needle in prompt
+    assert "wrote the explanation" in system
+
+
+def test_chat_uses_the_chosen_tutor_style(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    client.post("/api/profile", json={"tutor_style": "strict"})
+    holder["llm"] = spy = Spy()
+    client.post("/api/practice/chat", json={"question_id": "q1", "answer": "A", "explanation": "e", "message": "huh?"})
+    assert "terse" in spy.calls[0][1].lower()
+
+
+def test_chat_rejects_empty_unknown_and_oversized_input(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    base = {"question_id": "q1", "answer": "A", "explanation": "e"}
+    assert client.post("/api/practice/chat", json={**base, "message": "   "}).status_code == 422
+    assert client.post("/api/practice/chat", json={**base, "message": "x" * 2001}).status_code == 422
+    assert client.post("/api/practice/chat", json={**base, "message": "hi", "history": [{"role": "system", "content": "x"}]}).status_code == 422
+    assert client.post("/api/practice/chat", json={**base, "question_id": "nope", "message": "hi"}).status_code == 404
+
+
+def test_chat_reports_claude_being_unavailable(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = FakeLLM(exc=LlmUnavailable("usage_limit", "Limit reached"))
+    r = client.post("/api/practice/chat", json={"question_id": "q1", "answer": "A", "explanation": "e", "message": "hi"})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "usage_limit"
+
+
+# ---- answer rows cut from a question picture ---------------------------------
+
+def _split_picture():
+    from tests.test_splitimg import picture, png
+
+    return png(picture()[0])
+
+
+def _image_question(qid="img1"):
+    q = question(qid)
+    q.question_image = True
+    q.choices = [Choice(label=c, text_latex="") for c in "ABCD"]
+    return q
+
+
+def test_a_splittable_picture_is_offered_as_separate_answer_rows(env):
+    client, services, _ = env
+    services.bank.add_with_images([(_image_question(), {"question": _split_picture()})])
+    nxt = client.post("/api/practice/next", json={}).json()
+    assert nxt["image"] is True and nxt["choice_images"] is True
+    for part in ("stem", "A", "B", "C", "D"):
+        r = client.get(f"/api/bank/image/img1/question/{part}")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content[:4] == b"\x89PNG"
+    assert client.get("/api/bank/image/img1/question/E").status_code == 422
+
+
+def test_an_unsplittable_picture_falls_back_to_the_whole_image(env):
+    client, services, _ = env
+    services.bank.add_with_images([(_image_question(), {"question": b"\x89PNG-q"})])
+    nxt = client.post("/api/practice/next", json={}).json()
+    assert nxt["image"] is True and nxt["choice_images"] is False
+
+
+def test_a_text_question_never_claims_answer_rows(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    assert client.post("/api/practice/next", json={}).json()["choice_images"] is False
+
+
+# ---- mastery roadmap, quizzes and hard-weighted practice ---------------------
+
+def q(qid, skill, difficulty="medium"):
+    item = question(qid, skill)
+    item.difficulty = difficulty
+    return item
+
+
+def test_mastery_returns_the_track_in_order_with_items_current_area_and_percent(env):
+    client, services, _ = env
+    data = client.get("/api/mastery", params={"track": "math"}).json()
+    assert data["track"] == "math" and data["current"] == "algebra" and data["course_percent"] == 0
+    assert [d["id"] for d in data["domains"]] == ["algebra", "advanced-math", "problem-solving-and-data-analysis", "geometry-and-trigonometry"]
+    alg = data["domains"][0]
+    assert alg["status"] == "new" and alg["current_skill"] == "linear-equations-in-one-variable"
+    assert [i["kind"] for i in alg["items"]] == ["skill"] * 3 + ["checkpoint"] + ["skill"] * 2 + ["test"]
+    assert len(client.get("/api/mastery", params={"track": "rw"}).json()["domains"]) == 4
+    assert len(client.get("/api/mastery").json()["domains"]) == 8
+    assert client.get("/api/mastery", params={"track": "science"}).status_code == 422
+
+
+def test_practice_works_on_the_current_skill_of_the_current_area(env):
+    client, services, _ = env
+    services.bank.add_many([q("a1", "linear-equations-in-one-variable"), q("a2", "linear-functions"), q("g1", "circles")])
+    for _ in range(10):
+        assert client.post("/api/practice/next", json={"track": "math"}).json()["id"] == "a1"
+    _answer_n(client, "a1", ["B"] * 5)                     # the first skill is now done
+    mastery = client.get("/api/mastery", params={"track": "math"}).json()["domains"][0]
+    assert mastery["current_skill"] == "linear-functions"
+    assert client.post("/api/practice/next", json={"track": "math"}).json()["id"] == "a2"
+
+
+def test_choosing_an_area_on_the_roadmap_overrides_the_current_one(env):
+    client, services, _ = env
+    services.bank.add_many([q("a1", "linear-equations-in-one-variable"), q("g1", "area-and-volume")])
+    got = client.post("/api/practice/next", json={"track": "math", "domain_id": "geometry-and-trigonometry"}).json()
+    assert got["id"] == "g1"
+
+
+def test_a_track_never_serves_the_other_section_and_an_empty_one_reports_bank_empty(env):
+    client, services, _ = env
+    services.bank.add_many([q("m1", "linear-functions"), q("w1", "transitions")])
+    for _ in range(5):
+        assert client.post("/api/practice/next", json={"track": "math"}).json()["id"] == "m1"
+        assert client.post("/api/practice/next", json={"track": "rw"}).json()["id"] == "w1"
+    services.bank.add_many([q("only-math", "linear-equations-in-one-variable")])
+    empty = env[1].bank  # noqa: F841
+    r = client.post("/api/practice/next", json={"track": "rw", "exclude": ["w1"]})
+    assert r.status_code == 200 and r.json()["id"] == "w1"       # recycled rather than leaking a math question
+
+
+def test_questions_carry_their_topic_and_area_names(env):
+    client, services, _ = env
+    services.bank.add_many([q("a1", "linear-functions")])
+    nxt = client.post("/api/practice/next", json={}).json()
+    assert nxt["skill_name"] == "Linear functions" and nxt["domain_name"] == "Algebra"
+
+
+def test_practice_leans_hard(env):
+    client, services, _ = env
+    services.bank.add_many([q("h", "linear-functions", "hard"), q("e", "linear-functions", "easy"), q("m", "linear-functions", "medium")])
+    hard = sum(client.post("/api/practice/next", json={"skill_ids": ["linear-functions"]}).json()["id"] == "h" for _ in range(300))
+    assert hard >= 120      # at least ~40% hard where a flat pick would give a third
+
+
+def _bank_for_quiz(services, skill="linear-equations-in-one-variable", hard=8, medium=4, easy=4):
+    tag = skill[:3] + skill[-3:]
+    items = ([q(f"h{i}-{tag}", skill, "hard") for i in range(hard)] + [q(f"m{i}-{tag}", skill, "medium") for i in range(medium)]
+             + [q(f"e{i}-{tag}", skill, "easy") for i in range(easy)])
+    services.bank.add_many(items)
+
+
+def test_checkpoint_quiz_is_five_hard_leaning_questions_without_answers(env):
+    client, services, _ = env
+    for sk in ("linear-equations-in-one-variable", "linear-functions", "linear-equations-in-two-variables"):
+        _bank_for_quiz(services, sk) if sk == "linear-functions" else services.bank.add_many([q(f"{sk}{i}", sk, "hard") for i in range(3)])
+    r = client.post("/api/quiz/start", json={"quiz_id": "algebra:cp1"}).json()
+    assert r["n"] == 5 and r["pass_needed"] == 4 and len(r["questions"]) == 5 and "checkpoint" in r["title"]
+    assert all("key" not in x for x in r["questions"])
+    assert client.post("/api/quiz/start", json={"quiz_id": "algebra:cp9"}).status_code == 404
+
+
+def test_area_test_is_ten_questions_seven_hard_when_the_bank_has_them(env):
+    client, services, _ = env
+    for sk in ["linear-equations-in-one-variable", "linear-functions"]:
+        _bank_for_quiz(services, sk, hard=6, medium=3, easy=3)
+    r = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
+    ids = [x["id"] for x in r["questions"]]
+    assert len(ids) == 10 and len(set(ids)) == 10 and sum(i.startswith("h") for i in ids) >= 7
+
+
+def test_a_quiz_with_a_thin_bank_still_runs_with_what_exists_and_scales_the_pass_mark(env):
+    client, services, _ = env
+    services.bank.add_many([q(f"x{i}", "linear-functions", "hard") for i in range(5)])
+    r = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
+    assert r["n"] == 5 and r["pass_needed"] == 4      # 8 of 10 scaled to 5 questions
+
+
+def test_a_quiz_with_no_questions_is_bank_empty(env):
+    client, *_ = env
+    r = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"})
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "bank_empty"
+
+
+def test_submitting_a_passing_quiz_records_attempts_masters_the_area_and_moves_on(env):
+    client, services, _ = env
+    for sk in ["linear-equations-in-one-variable", "linear-functions"]:
+        _bank_for_quiz(services, sk, hard=6, medium=3, easy=3)
+    start = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
+    answers = [{"question_id": x["id"], "answer": "B"} for x in start["questions"]]          # B is the key
+    done = client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": answers}).json()
+    assert (done["correct"], done["n"], done["passed"], done["needed"]) == (10, 10, True, 8)
+    assert all(r["correct"] and r["correct_answer"] == "B" for r in done["results"])
+    assert len([a for a in services.attempts.all() if a.source == "quiz"]) == 10
+    after = client.get("/api/mastery", params={"track": "math"}).json()
+    assert after["domains"][0]["status"] == "mastered" and after["current"] == "advanced-math" and after["course_percent"] > 0
+
+
+def test_a_failed_quiz_does_not_master_and_a_retry_can_still_pass(env):
+    client, services, _ = env
+    _bank_for_quiz(services, "linear-functions", hard=6, medium=3, easy=3)
+    start = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
+    bad = [{"question_id": x["id"], "answer": "A"} for x in start["questions"]]
+    done = client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": bad}).json()
+    assert done["passed"] is False and done["correct"] == 0
+    assert client.get("/api/mastery", params={"track": "math"}).json()["domains"][0]["status"] != "mastered"
+    good = [{"question_id": x["id"], "answer": "B"} for x in start["questions"]]
+    assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": good}).json()["passed"] is True
+
+
+def test_quiz_submit_rejects_bad_input(env):
+    client, services, _ = env
+    services.bank.add_many([q("x", "linear-functions")])
+    assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": []}).status_code == 422
+    assert client.post("/api/quiz/submit", json={"quiz_id": "nope:test", "answers": [{"question_id": "x", "answer": "B"}]}).status_code == 404
+    assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": [{"question_id": "ghost", "answer": "B"}]}).status_code == 404
+
+
+def test_skipping_an_area_moves_the_roadmap_on_and_resuming_brings_it_back(env):
+    client, *_ = env
+    assert client.get("/api/mastery", params={"track": "math"}).json()["current"] == "algebra"
+    client.post("/api/mastery/skip", json={"domain_id": "algebra"})
+    after = client.get("/api/mastery", params={"track": "math"}).json()
+    assert after["current"] == "advanced-math" and after["domains"][0]["status"] == "skipped"
+    client.post("/api/mastery/unskip", json={"domain_id": "algebra"})
+    assert client.get("/api/mastery", params={"track": "math"}).json()["current"] == "algebra"
+    assert client.post("/api/mastery/skip", json={"domain_id": "nope"}).status_code == 404
+
+
+def test_dont_know_counts_as_a_miss_and_still_gets_an_explanation_and_chat(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    done = client.post("/api/practice/answer", json={"question_id": "q1", "answer": "IDK", "time_seconds": 4}).json()
+    assert done["correct"] is False and done["correct_answer"] == "B" and done["attempt_id"]
+    assert [a.correct for a in services.attempts.all()] == [False]
+    holder["llm"] = spy = Spy(text="It is B.")
+    assert client.post("/api/practice/explain", json={"question_id": "q1", "answer": "IDK"}).status_code == 200
+    assert "did not know" in spy.calls[0][2][-1]["content"]
+    chat = client.post("/api/practice/chat", json={"question_id": "q1", "answer": "IDK", "explanation": "e", "message": "why B?"})
+    assert chat.status_code == 200 and "did not know" in spy.calls[1][2][-1]["content"]

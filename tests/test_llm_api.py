@@ -1,0 +1,139 @@
+"""Settings endpoints for choosing the AI service and handling API keys."""
+
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import httpx
+import pytest
+
+from supersat import llm_api
+from supersat.llm import settings as llm_settings
+from supersat.llm.secrets import SecretStore
+from supersat.llm.status import ClaudeStatus
+
+KEY = "sk-test-1234567890abcdefghijklmnop"
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm_settings, "_path", lambda: tmp_path / "llm.json")
+    monkeypatch.setattr(llm_api, "check_claude_code", lambda: ClaudeStatus(True, True, "Signed in to Claude Code."))
+    secrets = SecretStore(tmp_path, env={}, keyring_backend=None)
+    holder = {"handler": lambda req: httpx.Response(200, json={})}
+    app = FastAPI()
+    app.include_router(llm_api.router, prefix="/api")
+    app.dependency_overrides[llm_api.get_secrets] = lambda: secrets
+    app.dependency_overrides[llm_api.get_http] = lambda: httpx.AsyncClient(transport=httpx.MockTransport(lambda r: holder["handler"](r)))
+    return TestClient(app), secrets, holder
+
+
+def test_lists_the_launch_providers_with_defaults_and_key_status(env):
+    client, *_ = env
+    data = client.get("/api/llm").json()
+    assert data["provider"] == "claude_code" and data["pin_tier"] is None
+    ids = [p["id"] for p in data["providers"]]
+    assert ids == ["claude_code", "anthropic", "openai", "gemini"]
+    openai = next(p for p in data["providers"] if p["id"] == "openai")
+    assert openai["needs_key"] and openai["key"] == {"set": False, "source": None, "hint": None}
+    assert set(openai["models"]) == {"fast", "balanced", "deep"} and openai["label"] and openai["key_help"]
+    assert data["claude"]["logged_in"] is True
+
+
+def test_provider_models_and_pinning_are_saved(env):
+    client, *_ = env
+    r = client.put("/api/llm", json={"provider": "gemini", "models": {"gemini": {"fast": "my-flash"}}, "pin_tier": "fast"})
+    assert r.status_code == 200
+    got = client.get("/api/llm").json()
+    assert got["provider"] == "gemini" and got["pin_tier"] == "fast"
+    gem = next(p for p in got["providers"] if p["id"] == "gemini")
+    assert gem["models"]["fast"] == "my-flash" and gem["models"]["deep"] == gem["defaults"]["deep"]
+
+
+@pytest.mark.parametrize("body", [
+    {"provider": "nonsense"}, {"pin_tier": "ultra"}, {"models": {"gemini": {"fast": "has space"}}},
+    {"models": {"nope": {"fast": "x"}}}, {"models": {"gemini": {"turbo": "x"}}}, {"models": {"gemini": {"fast": "x" * 200}}},
+])
+def test_bad_settings_are_refused(env, body):
+    client, *_ = env
+    assert client.put("/api/llm", json=body).status_code == 422
+
+
+def test_a_key_is_stored_and_never_sent_back(env):
+    client, secrets, _ = env
+    r = client.put("/api/llm/key", json={"provider": "openai", "key": KEY})
+    assert r.status_code == 200 and r.json() == {"set": True, "source": "file", "hint": "…mnop"}
+    assert secrets.get("openai") == KEY
+    for text in (r.text, client.get("/api/llm").text):
+        assert KEY not in text
+    assert next(p for p in client.get("/api/llm").json()["providers"] if p["id"] == "openai")["key"]["set"] is True
+
+
+def test_a_bad_key_is_refused_without_repeating_it(env):
+    client, secrets, _ = env
+    bad = "not a key because it has spaces in it"
+    r = client.put("/api/llm/key", json={"provider": "openai", "key": bad})
+    assert r.status_code == 422 and bad not in r.text and secrets.get("openai") is None
+    assert client.put("/api/llm/key", json={"provider": "claude_code", "key": KEY}).status_code == 422
+
+
+def test_a_key_can_be_removed(env):
+    client, secrets, _ = env
+    client.put("/api/llm/key", json={"provider": "gemini", "key": KEY})
+    assert client.delete("/api/llm/key/gemini").status_code == 200 and secrets.get("gemini") is None
+    assert client.delete("/api/llm/key/nonsense").status_code == 422
+
+
+def test_test_connection_uses_the_chosen_provider_without_changing_settings(env, monkeypatch):
+    client, secrets, holder = env
+    monkeypatch.delenv("SUPERSAT_FAKE_LLM", raising=False)
+    secrets.set("openai", KEY)
+    seen = []
+
+    def handler(req):
+        seen.append(req)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}], "usage": {"prompt_tokens": 3, "completion_tokens": 1}})
+
+    holder["handler"] = handler
+    r = client.post("/api/llm/test", json={"provider": "openai"})
+    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["model"]
+    assert seen[0].url.host == "api.openai.com" and client.get("/api/llm").json()["provider"] == "claude_code"
+
+
+def test_test_connection_explains_a_rejected_key_without_the_key(env, monkeypatch):
+    client, secrets, holder = env
+    monkeypatch.delenv("SUPERSAT_FAKE_LLM", raising=False)
+    secrets.set("gemini", KEY)
+    holder["handler"] = lambda req: httpx.Response(403, json={"error": {"message": f"key {KEY} invalid"}})
+    r = client.post("/api/llm/test", json={"provider": "gemini"})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "invalid_key" and KEY not in r.text
+
+
+def test_test_connection_without_a_key_says_to_add_one(env, monkeypatch):
+    client, *_ = env
+    monkeypatch.delenv("SUPERSAT_FAKE_LLM", raising=False)
+    r = client.post("/api/llm/test", json={"provider": "anthropic"})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "not_configured"
+
+
+def test_model_lists_come_from_the_provider_and_are_sorted(env):
+    client, secrets, holder = env
+    secrets.set("openai", KEY)
+    secrets.set("gemini", KEY)
+    secrets.set("anthropic", KEY)
+    holder["handler"] = lambda r: httpx.Response(200, json={"data": [{"id": "gpt-5"}, {"id": "gpt-5-mini"}, {"id": "text-embedding-3-small"}, {"id": "dall-e-3"}]})
+    assert client.get("/api/llm/models", params={"provider": "openai"}).json()["models"] == ["gpt-5", "gpt-5-mini"]
+    holder["handler"] = lambda r: httpx.Response(200, json={"models": [
+        {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/embedding-001", "supportedGenerationMethods": ["embedContent"]}]})
+    assert client.get("/api/llm/models", params={"provider": "gemini"}).json()["models"] == ["gemini-2.5-pro"]
+    holder["handler"] = lambda r: httpx.Response(200, json={"data": [{"id": "claude-sonnet-5-5"}, {"id": "claude-haiku-5-5"}]})
+    assert client.get("/api/llm/models", params={"provider": "anthropic"}).json()["models"] == ["claude-haiku-5-5", "claude-sonnet-5-5"]
+
+
+def test_model_list_needs_a_key_and_claude_code_lists_its_aliases(env):
+    client, *_ = env
+    r = client.get("/api/llm/models", params={"provider": "openai"})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "not_configured"
+    assert client.get("/api/llm/models", params={"provider": "claude_code"}).json()["models"] == ["haiku", "sonnet", "opus"]
+    assert client.get("/api/llm/models", params={"provider": "x"}).status_code == 422
