@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from supersat.bankimport import parse_bank_pdf, plan_pages
-from supersat.llm import Completion
+from supertutor.bankimport import parse_bank_pdf, plan_pages
+from supertutor.llm import Completion
 from tests.pdfutil import make_pdf
 
 GOOD = {
@@ -98,7 +98,7 @@ async def test_only_the_chosen_pages_are_sent_to_the_model(tmp_path):
 async def test_heavy_pdf_work_runs_off_the_event_loop_thread(tmp_path, monkeypatch):
     import threading
 
-    from supersat import bankimport
+    from supertutor import bankimport
 
     seen = []
     real = bankimport._page_texts

@@ -6,8 +6,8 @@ import json
 import httpx
 import pytest
 
-from supersat.llm.providers import call_anthropic, call_claude_code, call_gemini, call_openai
-from supersat.llm.types import LlmUnavailable
+from supertutor.llm.providers import call_anthropic, call_claude_code, call_gemini, call_openai
+from supertutor.llm.types import LlmUnavailable
 
 KEY = "sk-test-1234567890abcdefghijklmnop"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16

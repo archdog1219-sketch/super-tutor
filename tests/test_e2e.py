@@ -1,5 +1,5 @@
 """One student session through the real FastAPI app (all routing, validation and auth dependencies),
-with the model replaced by SUPERSAT_FAKE_LLM canned replies. Only the SQLite file and settings are redirected."""
+with the model replaced by SUPERTUTOR_FAKE_LLM canned replies. Only the SQLite file and settings are redirected."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
 
-from supersat import api as sat_router
-from supersat import profile as sat_profile
-from supersat.services import build_services
+from supertutor import api as sat_router
+from supertutor import profile as sat_profile
+from supertutor.services import build_services
 
 FIXTURE = Path(__file__).parent / "fixtures" / "history_valid.json"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
@@ -24,11 +24,11 @@ QUESTION = {
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    from supersat.server import create_app
+    from supertutor.server import create_app
 
     app = create_app(allowed_origins=[])
 
-    monkeypatch.setenv("SUPERSAT_FAKE_LLM", "1")
+    monkeypatch.setenv("SUPERTUTOR_FAKE_LLM", "1")
     monkeypatch.setattr(sat_profile, "_profile_path", lambda: tmp_path / "profile.json")
     services = build_services(tmp_path / "sat.db")
     app.dependency_overrides[sat_router.get_services] = lambda: services

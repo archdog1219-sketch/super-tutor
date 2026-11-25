@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from supersat import llm_api
-from supersat.llm import settings as llm_settings
-from supersat.llm.secrets import SecretStore
-from supersat.llm.status import ClaudeStatus
+from supertutor import llm_api
+from supertutor.llm import settings as llm_settings
+from supertutor.llm.secrets import SecretStore
+from supertutor.llm.status import ClaudeStatus
 
 KEY = "sk-test-1234567890abcdefghijklmnop"
 
@@ -86,7 +86,7 @@ def test_a_key_can_be_removed(env):
 
 def test_test_connection_uses_the_chosen_provider_without_changing_settings(env, monkeypatch):
     client, secrets, holder = env
-    monkeypatch.delenv("SUPERSAT_FAKE_LLM", raising=False)
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
     secrets.set("openai", KEY)
     seen = []
 
@@ -102,7 +102,7 @@ def test_test_connection_uses_the_chosen_provider_without_changing_settings(env,
 
 def test_test_connection_explains_a_rejected_key_without_the_key(env, monkeypatch):
     client, secrets, holder = env
-    monkeypatch.delenv("SUPERSAT_FAKE_LLM", raising=False)
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
     secrets.set("gemini", KEY)
     holder["handler"] = lambda req: httpx.Response(403, json={"error": {"message": f"key {KEY} invalid"}})
     r = client.post("/api/llm/test", json={"provider": "gemini"})
@@ -111,7 +111,7 @@ def test_test_connection_explains_a_rejected_key_without_the_key(env, monkeypatc
 
 def test_test_connection_without_a_key_says_to_add_one(env, monkeypatch):
     client, *_ = env
-    monkeypatch.delenv("SUPERSAT_FAKE_LLM", raising=False)
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
     r = client.post("/api/llm/test", json={"provider": "anthropic"})
     assert r.status_code == 503 and r.json()["detail"]["code"] == "not_configured"
 

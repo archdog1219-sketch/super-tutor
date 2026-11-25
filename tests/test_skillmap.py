@@ -1,6 +1,6 @@
-from supersat.attempts import Attempt
-from supersat.pack import SAT_PACK
-from supersat.skillmap import compute_skill_map, weakest
+from supertutor.attempts import Attempt
+from supertutor.pack import SAT_PACK
+from supertutor.skillmap import compute_skill_map, weakest
 
 NOW = 100 * 86400.0
 DAY = 86400.0

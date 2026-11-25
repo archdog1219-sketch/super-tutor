@@ -1,9 +1,9 @@
 import pytest
 
-from supersat.bank import BankQuestion, BankStore
-from supersat.diagnostic import build_diagnostic
-from supersat.pack import SAT_PACK
-from supersat.skillmap import SkillState
+from supertutor.bank import BankQuestion, BankStore
+from supertutor.diagnostic import build_diagnostic
+from supertutor.pack import SAT_PACK
+from supertutor.skillmap import SkillState
 
 
 def make(skill_id, n):

@@ -7,8 +7,8 @@ import io
 from PIL import Image, ImageDraw
 import pytest
 
-from supersat import splitimg
-from supersat.splitimg import _TEMPLATE, crop_part, find_split
+from supertutor import splitimg
+from supertutor.splitimg import _TEMPLATE, crop_part, find_split
 
 W = 960
 

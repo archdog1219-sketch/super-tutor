@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from supersat.bank import BankQuestion, Choice
-from supersat.llm import Completion, Task
-from supersat.whiteboard import draw_diagram, review_board
+from supertutor.bank import BankQuestion, Choice
+from supertutor.llm import Completion, Task
+from supertutor.whiteboard import draw_diagram, review_board
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
 SPEC = {"elements": [{"t": "point", "label": "A", "x": 0, "y": 0}], "axes": False}

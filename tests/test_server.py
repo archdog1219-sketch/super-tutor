@@ -3,9 +3,9 @@
 from fastapi.testclient import TestClient
 import pytest
 
-from supersat import api
-from supersat.llm.secrets import SecretStore
-from supersat.server import create_app
+from supertutor import api
+from supertutor.llm.secrets import SecretStore
+from supertutor.server import create_app
 
 UI = "http://127.0.0.1:18802"
 
@@ -13,8 +13,8 @@ UI = "http://127.0.0.1:18802"
 @pytest.fixture
 def client(tmp_path):
     app = create_app(allowed_origins=[UI, "http://localhost:18802"])
-    from supersat import llm_api
-    from supersat.services import build_services
+    from supertutor import llm_api
+    from supertutor.services import build_services
 
     services = build_services(tmp_path / "t.db")
     app.dependency_overrides[api.get_services] = lambda: services

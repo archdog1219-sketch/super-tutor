@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "super-sat"
+name = "super-tutor"
 version = "0.1.0"
 description = "A private, local SAT study app with an AI tutor that works with Claude, ChatGPT or Gemini."
 readme = "README.md"
@@ -24,13 +24,13 @@ keychain = ["keyring>=25"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [project.scripts]
-super-sat = "supersat.__main__:main"
+super-tutor = "supertutor.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["supersat*"]
+include = ["supertutor*"]
 
 [tool.setuptools.package-data]
-supersat = ["assets/*"]
+supertutor = ["assets/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

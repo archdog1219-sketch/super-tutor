@@ -3,11 +3,11 @@
 import httpx
 import pytest
 
-from supersat.llm.client import complete
-from supersat.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for, save_settings
-from supersat.llm.secrets import SecretStore
-from supersat.llm.types import DEEP_TASKS, TASK_TIERS, Completion, DeepNotConfirmed, LlmUnavailable, Task
-from supersat.usage import UsageLog
+from supertutor.llm.client import complete
+from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for, save_settings
+from supertutor.llm.secrets import SecretStore
+from supertutor.llm.types import DEEP_TASKS, TASK_TIERS, Completion, DeepNotConfirmed, LlmUnavailable, Task
+from supertutor.usage import UsageLog
 
 
 class Usage:
@@ -113,7 +113,7 @@ async def test_usage_is_logged_with_the_real_model_and_token_counts(tmp_path):
 
 @pytest.mark.asyncio
 async def test_fake_mode_makes_no_network_call_and_needs_no_key(tmp_path, monkeypatch):
-    monkeypatch.setenv("SUPERSAT_FAKE_LLM", "1")
+    monkeypatch.setenv("SUPERTUTOR_FAKE_LLM", "1")
 
     def boom(req):
         raise AssertionError("network used in fake mode")
@@ -126,7 +126,7 @@ async def test_fake_mode_makes_no_network_call_and_needs_no_key(tmp_path, monkey
 
 @pytest.mark.asyncio
 async def test_fake_mode_still_asks_before_the_expensive_tier(tmp_path, monkeypatch):
-    monkeypatch.setenv("SUPERSAT_FAKE_LLM", "1")
+    monkeypatch.setenv("SUPERTUTOR_FAKE_LLM", "1")
     with pytest.raises(DeepNotConfirmed):
         await complete(Task.PLAN, "s", [{"role": "user", "content": "x"}], secrets=secrets(tmp_path), usage=Usage())
 

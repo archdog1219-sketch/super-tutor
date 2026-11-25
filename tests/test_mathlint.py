@@ -1,6 +1,6 @@
 import pytest
 
-from supersat.mathlint import lint_math
+from supertutor.mathlint import lint_math
 
 
 def test_already_delimited_math_is_untouched():

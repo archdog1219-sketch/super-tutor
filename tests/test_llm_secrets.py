@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-from supersat.llm.secrets import InvalidKey, SecretStore, redact
+from supertutor.llm.secrets import InvalidKey, SecretStore, redact
 
 
 class FakeKeyring:

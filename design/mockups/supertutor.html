@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Super Tutor — mockup v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{--grid:#dde5f0;--bar:#101828;--bg:#f2f5fa;--card:#fff;--ink:#101828;--ink2:#5b6579;--blue:#2f5bea;--blue2:#e6ecfd;--mark:#ffe259;--ok:#12805c;--bad:#c9302c;--line:#d5dbe6}
+@media (prefers-color-scheme:dark){:root{--bg:#0b101b;--card:#141b2b;--ink:#eaeef8;--ink2:#9aa6bf;--blue:#7b9bff;--blue2:#1a2548;--line:#27324b;--bar:#05080f;--grid:#1b2438}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Public Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;display:flex;flex-direction:column}
+.paper{background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:26px 26px}
+.top{background:var(--bar);color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;height:56px;flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.01em}
+.top .mid{flex:1;text-align:center;font-weight:600;font-size:15px;opacity:.95}
+.top .mid small{display:block;font-weight:400;opacity:.65;font-size:12px}
+.top nav{display:flex;gap:4px}
+.top nav a{color:#c9d2e6;text-decoration:none;font-size:14px;font-weight:500;padding:6px 12px;border-radius:6px}
+.top nav a[aria-current]{background:#ffffff1c;color:#fff}
+.top a:focus-visible,button:focus-visible,.opt:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+
+.path{background:var(--card);border-bottom:2px solid var(--bar);padding:16px clamp(16px,3vw,32px) 18px;display:grid;gap:14px;flex:none}
+.areas{display:flex;gap:6px;flex-wrap:wrap}
+.areas span{font-size:14px;font-weight:600;padding:4px 14px;border-radius:99px;border:2px solid var(--line);color:var(--ink2)}
+.areas .on{background:var(--bar);border-color:var(--bar);color:#fff}.areas .ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.skills{display:flex;align-items:stretch;gap:0;flex-wrap:wrap}
+.sk{display:flex;align-items:center;gap:9px;padding:8px 14px 8px 10px;font-size:14.5px;font-weight:500;border:2px solid var(--line);margin-right:-2px;background:var(--card);color:var(--ink2)}
+.sk:first-child{border-radius:10px 0 0 10px}.sk:last-child{border-radius:0 10px 10px 0}
+.sk .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:800;border:2px solid currentColor;flex:none}
+.sk.done{color:var(--ink)}.sk.done .n{background:var(--ok);border-color:var(--ok);color:#fff}
+.sk.cur{background:var(--bar);border-color:var(--bar);color:#fff;font-weight:700;position:relative;z-index:1}.sk.cur .n{background:var(--mark);border-color:var(--mark);color:#101828}
+.sk.quiz{font-style:normal;border-style:dashed;font-weight:600}
+.goal{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.goal .txt{font-size:15.5px;max-width:48ch}.goal .txt b{font-weight:800}
+.pips{display:flex;gap:8px}
+.pip{width:34px;height:34px;border-radius:9px;border:2px solid var(--line);display:grid;place-items:center;font-weight:800;font-size:15px;background:var(--card);color:var(--line)}
+.pip.y{background:var(--ok);border-color:var(--ok);color:#fff}.pip.x{background:var(--bad);border-color:var(--bad);color:#fff}
+.legend{font-size:13px;color:var(--ink2)}
+.stage{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.left{padding:30px clamp(18px,4vw,56px)}
+.right{padding:30px clamp(18px,4vw,56px)}
+.qno{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.qno b{background:var(--bar);color:#fff;border-radius:4px;padding:3px 12px;font-size:15px}
+.flag{border:0;background:none;color:var(--ink2);font:inherit;font-size:14px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.pill{font-size:12px;font-weight:700;border-radius:99px;padding:2px 10px;background:#fde4e2;color:#a61f1b;margin-left:auto}
+.sheet{background:var(--card);border:2px solid var(--bar);border-radius:12px;box-shadow:5px 5px 0 var(--bar);padding:26px clamp(18px,3vw,36px)}
+.stem{font:400 20px/1.65 "Source Serif 4",Georgia,serif;max-width:60ch}
+.hl{background:var(--mark);color:#101828}
+.opts{display:grid;gap:12px}
+.opt{display:flex;gap:14px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:14px 16px;font:inherit;color:inherit;text-align:left;cursor:pointer;position:relative;width:100%}
+.opt:hover{border-color:var(--blue)}
+.ltr{width:30px;height:30px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
+.opt.sel{border-color:var(--blue);background:var(--blue2)}.opt.sel .ltr{background:var(--blue);color:#fff;border-color:var(--blue)}
+.opt.out{opacity:.5}.opt.out::after{content:"";position:absolute;left:12px;right:12px;top:50%;border-top:2px dashed currentColor}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--card))}.opt.right .ltr{background:var(--ok);color:#fff;border-color:var(--ok)}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card))}.opt.wrong .ltr{background:var(--bad);color:#fff;border-color:var(--bad)}
+.tools{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tool{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;font:600 13px "Public Sans";color:var(--ink);cursor:pointer}
+.tool[aria-pressed=true]{background:var(--blue2);border-color:var(--blue);color:var(--blue)}
+.verdict{margin-top:20px;background:var(--card);border-radius:10px;padding:16px 18px;background:color-mix(in srgb,var(--bad) 8%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 40%,var(--line))}
+.verdict h2{margin:0;font-size:22px;color:var(--bad)}
+.why{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.why span{border:1px solid var(--line);border-radius:99px;padding:2px 11px;font-size:13px;background:var(--card)}.why .on{background:var(--blue2);border-color:var(--blue);color:var(--blue);font-weight:600}
+.expl{font:400 16.5px/1.65 "Source Serif 4",Georgia,serif;margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+.chat{display:grid;gap:8px;margin-top:10px}.msg{padding:9px 13px;border-radius:12px;max-width:56ch;font-size:15px}.msg.me{margin-left:auto;background:var(--blue);color:#fff}.msg.ai{background:var(--card);border:1px solid var(--line)}
+.ask{display:flex;gap:8px}.ask input{flex:1;font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--card);color:var(--ink)}
+.btn{font:600 15px "Public Sans";border-radius:8px;border:1px solid var(--line);padding:9px 18px;background:var(--card);color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.foot{background:var(--bar);color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex:none;flex-wrap:wrap}
+.foot .btn{background:var(--blue);border-color:var(--blue);color:#fff}.foot .btn.ghost{background:transparent;border-color:#ffffff55}
+.demo{background:var(--bar);color:#c9d2e6;padding:8px 20px;font-size:13px;display:flex;gap:10px;align-items:center;flex:none;border-bottom:1px solid #ffffff22}
+.demo button{font:600 12px "Public Sans";border-radius:99px;border:1px solid #ffffff44;background:transparent;color:#fff;padding:3px 12px;cursor:pointer}.demo button[aria-pressed=true]{background:#fff;color:#101828}
+@media (max-width:860px){.stage{grid-template-columns:1fr}.left{border-right:0;border-bottom:1px solid var(--line)}.top .mid{display:none}.top nav{display:none}}
+
+/* v3: quieter, closer to the official SAT apps */
+:root{--grid:#e8edf5;--bg:#f6f8fb;--mark:#fff1a8;--ok:#1b7f5c;--bad:#b3261e;--blue:#1f5fbf;--blue2:#eaf1fc;--line:#d3dae6}
+@media (prefers-color-scheme:dark){:root{--grid:#182131;--bg:#0c121d;--blue:#6f9cf0;--blue2:#16233f;--line:#263148}}
+.paper{background-size:32px 32px}
+.sheet{border:1px solid var(--line);box-shadow:0 1px 2px rgba(16,24,40,.06);border-radius:6px}
+.path{border-bottom:1px solid var(--line);gap:12px;padding-top:12px;padding-bottom:16px}
+.areas{gap:22px}
+.areas span{border:0;border-bottom:3px solid transparent;border-radius:0;padding:6px 0;font-weight:600;color:var(--ink2)}
+.areas .on{background:none;color:var(--ink);border-bottom-color:var(--blue)}
+.areas .ok{color:var(--ok);border-color:transparent}
+.skills{gap:0}
+.sk{border:1px solid var(--line);border-radius:0;margin-right:-1px;padding:7px 14px 7px 10px;font-size:14px}
+.sk:first-child{border-radius:4px 0 0 4px}.sk:last-child{border-radius:0 4px 4px 0}
+.sk .n{width:22px;height:22px;border-width:1.5px;font-size:12px}
+.sk.done .n{background:var(--blue);border-color:var(--blue)}
+.sk.cur{background:var(--blue2);border-color:var(--blue);color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 var(--blue)}
+.sk.cur .n{background:var(--blue);border-color:var(--blue);color:#fff}
+.sk.quiz{border-style:solid;color:var(--ink2);font-weight:500;padding-left:14px}
+.pips{gap:6px}.pip{width:26px;height:26px;border-radius:4px;border-width:1px;font-size:13px}
+.goal .txt{font-size:15px}
+.opt{border:1px solid var(--line);border-radius:6px;box-shadow:none;padding:13px 16px}
+.opt:hover{border-color:var(--blue)}
+.opt.sel{border:2px solid var(--blue);padding:12px 15px}
+.opt.right,.opt.wrong{border-width:2px;padding:12px 15px}
+.tool{border-radius:4px}.btn,.foot .btn{border-radius:4px}
+.pill{border-radius:4px;background:#f3e3e1;font-weight:600}
+.verdict{border-radius:6px;background:var(--card);border-left:4px solid var(--bad);border-top-color:var(--line)}
+.msg{border-radius:6px}.why span{border-radius:4px}
+.top{height:52px}.brand svg{filter:none}
+.ltr{border-width:1.5px}
+[hidden]{display:none!important}</style></head><body>
+<div class="demo">Mockup state: <button data-s="a" aria-pressed="true">Answering</button><button data-s="b" aria-pressed="false">After answering</button></div>
+<header class="top">
+ <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="none" stroke="#2f5bea" stroke-width="4"/><path d="M15 3a12 12 0 0 1 10.4 6" stroke="#ffe259" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M9.5 15.5l4 4 7-8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Super Tutor</div>
+ <div class="mid">Algebra · Linear equations in two variables<small>Practice · no timer</small></div>
+ <nav aria-label="Main"><a href="#" aria-current="page">Practice</a><a href="#">Full tests</a><a href="#">My plan</a><a href="#">Bank</a><a href="#">Settings</a></nav>
+</header>
+<section class="path" aria-label="Where you are">
+ <div class="areas" role="group" aria-label="Math areas"><span class="ok">Reading &amp; Writing ✓</span><span class="on" aria-current="step">Algebra</span><span>Advanced Math</span><span>Data &amp; Problem-Solving</span><span>Geometry</span></div>
+ <ol class="skills" style="list-style:none;margin:0;padding:0" aria-label="Algebra, 2 of 5 skills done">
+  <li class="sk done"><span class="n">✓</span>Linear equations</li>
+  <li class="sk done"><span class="n">✓</span>Linear functions</li>
+  <li class="sk cur" aria-current="step"><span class="n">3</span>Two-variable equations</li>
+  <li class="sk quiz">Checkpoint</li>
+  <li class="sk"><span class="n">4</span>Systems</li>
+  <li class="sk"><span class="n">5</span>Inequalities</li>
+  <li class="sk quiz">Area test</li>
+ </ol>
+ <div class="goal"><div class="pips" role="img" aria-label="Your last 5 answers on this skill: right, wrong, right, right, wrong"><span class="pip y">✓</span><span class="pip x">✗</span><span class="pip y">✓</span><span class="pip y">✓</span><span class="pip x">✗</span></div>
+  <p class="txt" style="margin:0"><b>Finish this skill:</b> get 4 of your last 5 right. You have 3. <span class="legend">Algebra: 2 of 5 skills done.</span></p></div>
+</section>
+<div class="stage paper">
+ <section class="left" aria-label="Question"><div class="sheet">
+  <div class="qno"><b>7</b><button class="flag"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h10v13l-5-3.2-5 3.2z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Mark for review</button><span class="pill">Hard</span></div>
+  <p class="stem">A farm stand sells apples for <span class="hl">$1.20 each</span> and pears for <span class="hl">$0.90 each</span>. Mia buys 12 pieces of fruit and pays $12.60. How many apples did she buy?</p>
+ </div></section>
+ <section class="right" aria-label="Answers">
+  <div class="tools"><button class="tool" aria-pressed="true">Highlight</button><button class="tool" aria-pressed="true">Cross out</button><button class="tool">Calculator</button><button class="tool">Reference</button></div>
+  <div class="opts" id="opts">
+   <button class="opt out" data-k="A"><span class="ltr">A</span>4</button>
+   <button class="opt" data-k="B"><span class="ltr">B</span>5</button>
+   <button class="opt" data-k="C"><span class="ltr">C</span>6</button>
+   <button class="opt" data-k="D"><span class="ltr">D</span>8</button>
+  </div>
+  <div id="after" hidden>
+   <div class="verdict" role="status"><h2>Wrong</h2><div>Correct answer: <b>C (6 apples)</b>. You picked B.</div>
+    <div class="why" role="group" aria-label="Why did you miss it"><span>Misread</span><span>Careless slip</span><span class="on">Didn't know the concept</span><span>Ran out of time</span><span>Guessed</span></div>
+    <p class="expl"><b>The setup.</b> Let a be apples, so 12 − a pears. 1.20a + 0.90(12 − a) = 12.60 gives 0.30a = 1.80, so a = 6. Averaging the two prices only works when she buys equal amounts of each.</p>
+    <div class="chat"><div class="msg me">Why can't I just average the prices?</div><div class="msg ai">The average price paid is $12.60 ÷ 12 = $1.05, which is nearer $1.20 than $0.90, so there are more apples than pears. A simple average of the two prices would be $1.05 only if she bought exactly half of each.</div><div class="ask"><input aria-label="Ask a follow-up" placeholder="Ask the tutor a follow-up"><button class="btn pri">Send</button></div></div>
+   </div>
+  </div>
+ </section>
+</div>
+<footer class="foot"><span>Question 7 · Hard · saved</span><span><button class="btn ghost" id="idk">I don't know</button> <button class="btn" id="go">Check answer</button></span></footer>
+<script>
+const $$=s=>[...document.querySelectorAll(s)],$=s=>document.querySelector(s);
+function show(s){const a=s==='b';$$('.demo button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));$('#after').hidden=!a;$('#idk').hidden=a;$('#go').textContent=a?'Next question':'Check answer';
+$$('#opts .opt').forEach(o=>{o.classList.remove('sel','right','wrong');if(a){if(o.dataset.k==='C')o.classList.add('right');if(o.dataset.k==='B')o.classList.add('wrong')}else if(o.dataset.k==='B')o.classList.add('sel')})}
+$$('.demo button').forEach(b=>b.onclick=()=>show(b.dataset.s));show('a');
+</script></body></html>

@@ -1,7 +1,7 @@
 """The mastery roadmap: skills -> checkpoints -> area test, per area, in code (no model)."""
 
-from supersat.attempts import Attempt
-from supersat.mastery import (
+from supertutor.attempts import Attempt
+from supertutor.mastery import (
     CHECKPOINT_PASS,
     GROUP,
     SKILL_NEEDED,
@@ -14,7 +14,7 @@ from supersat.mastery import (
     quiz_spec,
     track_domains,
 )
-from supersat.pack import SAT_PACK
+from supertutor.pack import SAT_PACK
 
 ALG = [s.id for s in SAT_PACK.domains[4].skills]   # algebra: 5 skills
 assert SAT_PACK.domains[4].id == "algebra" and len(ALG) == 5

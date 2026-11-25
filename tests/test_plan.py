@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from supersat.llm import DEEP_TASKS, Completion, DeepNotConfirmed, Task
-from supersat.pack import SAT_PACK
-from supersat.plan import PlanService, compact_plan_input
-from supersat.skillmap import SkillState
+from supertutor.llm import DEEP_TASKS, Completion, DeepNotConfirmed, Task
+from supertutor.pack import SAT_PACK
+from supertutor.plan import PlanService, compact_plan_input
+from supertutor.skillmap import SkillState
 
 PLAN_JSON = json.dumps(
     {"summary": "Work on circles first.", "focus": [{"skill_id": "circles", "reason": "weak", "target_questions": 10}]}

@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from supersat.attempts import AttemptStore
-from supersat.history import commit_history, parse_history, resolve_skill_id
+from supertutor.attempts import AttemptStore
+from supertutor.history import commit_history, parse_history, resolve_skill_id
 
 FIX = Path(__file__).parent / "fixtures"
 

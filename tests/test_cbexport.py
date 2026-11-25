@@ -1,8 +1,8 @@
 import pytest
 
-from supersat.bank import BankStore
-from supersat.cbexport import import_cb_export, is_cb_export, parse_fields, split_passage
-from supersat.pack import SAT_PACK
+from supertutor.bank import BankStore
+from supertutor.cbexport import import_cb_export, is_cb_export, parse_fields, split_passage
+from supertutor.pack import SAT_PACK
 from tests.pdfutil import make_pdf
 
 RW = (
@@ -81,7 +81,7 @@ def test_a_picture_only_continuation_page_does_not_break_the_import(tmp_path):
     """A record's second page can hold only an equation (no text); it must be cut, not crash."""
     import pypdfium2 as pdfium
 
-    from supersat.cbexport import _content_bounds, _Page
+    from supertutor.cbexport import _content_bounds, _Page
 
     pdf = make_pdf(tmp_path / "blank.pdf", [""])
     doc = pdfium.PdfDocument(str(pdf))

@@ -1,0 +1,98 @@
+"""The one call the rest of the app makes to reach a language model."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from supertutor.llm import providers
+from supertutor.llm.secrets import SecretStore
+from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for
+from supertutor.llm.types import DEEP_TASKS, TASK_TIERS, Completion, DeepNotConfirmed, LlmUnavailable, Task
+
+
+_FAKE_EXPLANATION = "Subtract 1 from both sides of the equation, so $x = 1$."
+_FAKE_QUESTION = {
+    "skill_id": "linear-equations-in-one-variable", "kind": "mcq", "difficulty": "easy",
+    "stem_latex": "If $x + 1 = 2$, what is $x$?",
+    "choices": [{"label": c, "text_latex": f"${i}$"} for i, c in enumerate("ABCD")], "key": "B",
+}
+_FAKE_REPLIES: dict[Task, str] = {
+    Task.DIAGRAM: json.dumps({"elements": [
+        {"t": "point", "label": "A", "x": 0, "y": 0}, {"t": "point", "label": "B", "x": 4, "y": 0},
+        {"t": "segment", "from": "A", "to": "B", "label": "4"}], "axes": False}),
+    Task.PLAN: json.dumps({"summary": "Start with circles.", "focus": [
+        {"skill_id": "circles", "reason": "Placeholder plan used in tests", "target_questions": 5}]}),
+    Task.PDF_PARSE: json.dumps([_FAKE_QUESTION]),
+    Task.IMPORT_VISION: json.dumps([_FAKE_QUESTION]),
+}
+
+
+def _fake_reply(task: Task) -> str:
+    """Canned output for offline runs (``SUPERTUTOR_FAKE_LLM=1``): no key, no network, no cost, deterministic."""
+    return _FAKE_REPLIES.get(task, _FAKE_EXPLANATION)
+
+
+def _estimate_tokens(text: str) -> int:
+    return max(1, len(text) // 4)
+
+
+async def complete(
+    task: Task,
+    system: str,
+    messages: list[dict[str, Any]],
+    *,
+    images: list[bytes] | None = None,
+    confirmed: bool = False,
+    settings: LlmSettings | None = None,
+    secrets: SecretStore | None = None,
+    usage: Any = None,
+    http: httpx.AsyncClient | None = None,
+    claude_runner: providers.Runner | None = None,
+) -> Completion:
+    settings = settings or load_settings()
+    tier = settings.pin_tier or TASK_TIERS[task]
+    if task in DEEP_TASKS and tier == "deep" and not confirmed:
+        raise DeepNotConfirmed(task.value)
+    if os.environ.get("SUPERTUTOR_FAKE_LLM") == "1":
+        text = _fake_reply(task)
+        done = Completion(text, f"fake-{tier}", _estimate_tokens(system + "".join(str(m["content"]) for m in messages)), _estimate_tokens(text))
+        _log(usage, task, done)
+        return done
+
+    provider = settings.provider
+    info = PROVIDERS[provider]
+    model = model_for(settings, tier)
+    key = None
+    if info.needs_key:
+        from supertutor import paths
+
+        key = (secrets or SecretStore(paths.data_dir())).get(provider)
+        if not key:
+            raise LlmUnavailable("not_configured", f"Add your {info.label} key in Settings to use it.")
+    if provider == "claude_code":
+        done = await providers.call_claude_code(claude_runner or providers.default_runner, model, system, messages, images)
+    else:
+        call = {"anthropic": providers.call_anthropic, "openai": providers.call_openai, "gemini": providers.call_gemini}[provider]
+        owned = http is None
+        client = http or httpx.AsyncClient(timeout=120)
+        try:
+            done = await call(client, key or "", model, system, messages, images)
+        finally:
+            if owned:
+                await client.aclose()
+    _log(usage, task, done)
+    return done
+
+
+def _log(usage: Any, task: Task, done: Completion) -> None:
+    if usage is None:
+        from supertutor import paths
+        from supertutor.usage import UsageLog
+
+        usage = UsageLog(paths.db_path())
+    usage.add(task.value, done.model, done.input_tokens or 0, done.output_tokens or 0)
