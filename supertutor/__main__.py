@@ -12,7 +12,10 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=18801)
     args = parser.parse_args()
     # Bound to this computer only. Never 0.0.0.0: the app has no sign-in, so it must not be reachable from the network.
-    uvicorn.run("supertutor.server:create_app", factory=True, host="127.0.0.1", port=args.port, log_level="info")
+    from supertutor.server import create_app
+
+    # Passed as an object (not an import string) so the frozen, double-clickable build does not need to import by name.
+    uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="info")
 
 
 if __name__ == "__main__":
