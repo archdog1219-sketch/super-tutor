@@ -199,7 +199,7 @@ async def history_commit(body: TextBody, services: SatServices = Services):
 @router.post("/bank/import/preview")
 async def bank_import_preview(
     file: UploadFile = File(...),
-    confirmed_opus: bool = False,
+    confirmed_deep: bool = False,
     first_page: int | None = None,
     last_page: int | None = None,
     services: SatServices = Services,
@@ -219,7 +219,7 @@ async def bank_import_preview(
                 out.write(chunk)
         try:
             preview = await parse_bank_pdf(
-                path, services.llm, confirmed_opus=confirmed_opus, db_path=services.db_path,
+                path, services.llm, confirmed_deep=confirmed_deep, db_path=services.db_path,
                 first_page=first_page, last_page=last_page,
             )
         except (LlmUnavailable, DeepNotConfirmed) as exc:
@@ -246,7 +246,7 @@ def _job_view(job: ImportJob) -> dict:
 
 @router.post("/bank/import/start")
 async def bank_import_start(
-    file: UploadFile = File(...), confirmed_opus: bool = False, services: SatServices = Services
+    file: UploadFile = File(...), confirmed_deep: bool = False, services: SatServices = Services
 ):
     """Read a whole PDF in the background. Poll ``/bank/import/jobs/{id}`` for progress."""
     tmp = Path(tempfile.mkdtemp(prefix="sat-bank-"))
@@ -265,11 +265,11 @@ async def bank_import_start(
         raise
     # College Board question-bank exports are read in code (no model, nothing to confirm); anything else needs Opus.
     is_cb = await asyncio.to_thread(is_cb_export, path)
-    if not is_cb and not confirmed_opus:
+    if not is_cb and not confirmed_deep:
         shutil.rmtree(tmp, ignore_errors=True)
         raise _model_errors(DeepNotConfirmed())
     job = IMPORT_JOBS.start(
-        path, services.llm, confirmed_opus=confirmed_opus, db_path=services.db_path, filename=name, cleanup=tmp,
+        path, services.llm, confirmed_deep=confirmed_deep, db_path=services.db_path, filename=name, cleanup=tmp,
         cb_store=services.bank if is_cb else None,
     )
     return {"job_id": job.id}
@@ -384,7 +384,7 @@ async def mastery(track: Track = Query(default="mixed"), services: SatServices =
                 "current_skill": a.current_skill,
                 "items": [
                     {"kind": i.kind, "id": i.id, "name": i.name, "status": i.status,
-                     "recent_correct": i.recent_correct, "recent_n": i.recent_n, "quiz_id": i.quiz_id}
+                     "recent_correct": i.recent_correct, "recent_n": i.recent_n, "recent": list(i.recent), "quiz_id": i.quiz_id}
                     for i in a.items
                 ],
             }

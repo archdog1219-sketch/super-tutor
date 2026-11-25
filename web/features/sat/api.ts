@@ -1,0 +1,154 @@
+import { apiFetch, apiUrl } from '@/lib/api'
+import type {
+  AnswerResult,
+  BankImportJob,
+  BankQuestion,
+  Explanation,
+  HistoryPreview,
+  MasteryView,
+  PracticeTrack,
+  QuizResult,
+  QuizStart,
+  MistakeSummary,
+  PublicQuestion,
+  LlmView,
+  ProviderId,
+  SatProfile,
+  Tier,
+  SatSource,
+  SkillRow,
+  StudyPlan,
+  UsageTotals,
+} from './types'
+
+export class SatApiError extends Error {
+  constructor(
+    readonly code: string,
+    readonly hint: string,
+    readonly status: number
+  ) {
+    super(hint || code)
+    this.name = 'SatApiError'
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(apiUrl(`/api${path}`), init)
+  if (!response.ok) {
+    let code = 'http_error'
+    let hint = `${response.status} ${response.statusText}`.trim()
+    try {
+      const body = await response.json()
+      const detail = body?.detail
+      if (detail && typeof detail === 'object') {
+        code = String(detail.code ?? code)
+        hint = String(detail.hint ?? hint)
+      } else if (typeof detail === 'string') {
+        hint = detail
+      }
+    } catch {
+      /* body was not JSON; the status line is all we have */
+    }
+    throw new SatApiError(code, hint, response.status)
+  }
+  return (await response.json()) as T
+}
+
+const send = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const bankImageUrl = (questionId: string, kind: 'question' | 'rationale') =>
+  `/api/bank/image/${encodeURIComponent(questionId)}/${kind}`
+
+export const bankPartUrl = (questionId: string, part: 'stem' | 'A' | 'B' | 'C' | 'D') =>
+  `/api/bank/image/${encodeURIComponent(questionId)}/question/${part}`
+
+export const satApi = {
+  profile: () => call<SatProfile>('/profile'),
+  updateProfile: (body: {
+    onboarded?: boolean
+    source?: string
+    tutor_style?: string
+  }) =>
+    call<SatProfile>('/profile', send('POST', body)),
+  handoffPrompt: (source: SatSource) =>
+    call<{ prompt: string }>(`/handoff-prompt?source=${source}`),
+  previewHistory: (text: string) =>
+    call<HistoryPreview>('/history/preview', send('POST', { text })),
+  commitHistory: (text: string) =>
+    call<{ inserted: number }>('/history/commit', send('POST', { text })),
+  startBankImport: (file: File, confirmedDeep: boolean) => {
+    const form = new FormData()
+    form.append('file', file)
+    return call<{ job_id: string }>(`/bank/import/start?confirmed_deep=${confirmedDeep}`, {
+      method: 'POST',
+      body: form,
+    })
+  },
+  bankImportJob: (id: string) => call<BankImportJob>(`/bank/import/jobs/${id}`),
+  cancelBankImport: (id: string) =>
+    call<BankImportJob>(`/bank/import/jobs/${id}/cancel`, { method: 'POST' }),
+  commitBank: (questions: BankQuestion[]) =>
+    call<{ inserted: number }>('/bank/import/commit', send('POST', { questions })),
+  bankCounts: () => call<Record<string, number>>('/bank/counts'),
+  skillMap: () => call<{ skills: SkillRow[] }>('/skillmap'),
+  diagnostic: () =>
+    call<{ questions: PublicQuestion[]; missing_skills: string[] }>('/diagnostic', {
+      method: 'POST',
+    }),
+  next: (body: { skill_ids?: string[]; exclude?: string[]; domain_id?: string; track?: PracticeTrack }) =>
+    call<PublicQuestion>('/practice/next', send('POST', { skill_ids: [], exclude: [], ...body })),
+  answer: (body: { question_id: string; answer: string; time_seconds?: number }) =>
+    call<AnswerResult>('/practice/answer', send('POST', body)),
+  explain: (body: { question_id: string; answer: string; deep?: boolean; confirmed?: boolean }) =>
+    call<Explanation>('/practice/explain', send('POST', body)),
+  chat: (body: {
+    question_id: string
+    answer: string
+    explanation: string
+    history: { role: 'user' | 'assistant'; content: string }[]
+    message: string
+  }) => call<{ text: string; model: string }>('/practice/chat', send('POST', body)),
+  tagMistake: (attemptId: string, reason: string) =>
+    call<{ ok: boolean }>('/practice/mistake', send('POST', { attempt_id: attemptId, reason })),
+  mistakes: () => call<MistakeSummary>('/mistakes'),
+  mastery: (track: PracticeTrack = 'mixed') => call<MasteryView>(`/mastery?track=${track}`),
+  quizStart: (quizId: string) => call<QuizStart>('/quiz/start', send('POST', { quiz_id: quizId })),
+  quizSubmit: (quizId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
+    call<QuizResult>('/quiz/submit', send('POST', { quiz_id: quizId, answers })),
+  skipDomain: (domainId: string) =>
+    call<{ ok: boolean }>('/mastery/skip', send('POST', { domain_id: domainId })),
+  unskipDomain: (domainId: string) =>
+    call<{ ok: boolean }>('/mastery/unskip', send('POST', { domain_id: domainId })),
+  plan: (body: { force?: boolean; confirmed?: boolean }) =>
+    call<StudyPlan>('/plan', send('POST', body)),
+  usage: () => call<UsageTotals>('/usage'),
+  llm: () => call<LlmView>('/llm'),
+  saveLlm: (body: {
+    provider?: ProviderId
+    models?: Partial<Record<ProviderId, Partial<Record<Tier, string>>>>
+    pin_tier?: Tier
+    clear_pin?: boolean
+  }) => call<LlmView>('/llm', send('PUT', body)),
+  saveKey: (provider: ProviderId, key: string) =>
+    call<LlmView['providers'][number]['key']>('/llm/key', send('PUT', { provider, key })),
+  removeKey: (provider: ProviderId) =>
+    call<LlmView['providers'][number]['key']>(`/llm/key/${provider}`, { method: 'DELETE' }),
+  testLlm: (provider: ProviderId) =>
+    call<{ ok: boolean; model: string }>('/llm/test', send('POST', { provider })),
+  llmModels: (provider: ProviderId) =>
+    call<{ models: string[] }>(`/llm/models?provider=${provider}`),
+  drawDiagram: (question_id: string, instruction?: string) =>
+    call<{ spec: unknown }>('/whiteboard/draw', send('POST', { question_id, instruction })),
+  reviewBoard: (question_id: string, png: Blob, summary: string, note?: string) => {
+    const form = new FormData()
+    form.append('question_id', question_id)
+    form.append('summary', summary)
+    if (note) form.append('note', note)
+    form.append('image', png, 'board.png')
+    return call<{ text: string }>('/whiteboard/review', { method: 'POST', body: form })
+  },
+}

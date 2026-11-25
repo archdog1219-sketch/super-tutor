@@ -118,7 +118,7 @@ async def parse_bank_pdf(
     pdf_path: Path,
     llm=sat_llm.complete,
     *,
-    confirmed_opus: bool = False,
+    confirmed_deep: bool = False,
     db_path: Path | None = None,
     first_page: int | None = None,
     last_page: int | None = None,
@@ -145,7 +145,7 @@ async def parse_bank_pdf(
             else:
                 if plan.has_text:
                     body = "\n\n".join(f"--- page {i + 1} ---\n{texts[i]}" for i in plan.pages)
-                    done = await llm(Task.PDF_PARSE, SYSTEM, [{"role": "user", "content": body}], confirmed=confirmed_opus)
+                    done = await llm(Task.PDF_PARSE, SYSTEM, [{"role": "user", "content": body}], confirmed=confirmed_deep)
                 else:
                     png = await asyncio.to_thread(_render_png, pdf_path, plan.pages[0])
                     done = await llm(

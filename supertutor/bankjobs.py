@@ -48,7 +48,7 @@ class ImportJobs:
         pdf: Path,
         llm,
         *,
-        confirmed_opus: bool,
+        confirmed_deep: bool,
         db_path: Path,
         filename: str,
         cleanup: Path | None = None,
@@ -74,7 +74,7 @@ class ImportJobs:
                     job.state = "cancelled" if job.stop.is_set() else "done"
                 else:
                     job.preview = await parse_bank_pdf(
-                        pdf, llm, confirmed_opus=confirmed_opus, db_path=db_path, progress=on_progress
+                        pdf, llm, confirmed_deep=confirmed_deep, db_path=db_path, progress=on_progress
                     )
                     job.found = len(job.preview.questions)
                     job.state = "done"

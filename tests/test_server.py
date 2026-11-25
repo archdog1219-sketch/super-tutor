@@ -64,3 +64,45 @@ def test_a_saved_key_is_never_in_any_response(client):
     client.put("/api/llm/key", json={"provider": "openai", "key": key})
     for path in ("/api/llm", "/api/profile", "/api/usage", "/health"):
         assert key not in client.get(path).text
+
+
+# ---- serving the app's own pages -------------------------------------------------------------------------------
+
+@pytest.fixture
+def with_ui(tmp_path):
+    ui = tmp_path / "webui"
+    (ui / "practice").mkdir(parents=True)
+    (ui / "index.html").write_text("<html>home</html>")
+    (ui / "practice" / "index.html").write_text("<html>practice</html>")
+    (tmp_path / "outside.txt").write_text("not a page")      # beside the pages folder, not inside it
+    app = create_app(allowed_origins=[], webui_dir=ui)
+    from supertutor import llm_api
+    from supertutor.llm.secrets import SecretStore
+
+    app.dependency_overrides[llm_api.get_secrets] = lambda: SecretStore(tmp_path, env={}, keyring_backend=None)
+    return TestClient(app, base_url="http://127.0.0.1:18801")
+
+
+def test_the_built_pages_are_served_from_the_same_address_as_the_api(with_ui):
+    assert with_ui.get("/").text == "<html>home</html>"
+    assert with_ui.get("/practice/").text == "<html>practice</html>"
+    assert with_ui.get("/api/profile").status_code == 200 and with_ui.get("/health").json() == {"status": "ok"}
+
+
+def test_the_pages_never_serve_files_outside_the_folder(with_ui):
+    for path in ("/../outside.txt", "/%2e%2e/outside.txt", "/..%2foutside.txt", "/practice/../../outside.txt", "/%2e%2e%2foutside.txt"):
+        assert "not a page" not in with_ui.get(path).text, path
+
+
+def test_the_apps_own_origin_may_make_changes_without_being_listed(with_ui):
+    key = {"provider": "openai", "key": "k" * 30}
+    ok = with_ui.put("/api/llm/key", json=key, headers={"Origin": "http://127.0.0.1:18801"})
+    assert ok.status_code == 200
+    other_port = with_ui.put("/api/llm/key", json=key, headers={"Origin": "http://127.0.0.1:9999"})
+    assert other_port.status_code == 403
+    https = with_ui.put("/api/llm/key", json=key, headers={"Origin": "https://127.0.0.1:18801"})
+    assert https.status_code == 403
+
+
+def test_without_a_pages_folder_the_server_is_api_only(client):
+    assert client.get("/").status_code == 404

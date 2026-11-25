@@ -1,0 +1,46 @@
+'use client'
+
+import React from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+
+const LINKS = [
+  { href: '/practice', label: 'Practice' },
+  { href: '/plan', label: 'My plan' },
+  { href: '/bank', label: 'Question bank' },
+  { href: '/settings', label: 'Settings' },
+]
+
+function Logo() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="15" cy="15" r="12" fill="none" stroke="#2f5bea" strokeWidth="4" />
+      <path d="M15 3a12 12 0 0 1 10.4 6" stroke="#ffe259" strokeWidth="4" fill="none" strokeLinecap="round" />
+      <path d="M9.5 15.5l4 4 7-8" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function AppBar() {
+  const path = usePathname() ?? ''
+  return (
+    <header className="flex h-[52px] items-center gap-6 bg-[var(--bar)] px-5 text-white">
+      <Link href="/practice" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
+        <Logo />
+        Super Tutor
+      </Link>
+      <nav aria-label="Main" className="ml-auto flex gap-1">
+        {LINKS.map(l => (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={path.startsWith(l.href) ? 'page' : undefined}
+            className={`rounded px-3 py-1.5 text-sm font-medium ${path.startsWith(l.href) ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            {l.label}
+          </Link>
+        ))}
+      </nav>
+    </header>
+  )
+}
