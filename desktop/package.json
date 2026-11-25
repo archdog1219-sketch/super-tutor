@@ -1,0 +1,36 @@
+{
+  "name": "super-tutor-desktop",
+  "version": "0.1.0",
+  "description": "Super Tutor desktop app",
+  "main": "main.js",
+  "private": true,
+  "author": "Super Tutor contributors",
+  "license": "MIT",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "dev": "electron .",
+    "pack": "electron-builder --dir",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.supertutor.desktop",
+    "productName": "Super Tutor",
+    "copyright": "Copyright © 2026 Super Tutor contributors",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "package.json"],
+    "extraResources": [
+      { "from": "stage/backend", "to": "backend" },
+      { "from": "stage/webui", "to": "webui" },
+      { "from": "stage/seed", "to": "seed" }
+    ],
+    "mac": { "category": "public.app-category.education", "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "identity": null },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false },
+    "artifactName": "Super-Tutor-${version}-${os}-${arch}.${ext}"
+  }
+}
