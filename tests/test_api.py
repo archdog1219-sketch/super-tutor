@@ -231,7 +231,7 @@ def test_whole_pdf_import_runs_as_a_polled_job(env, monkeypatch):
     with client:
         needs = client.post("/api/bank/import/start", files=files)
         assert needs.status_code == 409 and needs.json()["detail"]["code"] == "deep_confirmation_required"
-        job_id = client.post("/api/bank/import/start?confirmed_opus=true", files=files).json()["job_id"]
+        job_id = client.post("/api/bank/import/start?confirmed_deep=true", files=files).json()["job_id"]
         for _ in range(100):
             view = client.get(f"/api/bank/import/jobs/{job_id}").json()
             if view["state"] != "running":
@@ -273,7 +273,7 @@ def test_college_board_export_needs_no_confirmation_and_reports_what_was_added(e
     monkeypatch.setattr("supertutor.bankjobs.import_cb_export", fake_import)
     files = {"file": ("export.pdf", b"%PDF-1.4", "application/pdf")}
     with client:
-        started = client.post("/api/bank/import/start", files=files)  # no confirmed_opus
+        started = client.post("/api/bank/import/start", files=files)  # no confirmed_deep
         assert started.status_code == 200
         job_id = started.json()["job_id"]
         for _ in range(100):
@@ -579,3 +579,14 @@ def test_dont_know_counts_as_a_miss_and_still_gets_an_explanation_and_chat(env):
     assert "did not know" in spy.calls[0][2][-1]["content"]
     chat = client.post("/api/practice/chat", json={"question_id": "q1", "answer": "IDK", "explanation": "e", "message": "why B?"})
     assert chat.status_code == 200 and "did not know" in spy.calls[1][2][-1]["content"]
+
+
+def test_the_roadmap_lists_each_skills_recent_answers(env):
+    client, services, _ = env
+    services.bank.add_many([question("a1", "linear-equations-in-one-variable")])
+    for answer in ("B", "A", "B"):
+        client.post("/api/practice/answer", json={"question_id": "a1", "answer": answer})
+    alg = client.get("/api/mastery", params={"track": "math"}).json()["domains"][0]
+    first = alg["items"][0]
+    assert first["recent"] == [True, False, True] and first["recent_n"] == 3
+    assert alg["items"][-1]["recent"] == []        # quiz boxes have none

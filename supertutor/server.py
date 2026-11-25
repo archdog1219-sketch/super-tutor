@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Iterable
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse
 
 from supertutor import api
@@ -23,7 +25,14 @@ def _default_origins() -> list[str]:
     return [f"http://{host}:{port}" for host in ("127.0.0.1", "localhost") for port in (3000, 18802)]
 
 
-def create_app(allowed_origins: Iterable[str] | None = None) -> FastAPI:
+def _default_webui() -> Path | None:
+    for candidate in (os.environ.get("SUPERTUTOR_WEBUI"), Path(__file__).parent / "webui"):
+        if candidate and Path(candidate).is_dir():
+            return Path(candidate)
+    return None
+
+
+def create_app(allowed_origins: Iterable[str] | None = None, webui_dir: Path | None = None) -> FastAPI:
     origins = list(allowed_origins) if allowed_origins is not None else _default_origins()
     # Interactive docs and the schema are off: the app is not a public API.
     app = FastAPI(title="Super Tutor", docs_url=None, redoc_url=None, openapi_url=None)
@@ -34,7 +43,8 @@ def create_app(allowed_origins: Iterable[str] | None = None) -> FastAPI:
         if host not in LOCAL_HOSTS:
             return JSONResponse({"detail": {"code": "bad_host", "hint": "This server only answers requests for this computer."}}, status_code=421)
         origin = request.headers.get("origin")
-        if origin is not None and request.method not in SAFE_METHODS and origin not in origins:
+        own = f"http://{request.headers.get('host', '')}"  # the app's own pages are served from this same address
+        if origin is not None and request.method not in SAFE_METHODS and origin not in origins and origin != own:
             return JSONResponse({"detail": {"code": "bad_origin", "hint": "Requests must come from the Super Tutor app."}}, status_code=403)
         return await call_next(request)
 
@@ -48,6 +58,10 @@ def create_app(allowed_origins: Iterable[str] | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(api.router, prefix="/api")
+    ui = webui_dir if webui_dir is not None else _default_webui()
+    if ui is not None:
+        # Last, so /api and /health win. html=True serves practice/ as practice/index.html.
+        app.mount("/", StaticFiles(directory=ui, html=True), name="ui")
     return app
 
 

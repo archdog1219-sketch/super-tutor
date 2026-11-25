@@ -33,6 +33,7 @@ class SkillProgress:
     status: Literal["new", "learning", "done"]
     recent_correct: int
     recent_n: int
+    recent: tuple[bool, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class RoadmapItem:
     status: str  # skill: new|learning|done; quiz: locked|ready|passed
     recent_correct: int = 0
     recent_n: int = 0
+    recent: tuple[bool, ...] = ()
     quiz_id: str | None = None
 
 
@@ -81,7 +83,7 @@ def _skill_progress(attempts: list[Attempt], domain: Domain) -> list[SkillProgre
         recent = sorted((a for a in attempts if a.skill_id == skill.id), key=lambda a: a.occurred_at)[-SKILL_WINDOW:]
         right = sum(1 for a in recent if a.correct)
         done = len(recent) >= SKILL_WINDOW and right >= SKILL_NEEDED
-        out.append(SkillProgress(skill.id, skill.name, "done" if done else "learning" if recent else "new", right, len(recent)))
+        out.append(SkillProgress(skill.id, skill.name, "done" if done else "learning" if recent else "new", right, len(recent), tuple(a.correct for a in recent)))
     return out
 
 
@@ -93,7 +95,7 @@ def compute_roadmap(attempts: list[Attempt], pack: ExamPack, skipped: set[str], 
         chunks = _groups(domain)
         items: list[RoadmapItem] = []
         for n, chunk in enumerate(chunks):
-            items += [RoadmapItem("skill", sid, by_id[sid].name, by_id[sid].status, by_id[sid].recent_correct, by_id[sid].recent_n) for sid in chunk]
+            items += [RoadmapItem("skill", sid, by_id[sid].name, by_id[sid].status, by_id[sid].recent_correct, by_id[sid].recent_n, by_id[sid].recent) for sid in chunk]
             if len(chunk) == GROUP and n < len(chunks) - 1:
                 qid = f"{domain.id}:cp{n + 1}"
                 state = "passed" if qid in passed else "ready" if all(by_id[s].status == "done" for s in chunk) else "locked"

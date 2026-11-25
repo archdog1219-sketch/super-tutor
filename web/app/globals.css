@@ -1,0 +1,62 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #f6f8fb;
+  --foreground: #101828;
+  --card: #ffffff;
+  --border: #d3dae6;
+  --muted: #eef1f6;
+  --muted-foreground: #5b6579;
+  --primary: #1f5fbf;
+  --primary-soft: #eaf1fc;
+  --grid: #e8edf5;
+  --bar: #101828;
+  --ok: #1b7f5c;
+  --bad: #b3261e;
+  --mark: #fff1a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0c121d;
+    --foreground: #eaeef8;
+    --card: #141b2b;
+    --border: #263148;
+    --muted: #1b2437;
+    --muted-foreground: #9aa6bf;
+    --primary: #6f9cf0;
+    --primary-soft: #16233f;
+    --grid: #182131;
+    --bar: #05080f;
+    --ok: #4cc79a;
+    --bad: #ff8b7b;
+    --mark: #5b4f12;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+/* faint graph paper behind the working area */
+.paper {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+::highlight(user-highlight) {
+  background: var(--mark);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

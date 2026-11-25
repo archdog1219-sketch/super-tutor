@@ -29,7 +29,7 @@ async def wait_done(jobs, job_id):
 async def test_a_whole_pdf_is_read_in_the_background_with_progress(tmp_path):
     jobs = ImportJobs()
     pdf = make_pdf(tmp_path / "b.pdf", [f"page {i}" for i in range(7)])  # 3 batches
-    job = jobs.start(pdf, fake_llm, confirmed_opus=True, db_path=tmp_path / "sat.db", filename="b.pdf")
+    job = jobs.start(pdf, fake_llm, confirmed_deep=True, db_path=tmp_path / "sat.db", filename="b.pdf")
     done = await wait_done(jobs, job.id)
     assert done.state == "done" and (done.done, done.total) == (3, 3)
     assert len(done.preview.questions) == 3 and done.error is None
@@ -42,7 +42,7 @@ async def test_a_failure_is_reported_on_the_job_not_raised(tmp_path):
 
     jobs = ImportJobs()
     pdf = make_pdf(tmp_path / "b.pdf", ["x"])
-    job = jobs.start(pdf, broken, confirmed_opus=True, db_path=tmp_path / "sat.db", filename="b.pdf")
+    job = jobs.start(pdf, broken, confirmed_deep=True, db_path=tmp_path / "sat.db", filename="b.pdf")
     done = await wait_done(jobs, job.id)
     assert done.state == "error" and "Sign in" in done.error
 
@@ -54,7 +54,7 @@ async def test_cancel_stops_a_running_job(tmp_path):
 
     jobs = ImportJobs()
     pdf = make_pdf(tmp_path / "b.pdf", ["x"])
-    job = jobs.start(pdf, slow, confirmed_opus=True, db_path=tmp_path / "sat.db", filename="b.pdf")
+    job = jobs.start(pdf, slow, confirmed_deep=True, db_path=tmp_path / "sat.db", filename="b.pdf")
     await asyncio.sleep(0.05)
     jobs.cancel(job.id)
     done = await wait_done(jobs, job.id)

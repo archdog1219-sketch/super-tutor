@@ -137,3 +137,12 @@ def test_quiz_passes_are_remembered_and_a_worse_retry_never_unpasses(tmp_path):
     assert MasteryStore(tmp_path / "sat.db").passed() == {"algebra:test"}      # survives a restart
     store.skip("advanced-math")
     assert store.skipped() == {"advanced-math"}
+
+
+def test_a_skill_carries_its_last_answers_oldest_first_so_the_screen_can_show_them():
+    attempts = [att(ALG[0], c, i) for i, c in enumerate([False, True, True, False, True, True, True])]
+    skill = areas(attempts)["algebra"].skills[0]
+    assert skill.recent == (True, False, True, True, True)          # only the last five, in order
+    item = next(i for i in areas(attempts)["algebra"].items if i.id == ALG[0])
+    assert item.recent == skill.recent
+    assert areas()["algebra"].skills[0].recent == ()
