@@ -1,4 +1,4 @@
-from supersat.attempts import Attempt, AttemptStore
+from supertutor.attempts import Attempt, AttemptStore
 
 
 def a(**kw):

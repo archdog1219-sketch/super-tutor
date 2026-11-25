@@ -1,7 +1,7 @@
 import pytest
 
-from supersat.bank import BankQuestion, BankStore, Choice
-from supersat.pack import SAT_PACK
+from supertutor.bank import BankQuestion, BankStore, Choice
+from supertutor.pack import SAT_PACK
 
 
 def q(qid="q1", skill="linear-functions", kind="mcq", key="A", choices=True):
@@ -45,8 +45,8 @@ def test_counts_by_skill(store):
 
 
 def test_the_database_lives_in_the_data_folder(tmp_path):
-    from supersat import paths
-    from supersat.db import sat_db_path
+    from supertutor import paths
+    from supertutor.db import sat_db_path
 
-    assert sat_db_path().name == "super-sat.db" and sat_db_path().parent == paths.data_dir()
+    assert sat_db_path().name == "super-tutor.db" and sat_db_path().parent == paths.data_dir()
     assert str(sat_db_path()).startswith(str(tmp_path))

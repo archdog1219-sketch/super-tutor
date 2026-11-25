@@ -1,9 +1,9 @@
 import pytest
 
-from supersat.bank import BankQuestion, Choice
-from supersat.explain import SYSTEM, ExplanationService
-from supersat.llm import Completion
-from supersat.style import DEFAULT_STYLE, STYLES, style_system
+from supertutor.bank import BankQuestion, Choice
+from supertutor.explain import SYSTEM, ExplanationService
+from supertutor.llm import Completion
+from supertutor.style import DEFAULT_STYLE, STYLES, style_system
 
 
 class Recorder:

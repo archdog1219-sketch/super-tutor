@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from supersat.bankjobs import ImportJobs
-from supersat.llm import LlmUnavailable, Completion
+from supertutor.bankjobs import ImportJobs
+from supertutor.llm import LlmUnavailable, Completion
 from tests.pdfutil import make_pdf
 
 GOOD = {

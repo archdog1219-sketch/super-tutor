@@ -8,11 +8,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
-from supersat import api as sat_router
-from supersat import profile as sat_profile
-from supersat.bank import BankQuestion, Choice
-from supersat.llm import LlmUnavailable, Completion, DeepNotConfirmed
-from supersat.services import build_services
+from supertutor import api as sat_router
+from supertutor import profile as sat_profile
+from supertutor.bank import BankQuestion, Choice
+from supertutor.llm import LlmUnavailable, Completion, DeepNotConfirmed
+from supertutor.services import build_services
 
 HISTORY = json.dumps({
     "schema": "sat-history/v1", "source": "compass",
@@ -134,7 +134,7 @@ def test_bank_import_preview_and_commit(env, monkeypatch):
     client, services, _ = env
 
     async def fake_parse(path, llm=None, **kw):
-        from supersat.bankimport import BankImportPreview
+        from supertutor.bankimport import BankImportPreview
 
         return BankImportPreview(questions=[question("up1")], problems=["page 2: bad"], pages_via_vision=0)
 
@@ -218,7 +218,7 @@ def test_practice_skips_answered_questions_and_recycles_when_all_are_done(env):
 def test_whole_pdf_import_runs_as_a_polled_job(env, monkeypatch):
     import time
 
-    from supersat.bankimport import BankImportPreview
+    from supertutor.bankimport import BankImportPreview
 
     client, services, _ = env
 
@@ -226,7 +226,7 @@ def test_whole_pdf_import_runs_as_a_polled_job(env, monkeypatch):
         kw["progress"](1, 1, BankImportPreview(questions=[question("j1")]))
         return BankImportPreview(questions=[question("j1")], problems=[], pages_via_vision=0)
 
-    monkeypatch.setattr("supersat.bankjobs.parse_bank_pdf", fake_parse)
+    monkeypatch.setattr("supertutor.bankjobs.parse_bank_pdf", fake_parse)
     files = {"file": ("big.pdf", b"%PDF-1.4", "application/pdf")}
     with client:
         needs = client.post("/api/bank/import/start", files=files)
@@ -261,7 +261,7 @@ def test_official_rationale_and_picture_come_back_with_the_answer(env):
 def test_college_board_export_needs_no_confirmation_and_reports_what_was_added(env, monkeypatch):
     import time
 
-    from supersat.cbexport import CbResult
+    from supertutor.cbexport import CbResult
 
     client, services, _ = env
     monkeypatch.setattr(sat_router, "is_cb_export", lambda path: True)
@@ -270,7 +270,7 @@ def test_college_board_export_needs_no_confirmation_and_reports_what_was_added(e
         progress(10, 10, 7)
         return CbResult(added=7, records=8, problems=["page 4 (Question ID: x): bad"])
 
-    monkeypatch.setattr("supersat.bankjobs.import_cb_export", fake_import)
+    monkeypatch.setattr("supertutor.bankjobs.import_cb_export", fake_import)
     files = {"file": ("export.pdf", b"%PDF-1.4", "application/pdf")}
     with client:
         started = client.post("/api/bank/import/start", files=files)  # no confirmed_opus

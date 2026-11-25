@@ -1,4 +1,4 @@
-from supersat.pack import SAT_PACK
+from supertutor.pack import SAT_PACK
 
 RW = ["Craft and Structure", "Information and Ideas", "Standard English Conventions", "Expression of Ideas"]
 MATH = ["Algebra", "Advanced Math", "Problem-Solving and Data Analysis", "Geometry and Trigonometry"]

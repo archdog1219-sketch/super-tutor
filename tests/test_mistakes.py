@@ -1,8 +1,8 @@
 import pytest
 
-from supersat.attempts import Attempt, AttemptStore
-from supersat.mistakes import REASONS, MistakeStore
-from supersat.pack import SAT_PACK
+from supertutor.attempts import Attempt, AttemptStore
+from supertutor.mistakes import REASONS, MistakeStore
+from supertutor.pack import SAT_PACK
 
 
 @pytest.fixture

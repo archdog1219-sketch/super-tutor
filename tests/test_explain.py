@@ -1,8 +1,8 @@
 import pytest
 
-from supersat.bank import BankQuestion, Choice
-from supersat.explain import ExplanationService
-from supersat.llm import DEEP_TASKS, Completion, DeepNotConfirmed, Task
+from supertutor.bank import BankQuestion, Choice
+from supertutor.explain import ExplanationService
+from supertutor.llm import DEEP_TASKS, Completion, DeepNotConfirmed, Task
 
 
 class FakeLLM:
@@ -85,8 +85,8 @@ async def test_deep_explanation_needs_confirmation(tmp_path, q):
 
 
 def test_a_dont_know_answer_is_told_to_the_tutor_in_words():
-    from supersat.bank import BankQuestion, Choice
-    from supersat.explain import DONT_KNOW, ExplanationService
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import DONT_KNOW, ExplanationService
 
     q = BankQuestion(id="q", skill_id="linear-functions", kind="mcq", stem_latex="Solve.", key="B", source="t",
                      choices=[Choice(label=c, text_latex=c) for c in "ABCD"])

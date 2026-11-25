@@ -2,8 +2,8 @@ import re
 
 import pytest
 
-from supersat.handoff import build_fix_prompt, build_handoff_prompt
-from supersat.history import parse_history
+from supertutor.handoff import build_fix_prompt, build_handoff_prompt
+from supertutor.history import parse_history
 
 SOURCES = ["compass", "bluebook", "generic"]
 
