@@ -28,3 +28,6 @@ out/
 .DS_Store
 .idea/
 .vscode/
+
+# a student's own question collection: personal, never part of the public project
+seed-local/

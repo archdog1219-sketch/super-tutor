@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,7 @@ from supertutor.explain import ExplanationService
 from supertutor.mastery import MasteryStore
 from supertutor.mistakes import MistakeStore
 from supertutor.pack import SAT_PACK
+from supertutor.seed import apply_seeds
 from supertutor.plan import PlanService
 from supertutor.usage import UsageLog
 
@@ -35,9 +38,12 @@ def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
     db_path = db_path or sat_db_path()
     usage = UsageLog(db_path)
     llm = llm or (lambda *a, **k: sat_llm.complete(*a, usage=usage, **k))
+    bank = BankStore(db_path, SAT_PACK)
+    if os.environ.get("SUPERTUTOR_SEED") != "off":  # off only in tests, so they start from an empty bank
+        apply_seeds(bank)  # preloaded questions: the starter set, plus the student's own seed if they have one
     return SatServices(
         db_path=db_path,
-        bank=BankStore(db_path, SAT_PACK),
+        bank=bank,
         attempts=AttemptStore(db_path),
         explanations=ExplanationService(db_path, llm=llm),
         plans=PlanService(db_path, llm=llm),
