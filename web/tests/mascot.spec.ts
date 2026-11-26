@@ -74,3 +74,26 @@ it('still works when storage is unavailable', () => {
   })
   expect(() => setMascotEnabled(false)).not.toThrow()
 })
+
+import { PLAY_AFTER_MS, PLAY_MS, POKE_MS } from '@/lib/mascot'
+
+it('reacts to being poked, briefly', () => {
+  const poked = reduceMood(idle, 'poke', 2000)
+  expect(poked).toMatchObject({ mood: 'poke', until: 2000 + POKE_MS })
+  expect(moodAt(poked, 2000 + POKE_MS - 1, poked.lastActivity)).toBe('poke')
+  expect(moodAt(poked, 2000 + POKE_MS + 1, poked.lastActivity)).toBe('idle')
+})
+
+it('a poke does not cancel the tutor-thinking pose', () => {
+  const thinking = reduceMood(idle, 'thinking', 0)
+  expect(reduceMood(thinking, 'poke', 10).mood).toBe('think')
+})
+
+it('plays with a paddle and ball for a few seconds after a long quiet spell, then naps', () => {
+  expect(moodAt(idle, PLAY_AFTER_MS - 1, 0)).toBe('idle')
+  expect(moodAt(idle, PLAY_AFTER_MS + 1, 0)).toBe('play')
+  expect(moodAt(idle, PLAY_AFTER_MS + PLAY_MS - 1, 0)).toBe('play')
+  expect(moodAt(idle, PLAY_AFTER_MS + PLAY_MS + 1, 0)).toBe('idle')
+  expect(moodAt(idle, SLEEP_AFTER_MS + 1, 0)).toBe('sleep')
+  expect(PLAY_AFTER_MS + PLAY_MS).toBeLessThan(SLEEP_AFTER_MS)
+})

@@ -220,6 +220,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
+          data-bouncy
           disabled={disabled || !answer.trim()}
           className="rounded-md bg-[var(--primary,#2563eb)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >

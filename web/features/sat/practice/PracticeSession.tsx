@@ -223,6 +223,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, o
           )}
           <button
             type="button"
+            data-bouncy
             onClick={advance}
             className="rounded-md bg-[var(--primary,#2563eb)] px-4 py-2 text-sm font-medium text-white"
           >

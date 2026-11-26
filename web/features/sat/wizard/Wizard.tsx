@@ -41,6 +41,7 @@ export function Wizard() {
           <ProviderSettings onChanged={setLlm} />
           <button
             type="button"
+            data-bouncy
             disabled={!ready}
             onClick={() => setStep('bank')}
             className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
@@ -58,7 +59,7 @@ export function Wizard() {
               : 'Add a PDF of SAT questions you own. Claude, ChatGPT or Gemini reads it and files each question by skill.'}
           </p>
           <BankUploader />
-          <button type="button" onClick={() => void finish()} className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">
+          <button type="button" data-bouncy onClick={() => void finish()} className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">
             Start studying
           </button>
         </section>
