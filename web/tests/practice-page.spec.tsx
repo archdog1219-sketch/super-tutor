@@ -36,7 +36,7 @@ beforeEach(() => {
 
 it('"Practice a mix" opens the area chooser first, with none of the roadmap above it', async () => {
   render(<PracticePage />)
-  fireEvent.click(await screen.findByRole('button', { name: /Practice a mix/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /A mix of both/ }))
   expect(await screen.findByRole('radiogroup', { name: 'Math area' })).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull()
   expect(api.next).not.toHaveBeenCalled()                       // no question until they choose
@@ -44,11 +44,11 @@ it('"Practice a mix" opens the area chooser first, with none of the roadmap abov
 
 it('choosing areas starts the ladder and asks for a math question first, from those areas', async () => {
   render(<PracticePage />)
-  fireEvent.click(await screen.findByRole('button', { name: /Practice a mix/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /A mix of both/ }))
   await screen.findByRole('radio', { name: 'Algebra' })
   fireEvent.click(screen.getByRole('radio', { name: 'Algebra' }))
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Start mixed practice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start practicing' }))
   })
   await screen.findByText(/option A/)
   expect(api.mix).toHaveBeenCalledWith({ math: 'algebra', rw: 'random' })
@@ -60,21 +60,47 @@ it('choosing areas starts the ladder and asks for a math question first, from th
 
 it('"Change areas" returns to the chooser', async () => {
   render(<PracticePage />)
-  fireEvent.click(await screen.findByRole('button', { name: /Practice a mix/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /A mix of both/ }))
   await screen.findByRole('radio', { name: 'Algebra' })
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Start mixed practice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start practicing' }))
   })
   await screen.findByText(/option A/)
   fireEvent.click(await screen.findByRole('button', { name: 'Change areas' }))
   expect(await screen.findByRole('radiogroup', { name: 'Math area' })).toBeInTheDocument()
 })
 
-it('math-only practice still shows the area-by-area roadmap, not the ladder', async () => {
+it('math-only practice asks for just a math area, then drills math only, with no roadmap or skip', async () => {
   query = 'section=math'
-  api.mastery.mockResolvedValue({ track: 'math', current: 'algebra', course_percent: 0, skill_needed: 4, skill_window: 5, domains: [{ ...domains[0], current_skill: 's1', items: [{ kind: 'skill', id: 's1', name: 'Linear', status: 'new', recent_correct: 0, recent_n: 0, recent: [], quiz_id: null }] }] })
   render(<PracticePage />)
-  expect(await screen.findByRole('group', { name: 'Areas' })).toBeInTheDocument()
-  expect(api.mix).not.toHaveBeenCalled()
+  expect(await screen.findByRole('radiogroup', { name: 'Math area' })).toBeInTheDocument()
+  expect(screen.queryByRole('radiogroup', { name: 'English area' })).toBeNull()
+  await screen.findByRole('radio', { name: 'Algebra' })
+  fireEvent.click(screen.getByRole('radio', { name: 'Algebra' }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Start practicing' }))
+  })
   await screen.findByText(/option A/)
+  expect(api.next).toHaveBeenCalledWith(expect.objectContaining({ section: 'math' }))
+  expect(screen.queryByRole('region', { name: /English/ })).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Skip/ })).toBeNull()
+})
+
+it('English-only practice only ever asks for English questions', async () => {
+  query = 'section=rw'
+  render(<PracticePage />)
+  await screen.findByRole('radiogroup', { name: 'English area' })
+  expect(screen.queryByRole('radiogroup', { name: 'Math area' })).toBeNull()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Start practicing' }))
+  })
+  await screen.findByText(/option A/)
+  expect(api.next).toHaveBeenCalledWith(expect.objectContaining({ section: 'rw' }))
+})
+
+it('opens on three plain choices and says nothing here changes the study plan', async () => {
+  render(<PracticePage />)
+  for (const name of [/^Math/, /Reading and writing/, /A mix of both/]) expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+  expect(screen.getByText(/Nothing here changes your study plan/)).toBeInTheDocument()
 })

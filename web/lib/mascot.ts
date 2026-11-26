@@ -57,7 +57,7 @@ export function pickHopTarget(boxes: Box[], view: { width: number; height: numbe
 }
 
 /** He hops only on menu pages, never while a question is on screen. */
-export const hopsAllowed = (pathname: string) => !pathname.startsWith('/practice')
+export const hopsAllowed = (pathname: string) => !pathname.startsWith('/practice') && !pathname.startsWith('/study')
 
 export function mascotEnabled(): boolean {
   try {

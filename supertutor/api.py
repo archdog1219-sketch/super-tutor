@@ -26,7 +26,12 @@ from supertutor.handoff import build_fix_prompt, build_handoff_prompt
 from supertutor.history import commit_history, parse_history
 from supertutor import mix as mixmod
 from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, course_percent, current_area, quiz_spec, track_domains
-from supertutor.quiz import build_quiz, pass_mark
+from supertutor.lesson import Missed
+from supertutor.predict import predict
+from supertutor.quiz import build_check, build_quiz, check_pass_mark, pass_mark
+from supertutor.study import (
+    CHECK_N, MIN_ATTEMPTS_FOR_PLAN, PRACTICE_MIN, PRACTICE_RECENT, PRACTICE_RECENT_RIGHT, NotAllowed, Unit, build_plan,
+)
 from supertutor.mistakes import REASONS
 from supertutor.style import STYLES
 from supertutor.llm import DeepNotConfirmed, LlmUnavailable
@@ -721,6 +726,249 @@ async def practice_chat(body: ChatBody, services: SatServices = Services):
     except (LlmUnavailable, DeepNotConfirmed) as exc:
         raise _model_errors(exc) from exc
     return {"text": out.text, "model": out.model}
+
+
+# ---- study plan --------------------------------------------------
+
+def _prediction_view(services: SatServices, *, log: bool = False) -> dict:
+    now = time.time()
+    levels = services.bank.difficulties()
+    attempts = services.attempts.all()
+    pred = predict(attempts, SAT_PACK, lambda ref: levels.get(ref), now)
+    if log and pred.total is not None and pred.rw is not None and pred.math is not None:
+        services.study.log_score(pred.total.mid, pred.rw.mid, pred.math.mid, n_used=pred.n_used)
+
+    def rng(r):
+        return None if r is None else {"low": r.low, "mid": r.mid, "high": r.high}
+
+    return {
+        "total": rng(pred.total), "rw": rng(pred.rw), "math": rng(pred.math), "confidence": pred.confidence,
+        "n_used": pred.n_used, "note": pred.note,
+        "domains": [{"id": d.id, "name": d.name, "section": d.section, "n": d.n, "expected": round(d.expected, 3), "weight": d.weight} for d in pred.domains],
+        "levers": [{"id": l.id, "name": l.name, "points": l.points} for l in pred.levers],
+    }
+
+
+@router.get("/predict")
+async def predict_score(services: SatServices = Services):
+    out = _prediction_view(services, log=True)
+    out["history"] = services.study.score_history()
+    return out
+
+
+def _unit_view(unit: Unit) -> dict:
+    skill = SAT_PACK.skill(unit.skill_id)
+    return {
+        "skill_id": unit.skill_id, "name": skill.name, "domain": _domain_name(unit.skill_id), "section": _section(unit.skill_id),
+        "reason": unit.reason, "stage": unit.stage, "fast_track": unit.fast_track, "defers": unit.defers,
+        "practice": {"n": unit.practice_n, "right": unit.practice_right, "min": PRACTICE_MIN, "recent": list(unit.recent),
+                     "recent_window": PRACTICE_RECENT, "recent_needed": PRACTICE_RECENT_RIGHT},
+        "check": {"fails": unit.check_fails, "best": unit.best_check, "n": CHECK_N},
+        "stuck": unit.stuck, "can_defer": unit.stuck,
+    }
+
+
+def _study_state(services: SatServices) -> dict:
+    attempts = len(services.attempts.all())
+    units = services.study.units()
+    done = sum(1 for u in units if u.stage == "done")
+    current = services.study.current()
+    return {
+        "attempts": attempts, "min_attempts": MIN_ATTEMPTS_FOR_PLAN, "enough_data": attempts >= MIN_ATTEMPTS_FOR_PLAN,
+        "has_plan": bool(units), "summary": services.study.summary(), "ai": services.study.built_with_ai(),
+        "done": done, "total": len(units), "percent": round(100 * done / len(units)) if units else 0,
+        "finished": bool(units) and current is None,
+        "current": _unit_view(current) if current else None,
+        "units": [
+            {"skill_id": u.skill_id, "name": SAT_PACK.skill(u.skill_id).name, "domain": _domain_name(u.skill_id),
+             "section": _section(u.skill_id), "reason": u.reason, "fast_track": u.fast_track, "defers": u.defers,
+             "status": "done" if u.stage == "done" else "current" if current and u.skill_id == current.skill_id else "locked"}
+            for u in units
+        ],
+        "prediction": _prediction_view(services),
+    }
+
+
+def _not_allowed(exc: NotAllowed) -> HTTPException:
+    return _error(409, "not_allowed", str(exc))
+
+
+@router.get("/study")
+async def study_state(services: SatServices = Services):
+    return _study_state(services)
+
+
+class StudyPlanBody(BaseModel):
+    force: bool = False
+    confirmed: bool = False
+
+
+@router.post("/study/plan")
+async def study_plan(body: StudyPlanBody, services: SatServices = Services):
+    if len(services.attempts.all()) < MIN_ATTEMPTS_FOR_PLAN:
+        raise _error(409, "not_enough_data", "Your tutor needs at least "
+                     f"{MIN_ATTEMPTS_FOR_PLAN} answers to build a plan. Take the diagnostic or add results from a practice test first.")
+    if services.study.has_plan() and not body.force:
+        return _study_state(services)
+    try:
+        built = await build_plan(SAT_PACK, _skill_map(services), services.bank.counts_by_skill(), llm=services.llm, confirmed=body.confirmed)
+    except DeepNotConfirmed as exc:
+        raise _model_errors(exc) from exc
+    if not built.units:
+        raise _error(404, "bank_empty", "No questions yet. Add some in the Question bank.")
+    services.study.save_plan(built.units, summary=built.summary, ai=built.ai)
+    return _study_state(services)
+
+
+class UnitBody(BaseModel):
+    skill_id: str
+
+
+def _current_unit(services: SatServices, skill_id: str) -> Unit:
+    try:
+        return services.study.require_current(skill_id)
+    except NotAllowed as exc:
+        raise _not_allowed(exc) from exc
+
+
+@router.post("/study/lesson")
+async def study_lesson(body: UnitBody, services: SatServices = Services):
+    unit = _current_unit(services, body.skill_id)
+    skill = SAT_PACK.skill(unit.skill_id)
+    try:
+        out = await services.lessons.lesson(skill.id, skill.name, _domain_name(skill.id), style=sat_profile.load_profile().tutor_style)
+    except (LlmUnavailable, DeepNotConfirmed) as exc:
+        raise _model_errors(exc) from exc
+    return {"text": out.text, "model": out.model, "cached": out.cached}
+
+
+@router.post("/study/lesson/done")
+async def study_lesson_done(body: UnitBody, services: SatServices = Services):
+    try:
+        services.study.finish_lesson(body.skill_id)
+    except NotAllowed as exc:
+        raise _not_allowed(exc) from exc
+    return _study_state(services)
+
+
+class StudyNextBody(BaseModel):
+    skill_id: str
+    exclude: list[str] = []
+
+
+@router.post("/study/next")
+async def study_next(body: StudyNextBody, services: SatServices = Services):
+    unit = _current_unit(services, body.skill_id)
+    if unit.stage != "practice":
+        raise _error(409, "not_allowed", "Guided practice isn't open for this unit right now.")
+    # climb: two easy, then medium, then a mix of medium and hard
+    target = "easy" if unit.practice_n < 2 else "medium" if unit.practice_n < 4 else random.choice(["medium", "hard"])
+    levels = [target, *[d for d in ("easy", "medium", "hard") if d != target], None]
+    answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
+
+    def pick(exclude: set[str]):
+        for level in levels:
+            found = services.bank.pick([unit.skill_id], exclude=exclude, n=1, difficulty=level)
+            if found:
+                return found
+        return []
+
+    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set())
+    if not found:
+        raise _error(404, "bank_empty", "There are no questions for this skill yet. Add some in the Question bank.")
+    return _public(found[0], services)
+
+
+class StudyAnswerBody(BaseModel):
+    skill_id: str
+    question_id: str
+    answer: str
+    time_seconds: float | None = None
+
+
+@router.post("/study/answer")
+async def study_answer(body: StudyAnswerBody, services: SatServices = Services):
+    unit = _current_unit(services, body.skill_id)
+    q = _require_question(services, body.question_id)
+    if q.skill_id != unit.skill_id:
+        raise _error(400, "wrong_skill", "That question belongs to a different skill.")
+    if unit.stage != "practice":
+        raise _error(409, "not_allowed", "Guided practice isn't open for this unit right now.")
+    correct = grade(q, body.answer)
+    attempt = Attempt(skill_id=q.skill_id, correct=correct, occurred_at=time.time(), source="study", question_ref=q.id,
+                      student_answer=body.answer, correct_answer=q.key, time_seconds=body.time_seconds)
+    services.attempts.add_many([attempt])
+    after = services.study.record_practice(unit.skill_id, correct)
+    return {
+        "attempt_id": attempt.dedupe_key, "correct": correct, "correct_answer": q.key,
+        "rationale_text": q.rationale_text, "rationale_image": q.rationale_image, "unit": _unit_view(after),
+    }
+
+
+@router.post("/study/check/start")
+async def study_check_start(body: UnitBody, services: SatServices = Services):
+    unit = _current_unit(services, body.skill_id)
+    if unit.stage != "check":
+        raise _error(409, "not_allowed", "The mastery check opens once you've finished guided practice.")
+    skill = SAT_PACK.skill(unit.skill_id)
+    seen = {a.question_ref for a in services.attempts.all() if a.skill_id == unit.skill_id and a.question_ref}
+    spec, questions = build_check(services.bank, unit.skill_id, f"Mastery check: {skill.name}", seen)
+    if not questions:
+        raise _error(404, "bank_empty", "There are no questions for this skill yet. Add some in the Question bank.")
+    return {
+        "skill_id": unit.skill_id, "title": spec.title, "n": len(questions), "pass_needed": pass_mark(spec, len(questions)),
+        "questions": [_public(x, services).model_dump() for x in questions],
+    }
+
+
+class StudyCheckSubmit(BaseModel):
+    skill_id: str
+    answers: list[QuizAnswer] = Field(min_length=1, max_length=10)
+
+
+@router.post("/study/check/submit")
+async def study_check_submit(body: StudyCheckSubmit, services: SatServices = Services):
+    unit = _current_unit(services, body.skill_id)
+    if unit.stage != "check":
+        raise _error(409, "not_allowed", "The mastery check isn't open for this unit.")
+    graded, attempts, missed = [], [], []
+    for a in body.answers:
+        q = _require_question(services, a.question_id)
+        if q.skill_id != unit.skill_id:
+            raise _error(400, "wrong_skill", "That question belongs to a different skill.")
+        ok = grade(q, a.answer)
+        graded.append({"question_id": q.id, "correct": ok, "correct_answer": q.key, "your_answer": a.answer})
+        attempts.append(Attempt(skill_id=q.skill_id, correct=ok, occurred_at=time.time(), source="check", question_ref=q.id,
+                                student_answer=a.answer, correct_answer=q.key, time_seconds=a.time_seconds))
+        if not ok:
+            missed.append(Missed(q, a.answer, services.bank.get_image(q.id, "question") if q.question_image else None))
+    services.attempts.add_many(attempts)
+    right = sum(g["correct"] for g in graded)
+    needed = check_pass_mark(len(graded))
+    passed = right >= needed
+    review = None
+    if missed:
+        try:
+            written = await services.lessons.review_check(SAT_PACK.skill(unit.skill_id).name, missed, style=sat_profile.load_profile().tutor_style)
+            review = written.text
+        except (LlmUnavailable, DeepNotConfirmed):
+            review = None   # grading never depends on the tutor being reachable
+    after = services.study.record_check(unit.skill_id, correct=right, n=len(graded), passed=passed, review=review)
+    nxt = services.study.current()
+    return {
+        "skill_id": unit.skill_id, "correct": right, "n": len(graded), "needed": needed, "passed": passed,
+        "results": graded, "review": review, "unit": _unit_view(after),
+        "next": {"skill_id": nxt.skill_id, "name": SAT_PACK.skill(nxt.skill_id).name} if passed and nxt else None,
+    }
+
+
+@router.post("/study/defer")
+async def study_defer(body: UnitBody, services: SatServices = Services):
+    try:
+        services.study.defer(body.skill_id)
+    except NotAllowed as exc:
+        raise _not_allowed(exc) from exc
+    return _study_state(services)
 
 
 # ---- plan, usage --------------------------------------------------

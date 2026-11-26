@@ -129,3 +129,7 @@ class BankStore:
         with connect(self._path) as conn:
             rows = conn.execute("SELECT skill_id, COUNT(*) FROM bank_questions GROUP BY skill_id").fetchall()
         return {r[0]: r[1] for r in rows}
+
+    def difficulties(self) -> dict[str, str | None]:
+        with connect(self._path) as conn:
+            return {r[0]: r[1] for r in conn.execute("SELECT id, difficulty FROM bank_questions")}

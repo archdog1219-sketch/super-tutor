@@ -10,8 +10,6 @@ import type {
   MixChoice,
   MixView,
   PracticeTrack,
-  QuizResult,
-  QuizStart,
   MistakeSummary,
   PublicQuestion,
   LlmView,
@@ -20,7 +18,11 @@ import type {
   Tier,
   SatSource,
   SkillRow,
-  StudyPlan,
+  CheckResult,
+  CheckStart,
+  Prediction,
+  StudyAnswerResult,
+  StudyState,
   UsageTotals,
 } from './types'
 
@@ -122,15 +124,20 @@ export const satApi = {
   diagnosticSubmit: (answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
     call<DiagnosticResult>('/diagnostic/submit', send('POST', { answers })),
   mastery: (track: PracticeTrack = 'mixed') => call<MasteryView>(`/mastery?track=${track}`),
-  quizStart: (quizId: string) => call<QuizStart>('/quiz/start', send('POST', { quiz_id: quizId })),
-  quizSubmit: (quizId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
-    call<QuizResult>('/quiz/submit', send('POST', { quiz_id: quizId, answers })),
-  skipDomain: (domainId: string) =>
-    call<{ ok: boolean }>('/mastery/skip', send('POST', { domain_id: domainId })),
-  unskipDomain: (domainId: string) =>
-    call<{ ok: boolean }>('/mastery/unskip', send('POST', { domain_id: domainId })),
-  plan: (body: { force?: boolean; confirmed?: boolean }) =>
-    call<StudyPlan>('/plan', send('POST', body)),
+  study: () => call<StudyState>('/study'),
+  studyPlan: (body: { force?: boolean; confirmed?: boolean }) => call<StudyState>('/study/plan', send('POST', body)),
+  studyLesson: (skillId: string) =>
+    call<{ text: string; model: string; cached: boolean }>('/study/lesson', send('POST', { skill_id: skillId })),
+  studyLessonDone: (skillId: string) => call<StudyState>('/study/lesson/done', send('POST', { skill_id: skillId })),
+  studyNext: (body: { skill_id: string; exclude?: string[] }) =>
+    call<PublicQuestion>('/study/next', send('POST', { exclude: [], ...body })),
+  studyAnswer: (body: { skill_id: string; question_id: string; answer: string; time_seconds?: number }) =>
+    call<StudyAnswerResult>('/study/answer', send('POST', body)),
+  studyCheckStart: (skillId: string) => call<CheckStart>('/study/check/start', send('POST', { skill_id: skillId })),
+  studyCheckSubmit: (skillId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
+    call<CheckResult>('/study/check/submit', send('POST', { skill_id: skillId, answers })),
+  studyDefer: (skillId: string) => call<StudyState>('/study/defer', send('POST', { skill_id: skillId })),
+  predict: () => call<Prediction>('/predict'),
   usage: () => call<UsageTotals>('/usage'),
   llm: () => call<LlmView>('/llm'),
   saveLlm: (body: {

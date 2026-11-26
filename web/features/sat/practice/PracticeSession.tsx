@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, satApi } from '../api'
-import type { AnswerResult, Explanation, MixChoice, PracticeTrack, PublicQuestion } from '../types'
+import type { AnswerResult, Explanation, MixChoice, PracticeTrack, PublicQuestion, StudyUnit } from '../types'
 import { emitMascot } from '@/lib/mascot'
 import { DeepConfirm } from '../DeepConfirm'
 import { ExplanationChat } from './ExplanationChat'
@@ -25,12 +25,21 @@ interface Props {
   track?: PracticeTrack
   /** Mixed practice: the chosen areas. Questions alternate between math and English. */
   mix?: MixChoice
+  /** With `mix`: which sections to draw from, in turn. Default is both. */
+  sections?: ('math' | 'rw')[]
+  /** Study plan: guided practice on this skill. Wrong answers are explained without being asked. */
+  studySkill?: string
+  /** Study plan: hears the unit's new state after every answer. */
+  onStudyUnit?: (unit: StudyUnit) => void
+  /** Study plan: the mastery check is open, so the next button starts it instead of another question. */
+  checkReady?: boolean
+  onStartCheck?: () => void
   /** Called after each saved answer so the mastery bar can refresh. */
   onAnswered?: () => void
   onFinish?: () => void
 }
 
-export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswered, onFinish }: Props) {
+export function PracticeSession({ mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, checkReady, onStartCheck, onAnswered, onFinish }: Props) {
   const [question, setQuestion] = useState<PublicQuestion | null>(null)
   const [queue, setQueue] = useState<PublicQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -60,7 +69,13 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswer
   const loadNext = useCallback(async () => {
     reset()
     try {
-      const mixed = mix ? { mix, section: (turn.current++ % 2 === 0 ? 'math' : 'rw') as 'math' | 'rw' } : {}
+      const rotation = sections?.length ? sections : (['math', 'rw'] as ('math' | 'rw')[])
+      const mixed = mix ? { mix, section: rotation[turn.current++ % rotation.length] } : {}
+      if (studySkill) {
+        const planned = await satApi.studyNext({ skill_id: studySkill, exclude: seen.current })
+        seen.current.push(planned.id)
+        return setQuestion(planned)
+      }
       const next = await satApi.next({ skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
       seen.current.push(next.id)
       setQuestion(next)
@@ -68,7 +83,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswer
       setQuestion(null)
       setError(e as Error)
     }
-  }, [skillIds, domainId, track, mix])
+  }, [skillIds, domainId, track, mix, sections, studySkill])
 
   useEffect(() => {
     if (mode === 'practice') {
@@ -91,12 +106,16 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswer
     setBusy(true)
     setError(null)
     try {
-      const res = await satApi.answer({ question_id: question.id, answer: value, time_seconds: seconds })
+      const res = studySkill
+        ? await satApi.studyAnswer({ skill_id: studySkill, question_id: question.id, answer: value, time_seconds: seconds })
+        : await satApi.answer({ question_id: question.id, answer: value, time_seconds: seconds })
       setResult(res)
       setAnswer(value)
       emitMascot(res.correct ? 'correct' : 'wrong')
+      if ('unit' in res) onStudyUnit?.(res.unit as StudyUnit)
       onAnswered?.()
-      if (value === DONT_KNOW) void explain(false, value) // they asked to be shown: explain without another click
+      // They asked to be shown, or the plan's tutor is teaching and this one went wrong: explain without another click.
+      if (value === DONT_KNOW || (studySkill && !res.correct)) void explain(false, value)
     } catch (e) {
       setError(e as Error)
     } finally {
@@ -123,6 +142,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswer
   }
 
   const advance = () => {
+    if (checkReady && onStartCheck) return onStartCheck()
     if (mode === 'practice') return void loadNext()
     const next = index + 1
     if (next >= queue.length) return onFinish?.()
@@ -231,7 +251,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswer
             onClick={advance}
             className="rounded-md bg-[var(--primary,#2563eb)] px-4 py-2 text-sm font-medium text-white"
           >
-            {lastDiagnostic ? 'Finish' : 'Next question'}
+            {checkReady ? 'Start the mastery check' : lastDiagnostic ? 'Finish' : 'Next question'}
           </button>
         </div>
       )}
