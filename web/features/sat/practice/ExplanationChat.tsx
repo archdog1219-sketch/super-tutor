@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import { SatApiError, satApi } from '../api'
+import { emitMascot } from '@/lib/mascot'
 import { SatMath } from '../SatMath'
 
 interface Turn {
@@ -29,6 +30,7 @@ export function ExplanationChat({
     if (!message || busy) return
     setBusy(true)
     setError(null)
+    emitMascot('thinking')
     try {
       const reply = await satApi.chat({
         question_id: questionId,
@@ -43,6 +45,7 @@ export function ExplanationChat({
       setError(e instanceof SatApiError ? e.hint : (e as Error).message)
     } finally {
       setBusy(false)
+      emitMascot('done')
     }
   }
 

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, satApi } from '../api'
 import type { AnswerResult, Explanation, PracticeTrack, PublicQuestion } from '../types'
+import { emitMascot } from '@/lib/mascot'
 import { DeepConfirm } from '../DeepConfirm'
 import { ExplanationChat } from './ExplanationChat'
 import { ExplanationPanel } from './ExplanationPanel'
@@ -86,10 +87,10 @@ export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, o
     setBusy(true)
     setError(null)
     try {
-      setResult(
-        await satApi.answer({ question_id: question.id, answer: value, time_seconds: seconds })
-      )
+      const res = await satApi.answer({ question_id: question.id, answer: value, time_seconds: seconds })
+      setResult(res)
       setAnswer(value)
+      emitMascot(res.correct ? 'correct' : 'wrong')
       onAnswered?.()
       if (value === DONT_KNOW) void explain(false, value) // they asked to be shown: explain without another click
     } catch (e) {
@@ -103,6 +104,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, o
     if (!question || given === null) return
     setBusy(true)
     setError(null)
+    emitMascot('thinking')
     try {
       const body = deep
         ? { question_id: question.id, answer: given, deep: true, confirmed: true }
@@ -112,6 +114,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, o
       setError(e as Error)
     } finally {
       setBusy(false)
+      emitMascot('done')
     }
   }
 

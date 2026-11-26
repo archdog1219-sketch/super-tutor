@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Public_Sans, Source_Serif_4 } from 'next/font/google'
 import { AppBar } from '@/components/AppBar'
+import { Mascot } from '@/components/Mascot'
 import './globals.css'
 
 // Fonts are downloaded once at build time and bundled, so the running app never contacts a font server.
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${sans.variable} ${serif.variable}`}>
       <body className="min-h-screen">
         <AppBar />
+        <Mascot />
         <main className="paper min-h-[calc(100vh-52px)]">
           <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-8">{children}</div>
         </main>

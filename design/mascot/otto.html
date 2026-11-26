@@ -103,7 +103,7 @@ function frame(t,o){
   const hx=16+sway*0.6, rx=6.4*(1+breath*0.012), ry=7.0*(1-breath*0.01)*(1-squash*0.05);
   ell(px,hx,my,rx,ry,C.body);
   const neckTop=my+ry-1.4, neckBot=baseY+1.2;
-  for(let y=Math.floor(neckTop*s);y<=neckBot*s;y++){const u=((y+.5)/s-neckTop)/(neckBot-neckTop);const w=(rx*0.8)*(1-u)+(3.7+1.0*u*u)*u;
+  for(let y=Math.floor(neckTop*s);y<=neckBot*s;y++){const u=((y+.5)/s-neckTop)/(neckBot-neckTop);const w=(rx*0.7)*(1-u)+(2.5+0.9*u*u)*u;
     for(let x=Math.floor((bx*u+hx*(1-u)-w)*s);x<=(bx*u+hx*(1-u)+w)*s;x++)put(px,x,y,C.body)}
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=x+','+y;if(px.get(k)!==C.body)continue;const X=(x+.5)/s,Y=(y+.5)/s;if((X-hx)/7.3+(Y-my)/7.5>0.85||(Y>my+ry&&X>hx))px.set(k,C.shade)}
   ell(px,hx-2.5,my-3.4,1.6,2.3,C.light);circle(px,hx-3.1,my-4.6,0.7,'#ffffff');

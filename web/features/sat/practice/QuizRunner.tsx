@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { SatApiError, satApi } from '../api'
 import type { QuizResult, QuizStart } from '../types'
+import { emitMascot } from '@/lib/mascot'
 import { QuestionCard } from './QuestionCard'
 
 interface Props {
@@ -44,7 +45,9 @@ export function QuizRunner({ quizId, onExit, onFinished }: Props) {
     if (index + 1 < quiz.questions.length) return setIndex(index + 1)
     setBusy(true)
     try {
-      setResult(await satApi.quizSubmit(quiz.quiz_id, answers.current))
+      const res = await satApi.quizSubmit(quiz.quiz_id, answers.current)
+      setResult(res)
+      emitMascot(res.passed ? 'correct' : 'wrong')
       onFinished()
     } catch (e) {
       setError(e instanceof SatApiError ? e.hint : (e as Error).message)
