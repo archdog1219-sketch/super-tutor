@@ -3,12 +3,14 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { satApi } from '@/features/sat/api'
+import { MixPanel } from '@/features/sat/practice/MixPanel'
+import { MixSetup } from '@/features/sat/practice/MixSetup'
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
 import { QuizRunner } from '@/features/sat/practice/QuizRunner'
 import { Roadmap } from '@/features/sat/practice/Roadmap'
 import { StylePicker } from '@/features/sat/practice/StylePicker'
 import { TrackSetup } from '@/features/sat/practice/TrackSetup'
-import type { MasteryView, PracticeTrack } from '@/features/sat/types'
+import type { MasteryView, MixChoice, MixView, PracticeTrack } from '@/features/sat/types'
 
 /** Parse ?section= (a link from the plan page) into a path, or null to show the choices. */
 const fromLink = (value: string | null): PracticeTrack | null =>
@@ -19,11 +21,17 @@ function PracticeScreen() {
   const [mastery, setMastery] = useState<MasteryView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [quizId, setQuizId] = useState<string | null>(null)
+  const [mixChoice, setMixChoice] = useState<MixChoice | null>(null)
+  const [mixView, setMixView] = useState<MixView | null>(null)
 
   const refresh = useCallback(() => {
     if (!track) return
+    if (track === 'mixed') {
+      if (mixChoice) satApi.mix(mixChoice).then(setMixView).catch(() => setMixView(null))
+      return
+    }
     satApi.mastery(track).then(setMastery).catch(() => setMastery(null))
-  }, [track])
+  }, [track, mixChoice])
   useEffect(refresh, [refresh])
 
   const choose = (next: PracticeTrack | null) => {
@@ -31,6 +39,8 @@ function PracticeScreen() {
     setSelected(null)
     setQuizId(null)
     setMastery(null)
+    setMixChoice(null)
+    setMixView(null)
     window.history.replaceState(null, '', next && next !== 'mixed' ? `/practice?section=${next}` : '/practice')
   }
   const skip = (id: string) => void satApi.skipDomain(id).then(() => (setSelected(null), refresh()))
@@ -44,6 +54,16 @@ function PracticeScreen() {
           <StylePicker />
         </div>
         <TrackSetup onStart={choose} />
+      </div>
+    )
+
+  if (track === 'mixed' && !mixChoice) return <MixSetup onStart={setMixChoice} onBack={() => choose(null)} />
+
+  if (track === 'mixed' && mixChoice)
+    return (
+      <div className="space-y-5">
+        {mixView && <MixPanel mix={mixView} onChange={() => (setMixChoice(null), setMixView(null))} />}
+        <PracticeSession key={`${mixChoice.math}|${mixChoice.rw}`} mode="practice" mix={mixChoice} onAnswered={refresh} />
       </div>
     )
 

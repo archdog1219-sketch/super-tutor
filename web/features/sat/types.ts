@@ -175,3 +175,29 @@ export interface LlmView {
   providers: ProviderInfo[]
   claude: ClaudeStatus
 }
+
+export type MixLevelName = 'easy' | 'medium' | 'hard'
+export interface MixLevel {
+  level: MixLevelName | string
+  status: 'done' | 'current' | 'todo'
+  recent: boolean[]
+  n: number
+  correct: number
+}
+export interface MixSection {
+  section: 'math' | 'rw'
+  area: string
+  name: string
+  current: string | null
+  mastered: boolean
+  levels: MixLevel[]
+}
+export interface MixView {
+  needed: number
+  window: number
+  sections: MixSection[]
+}
+export interface MixChoice {
+  math: string
+  rw: string
+}

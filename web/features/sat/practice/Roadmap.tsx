@@ -62,7 +62,7 @@ function Step({ item, number, current, area, onStartQuiz }: { item: RoadmapItem;
 }
 
 /** Five boxes for a skill's last five answers, oldest first. */
-function Pips({ recent, window }: { recent: boolean[]; window: number }) {
+export function Pips({ recent, window }: { recent: boolean[]; window: number }) {
   const label = recent.length ? `Your last ${recent.length} answers on this skill: ${recent.map(r => (r ? 'right' : 'wrong')).join(', ')}` : 'No answers on this skill yet'
   return (
     <div role="img" aria-label={label} className="flex gap-1.5">

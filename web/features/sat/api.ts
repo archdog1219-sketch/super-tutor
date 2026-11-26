@@ -6,6 +6,8 @@ import type {
   Explanation,
   HistoryPreview,
   MasteryView,
+  MixChoice,
+  MixView,
   PracticeTrack,
   QuizResult,
   QuizStart,
@@ -99,7 +101,7 @@ export const satApi = {
     call<{ questions: PublicQuestion[]; missing_skills: string[] }>('/diagnostic', {
       method: 'POST',
     }),
-  next: (body: { skill_ids?: string[]; exclude?: string[]; domain_id?: string; track?: PracticeTrack }) =>
+  next: (body: { skill_ids?: string[]; exclude?: string[]; domain_id?: string; track?: PracticeTrack; mix?: MixChoice; section?: 'math' | 'rw' }) =>
     call<PublicQuestion>('/practice/next', send('POST', { skill_ids: [], exclude: [], ...body })),
   answer: (body: { question_id: string; answer: string; time_seconds?: number }) =>
     call<AnswerResult>('/practice/answer', send('POST', body)),
@@ -115,6 +117,7 @@ export const satApi = {
   tagMistake: (attemptId: string, reason: string) =>
     call<{ ok: boolean }>('/practice/mistake', send('POST', { attempt_id: attemptId, reason })),
   mistakes: () => call<MistakeSummary>('/mistakes'),
+  mix: (choice: MixChoice) => call<MixView>(`/mix?math=${encodeURIComponent(choice.math)}&rw=${encodeURIComponent(choice.rw)}`),
   mastery: (track: PracticeTrack = 'mixed') => call<MasteryView>(`/mastery?track=${track}`),
   quizStart: (quizId: string) => call<QuizStart>('/quiz/start', send('POST', { quiz_id: quizId })),
   quizSubmit: (quizId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>

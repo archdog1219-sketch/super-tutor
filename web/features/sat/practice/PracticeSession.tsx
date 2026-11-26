@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, satApi } from '../api'
-import type { AnswerResult, Explanation, PracticeTrack, PublicQuestion } from '../types'
+import type { AnswerResult, Explanation, MixChoice, PracticeTrack, PublicQuestion } from '../types'
 import { emitMascot } from '@/lib/mascot'
 import { DeepConfirm } from '../DeepConfirm'
 import { ExplanationChat } from './ExplanationChat'
@@ -23,12 +23,14 @@ interface Props {
   domainId?: string | null
   /** Which path the roadmap is on; the server works on that path's current skill. */
   track?: PracticeTrack
+  /** Mixed practice: the chosen areas. Questions alternate between math and English. */
+  mix?: MixChoice
   /** Called after each saved answer so the mastery bar can refresh. */
   onAnswered?: () => void
   onFinish?: () => void
 }
 
-export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, onFinish }: Props) {
+export function PracticeSession({ mode, skillIds, domainId, track, mix, onAnswered, onFinish }: Props) {
   const [question, setQuestion] = useState<PublicQuestion | null>(null)
   const [queue, setQueue] = useState<PublicQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -40,6 +42,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, o
   const [error, setError] = useState<SatApiError | Error | null>(null)
   const [refOpen, setRefOpen] = useState(false)
   const seen = useRef<string[]>([])
+  const turn = useRef(0)
   const resultRef = useRef<HTMLDivElement>(null)
 
   const reset = () => {
@@ -57,14 +60,15 @@ export function PracticeSession({ mode, skillIds, domainId, track, onAnswered, o
   const loadNext = useCallback(async () => {
     reset()
     try {
-      const next = await satApi.next({ skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}) })
+      const mixed = mix ? { mix, section: (turn.current++ % 2 === 0 ? 'math' : 'rw') as 'math' | 'rw' } : {}
+      const next = await satApi.next({ skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
       seen.current.push(next.id)
       setQuestion(next)
     } catch (e) {
       setQuestion(null)
       setError(e as Error)
     }
-  }, [skillIds, domainId, track])
+  }, [skillIds, domainId, track, mix])
 
   useEffect(() => {
     if (mode === 'practice') {
