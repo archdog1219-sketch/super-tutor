@@ -13,6 +13,10 @@ own computer (Mac or Windows): no account, no website, nothing hosted.
 - **Your AI, your key.** Use your Claude subscription (through the Claude Code app), or an API key for Claude, OpenAI or
   Gemini. Keys are kept in your computer's keychain. See [SECURITY.md](SECURITY.md).
 
+![Practice](docs/screenshots/practice.png)
+
+![Settings: choose Claude, ChatGPT or Gemini](docs/screenshots/settings.png)
+
 ## Run from source
 ```
 pip install -e ".[keychain]"
