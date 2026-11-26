@@ -10,7 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from supertutor import llm as sat_llm
 from supertutor.db import connect
-from supertutor.history import outer_json_object
+from supertutor.jsonutil import outer_json_object
 from supertutor.llm import Task
 from supertutor.skillmap import SkillState
 

@@ -25,7 +25,7 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 
 from supertutor.bank import BankQuestion, BankStore, Choice
-from supertutor.history import resolve_skill_id
+from supertutor.skillnames import resolve_skill_id
 from supertutor.pack import SAT_PACK
 
 HEADER = "Assessment Test Domain Skill Difficulty"

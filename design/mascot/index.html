@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Super Tutor mascot ideas</title>
+<style>
+:root{--bg:#f6f8fb;--ink:#101828;--card:#fff;--line:#d3dae6;--muted:#5b6579;--blue:#1f5fbf;--grid:#e8edf5}
+@media (prefers-color-scheme:dark){:root{--bg:#0c121d;--ink:#eaeef8;--card:#141b2b;--line:#263148;--muted:#9aa6bf;--blue:#6f9cf0;--grid:#182131}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding:32px clamp(16px,4vw,56px) 80px;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px}
+h1{margin:0 0 4px;font-size:28px}p.lead{margin:0 0 22px;color:var(--muted);max-width:64ch}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px;align-items:center}
+.bar button{font:600 14px system-ui;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:7px 14px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;max-width:1150px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.card h2{margin:0;font-size:20px}.card p{margin:0;color:var(--muted);font-size:14px;text-align:center}
+canvas{image-rendering:pixelated;width:192px;height:192px;background:repeating-conic-gradient(var(--grid) 0 25%,transparent 0 50%) 0 0/16px 16px;border-radius:4px}
+.scene{margin-top:34px;max-width:1150px}.scene h2{font-size:20px}
+.win{position:relative;height:300px;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.win .top{height:34px;background:#101828;color:#fff;display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:14px}
+.win .body{padding:18px;color:var(--muted);font-size:14px}
+.win .q{border:1px solid var(--line);border-radius:6px;padding:14px;max-width:420px;color:var(--ink)}
+.pet{position:absolute;right:18px;bottom:12px;display:flex;align-items:flex-end;gap:8px}
+.pet canvas{width:96px;height:96px;background:none}
+.say{background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-size:13px;margin-bottom:46px;max-width:190px;position:relative;color:var(--ink)}
+.say:after{content:"";position:absolute;right:-9px;bottom:10px;border:7px solid transparent;border-left-color:var(--ink)}
+</style></head><body>
+<h1>Pick a mascot</h1>
+<p class="lead">A small pixel buddy that sits in the corner while you study. It reacts when you answer, waits quietly while the tutor thinks, and can be switched off in Settings. Use the buttons to see each mood.</p>
+<div class="bar" role="group" aria-label="Mood">
+  <button data-s="idle" aria-pressed="true">Waiting</button><button data-s="happy" aria-pressed="false">Right answer</button>
+  <button data-s="sad" aria-pressed="false">Wrong answer</button><button data-s="think" aria-pressed="false">Tutor thinking</button>
+  <button data-s="sleep" aria-pressed="false">Idle for a while</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="scene"><h2>In the app (corner view, smaller)</h2><div class="win"><div class="top">Super Tutor</div><div class="body"><div class="q">A farm stand sells apples for $1.20 and pears for $0.90…</div></div>
+<div class="pet"><div class="say" id="say">Take your time.</div><canvas id="pet" width="18" height="18"></canvas></div></div>
+<p style="color:var(--muted);font-size:14px">Pick one in the bar above to preview it here. Click the buddy in the app to make it hop.</p>
+<div class="bar" id="pick"></div></div>
+<script>
+const P={k:'#1b1f2a',w:'#ffffff'};
+// 16x16 bodies. Eyes and mouth are drawn on top by state. '.' is empty.
+const CH={
+ pip:{name:'Pip',blurb:'A pencil. Eraser hat, graphite toes.',pal:{...P,p:'#f29aa6',s:'#c8cfd9',y:'#ffd23f',Y:'#e6b400',o:'#e9c79a',g:'#4a5160'},
+  eyes:{l:6,r:9,y:5},mouth:{x:7,y:7},
+  rows:["................","....pppppppp....","....pppppppp....","....ssssssss....","....yyyyyyyy....","....yyyyyyyy....","....yyyyyyyy....","....yyyyyyyy....","...yyyyyyyyyy...","....yyyyyyyy....","....YYYYYYYY....","....oooooooo....",".....oooooo.....","......oggo......",".......gg.......","................"]},
+ dot:{name:'Dot',blurb:'A filled-in answer bubble, like on the real answer sheet.',pal:{...P,b:'#2f5bea',B:'#1b3fa8',h:'#8fb0ff'},
+  eyes:{l:5,r:10,y:6},mouth:{x:7,y:9},
+  rows:["................","................","......bbbb......","....bbbbbbbb....","...bbbbbbbbbb...","..bhhbbbbbbbbB..","..bhhbbbbbbbbB..","..bbbbbbbbbbbB..","..bbbbbbbbbbbB..","..bbbbbbbbbbbB..","..bbbbbbbbbbBB..","...bbbbbbbbBB...","....BBBBBBBB....",".....BB..BB.....","................","................"]},
+ tick:{name:'Tick',blurb:'A little green blob with a checkmark on its belly.',pal:{...P,g:'#3fbf8a',G:'#1f8f63',h:'#9be6c6'},
+  eyes:{l:5,r:10,y:5},mouth:{x:7,y:7},
+  rows:["................","......g..g......",".......gg.......","....gggggggg....","...gggggggggg...","..ggggggggggGG..","..ggggggggggGG..","..gggggggggggG..","..gggggwgggwgG..","..ggggggwgwggG..","...gggggwwgggG..","....GGGGGGGG....",".....GG..GG.....","................","................","................"]},
+ hoot:{name:'Hoot',blurb:'A study owl, the classic.',pal:{...P,n:'#a9744a',N:'#7a4f2e',c:'#f0dcc0',a:'#ffb547'},
+  eyes:{l:5,r:10,y:5},mouth:{x:7,y:7},
+  rows:["................","..nn........nn..","..nnn......nnn..","..nnnnnnnnnnnn..","..nnnnnnnnnnnn..","..ncccnnnnccnn..","..ncccnnnnccnn..","..nnnnnaannnnn..","..Nnnnnnnnnnnn..","..NNcccccccnNN..","..NNcccccccnNN..","...NNcccccNN....","....nnnnnnnn....",".....aa..aa.....","................","................"]},
+};
+const ORDER=Object.keys(CH);
+let state='idle',picked='pip',hopUntil=0,say='Take your time.';
+const SAYS={idle:['Take your time.','You can do this.','Ready when you are.'],happy:['Nice one!','Got it!','Yes!'],sad:['Close. Let’s see why.','Misses are how it sticks.','Next one.'],think:['Thinking…','One moment…'],sleep:['zzz…']};
+
+function sprite(c,t,s){ // returns array of [x,y,color] with outline
+  const px=new Map(); const set=(x,y,col)=>{if(x>=0&&x<16&&y>=0&&y<16)px.set(x+','+y,col)};
+  const dy = s==='sleep'? (t%1600<800?1:0) : s==='happy'? (Math.floor(t/180)%2?-1:0) : s==='sad'? 1 : (t%1000<500?0:-0); // bob
+  const bob = s==='idle'||s==='think' ? (Math.floor(t/500)%2) : 0;
+  const hop = t<hopUntil ? -2 : 0;
+  c.rows.forEach((row,y)=>[...row].forEach((ch,x)=>{ if(ch!=='.') set(x,y+dy+bob+hop,c.pal[ch]) }));
+  const ey=c.eyes.y+dy+bob+hop, my=c.mouth.y+dy+bob+hop, ex=[c.eyes.l,c.eyes.r];
+  const blink = t%3200<140;
+  ex.forEach(x=>{
+    if(s==='sleep'||blink){set(x,ey+1,P.k);set(x+1,ey+1,P.k)}
+    else if(s==='happy'){set(x,ey+1,P.k);set(x+1,ey,P.k);set(x+2,ey+1,P.k)}
+    else if(s==='think'){set(x+1,ey,P.k);set(x+1,ey+1,P.k)}
+    else {set(x,ey,P.k);set(x,ey+1,P.k)}
+    if(s==='sad'&&!blink){set(x,ey+2,'#6fb7ff')}
+  });
+  const m=c.mouth.x;
+  if(s==='happy'){set(m,my,P.k);set(m+1,my+1,P.k);set(m+2,my+1,P.k);set(m+3,my,P.k)}
+  else if(s==='sad'){set(m,my+1,P.k);set(m+1,my,P.k);set(m+2,my,P.k);set(m+3,my+1,P.k)}
+  else if(s==='think'){set(m+1,my,P.k);set(m+2,my,P.k)}
+  else if(s==='sleep'){set(m+1,my,P.k);set(m+2,my,P.k)}
+  else {set(m,my,P.k);set(m+1,my+1,P.k);set(m+2,my+1,P.k);set(m+3,my,P.k)}
+  const out=[]; const has=(x,y)=>px.has(x+','+y);
+  for(let y=-1;y<=16;y++)for(let x=-1;x<=16;x++){ if(!has(x,y)&&(has(x+1,y)||has(x-1,y)||has(x,y+1)||has(x,y-1))) out.push([x,y,P.k]) }
+  px.forEach((col,k)=>{const [x,y]=k.split(',').map(Number);out.push([x,y,col])});
+  // extras
+  if(s==='think'){[0,1,2].forEach(i=>{ if(Math.floor(t/350)%4>i) out.push([11+i*2,0,'#8a93a8']) })}
+  if(s==='sleep'){ const z=Math.floor(t/600)%3; out.push([12+z,1-z>0?1:0,'#8a93a8'],[13+z,0,'#8a93a8']) }
+  if(s==='happy'&&Math.floor(t/180)%2){out.push([1,2,'#ffd23f'],[14,3,'#ffd23f'],[2,4,'#ffd23f'])}
+  return out;
+}
+function paint(canvas,key,t,s){const g=canvas.getContext('2d');g.clearRect(0,0,18,18);sprite(CH[key],t,s).forEach(([x,y,col])=>{g.fillStyle=col;g.fillRect(x+1,y+1,1,1)})}
+const grid=document.getElementById('grid'),cards={};
+ORDER.forEach(k=>{const d=document.createElement('div');d.className='card';d.innerHTML=`<canvas width="18" height="18" aria-label="${CH[k].name}"></canvas><h2>${CH[k].name}</h2><p>${CH[k].blurb}</p>`;grid.appendChild(d);cards[k]=d.querySelector('canvas')});
+const pick=document.getElementById('pick');
+ORDER.forEach(k=>{const b=document.createElement('button');b.textContent=CH[k].name;b.setAttribute('aria-pressed',k===picked);b.onclick=()=>{picked=k;[...pick.children].forEach(x=>x.setAttribute('aria-pressed',x===b))};pick.appendChild(b)});
+document.querySelectorAll('.bar[aria-label=Mood] button').forEach(b=>b.onclick=()=>{state=b.dataset.s;document.querySelectorAll('.bar[aria-label=Mood] button').forEach(x=>x.setAttribute('aria-pressed',x===b));const a=SAYS[state];say=a[Math.floor(Math.random()*a.length)];document.getElementById('say').textContent=say});
+document.getElementById('pet').onclick=()=>{hopUntil=performance.now()+350};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(t){ORDER.forEach(k=>paint(cards[k],k,reduce?0:t,state));paint(document.getElementById('pet'),picked,reduce?0:t,state);setTimeout(()=>requestAnimationFrame(frame),120)}
+requestAnimationFrame(frame);
+</script></body></html>

@@ -36,23 +36,13 @@ def client(tmp_path, monkeypatch):
     app.dependency_overrides.pop(sat_router.get_services, None)
 
 
-def test_a_first_session_from_setup_to_whiteboard(client):
+def test_a_first_session_from_setup_to_practice(client):
     # first run
     profile = client.get("/api/profile").json()
     assert profile["onboarded"] is False and client.get("/api/llm").json()["provider"] == "claude_code"
 
-    # import history pasted back from Claude in Chrome, then the question bank
-    prompt = client.get("/api/handoff-prompt", params={"source": "compass"}).json()["prompt"]
-    assert "Homework" in prompt
-    history = FIXTURE.read_text()
-    preview = client.post("/api/history/preview", json={"text": history}).json()
-    assert preview["ok"] and preview["preview"]["total"] == 3
-    assert client.post("/api/history/commit", json={"text": history}).json() == {"inserted": 3}
+    # the question bank (history import was removed from the app)
     assert client.post("/api/bank/import/commit", json={"questions": [QUESTION]}).json() == {"inserted": 1}
-
-    # the skill map reflects the imported misses (the missed Circles question)
-    skills = {s["id"]: s for s in client.get("/api/skillmap").json()["skills"]}
-    assert skills["circles"]["n"] == 1 and skills["circles"]["accuracy"] < 0.5
 
     # diagnostic and practice never reveal the key
     diag = client.post("/api/diagnostic").json()
@@ -66,16 +56,6 @@ def test_a_first_session_from_setup_to_whiteboard(client):
     first = client.post("/api/practice/explain", json={"question_id": "e2e-1", "answer": "A"}).json()
     again = client.post("/api/practice/explain", json={"question_id": "e2e-1", "answer": "A"}).json()
     assert "$x = 1$" in first["text"] and (first["cached"], again["cached"]) == (False, True)
-
-    # whiteboard: Claude draws, the student's snapshot is reviewed
-    spec = client.post("/api/whiteboard/draw", json={"question_id": "e2e-1"}).json()["spec"]
-    assert {e["t"] for e in spec["elements"]} >= {"point", "segment"}
-    review = client.post(
-        "/api/whiteboard/review",
-        data={"question_id": "e2e-1", "summary": "Board: 3 strokes."},
-        files={"image": ("board.png", PNG, "image/png")},
-    ).json()
-    assert "$x = 1$" in review["text"]
 
     # the study plan asks before using Opus, then is cached
     assert client.post("/api/plan", json={}).status_code == 409
@@ -91,5 +71,3 @@ def test_a_first_session_from_setup_to_whiteboard(client):
     assert client.get("/api/profile").json()["onboarded"] is True
 
 
-def test_the_pasted_history_fixture_is_the_documented_format():
-    assert json.loads(FIXTURE.read_text())["schema"] == "sat-history/v1"
