@@ -202,11 +202,62 @@ async def test_claude_code_flattens_a_conversation():
     assert stdin.index("q1") < stdin.index("a1") < stdin.index("q2")
 
 
+STREAM_GOOD = "\n".join([
+    json.dumps({"type": "system", "subtype": "init"}),
+    json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Hi!"}]}}),
+    json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "B is correct.",
+                "usage": {"input_tokens": 2, "cache_creation_input_tokens": 900, "cache_read_input_tokens": 0, "output_tokens": 30},
+                "modelUsage": {"claude-haiku-5-5": {}}}),
+])
+
+
 @pytest.mark.asyncio
-async def test_claude_code_refuses_images_clearly():
+async def test_claude_code_reads_images_through_the_subscription():
+    runner = Runner(STREAM_GOOD)
+    out = await call_claude_code(runner, "sonnet", "Be brief.", MSGS, [PNG])
+    assert (out.text, out.model, out.input_tokens, out.output_tokens) == ("B is correct.", "claude-haiku-5-5", 902, 30)
+    argv, stdin, cwd, env = runner.calls[0]
+    assert argv[argv.index("--input-format") + 1] == "stream-json" and argv[argv.index("--output-format") + 1] == "stream-json"
+    assert "--verbose" in argv
+    sent = json.loads(stdin.strip().splitlines()[-1])
+    blocks = sent["message"]["content"]
+    assert sent["type"] == "user" and sent["message"]["role"] == "user"
+    assert blocks[0]["type"] == "image" and blocks[0]["source"]["data"] == base64.b64encode(PNG).decode()
+    assert blocks[0]["source"]["media_type"] == "image/png"
+    assert blocks[-1] == {"type": "text", "text": "Hello?"}
+
+
+@pytest.mark.asyncio
+async def test_images_do_not_weaken_the_isolation_flags():
+    runner = Runner(STREAM_GOOD)
+    await call_claude_code(runner, "haiku", "Be brief.", MSGS, [PNG])
+    argv, stdin, cwd, env = runner.calls[0]
+    for flag in ("--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"):
+        assert flag in argv
+    assert argv[argv.index("--tools") + 1] == "" and argv[argv.index("--setting-sources") + 1] == ""
+    assert argv[argv.index("--system-prompt") + 1] == "Be brief."
+    assert "ANTHROPIC_API_KEY" not in env
+    assert str(PNG[:8]) not in " ".join(argv)            # the picture goes over stdin, never the command line
+
+
+@pytest.mark.asyncio
+async def test_claude_code_image_chat_keeps_earlier_turns():
+    runner = Runner(STREAM_GOOD)
+    await call_claude_code(runner, "sonnet", "s", [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}, {"role": "user", "content": "q2"}], [PNG])
+    text = json.loads(runner.calls[0][1].strip().splitlines()[-1])["message"]["content"][-1]["text"]
+    assert text.index("q1") < text.index("a1") < text.index("q2")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lines,code,reason", [
+    ([{"type": "result", "is_error": True, "result": "Not logged in · Please run /login"}], 1, "not_logged_in"),
+    ([{"type": "result", "is_error": True, "result": "Claude usage limit reached. Your limit will reset at 5pm"}], 1, "usage_limit"),
+    ([{"type": "system"}], 0, "other"),                                       # no result event at all
+])
+async def test_claude_code_image_failures_become_clear_reasons(lines, code, reason):
     with pytest.raises(LlmUnavailable) as err:
-        await call_claude_code(Runner(GOOD), "sonnet", "s", MSGS, [PNG])
-    assert err.value.reason == "other" and "image" in err.value.hint.lower()
+        await call_claude_code(Runner("\n".join(json.dumps(l) for l in lines), code), "sonnet", "s", MSGS, [PNG])
+    assert err.value.reason == reason
 
 
 @pytest.mark.asyncio

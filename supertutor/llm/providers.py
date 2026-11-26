@@ -155,28 +155,61 @@ def _classify_cli(text: str) -> LlmUnavailable:
     return LlmUnavailable("other", "Claude Code returned an error. Try again; if it keeps happening, run `claude` in a terminal to check it works.")
 
 
+def _stream_input(messages: list[Message], images: list[bytes]) -> str:
+    """One stream-json user turn: the picture(s) first, then the words. This is how the CLI is given an image."""
+    blocks: list[dict] = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": _b64(i)}} for i in images]
+    blocks.append({"type": "text", "text": _flatten(messages)})
+    return json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
+
+
+def _stream_result(out: str) -> dict | None:
+    """The final `result` event from stream-json output, or None if the CLI never produced one."""
+    for line in reversed(out.strip().splitlines()):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            return event
+    return None
+
+
 async def call_claude_code(runner: Runner, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
-    if images:
-        raise LlmUnavailable("other", "Claude through your subscription can't read images here. Use an API-key provider to import scanned pages.")
     # Isolated on purpose: without these flags the CLI loads the student's own plugins, tools and notes into every request
     # (hundreds of thousands of tokens) and can leak them into the prompt. Prompt goes over stdin, not the command line.
     argv = [
         "claude", "-p", "--system-prompt", system, "--model", model, "--tools", "", "--setting-sources", "",
         "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
-        "--exclude-dynamic-system-prompt-sections", "--output-format", "json",
+        "--exclude-dynamic-system-prompt-sections",
+        # Pictures only travel as stream-json; plain questions keep the simple text path.
+        *(["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] if images else ["--output-format", "json"]),
     ]
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}  # keep it on the subscription
     workdir = tempfile.mkdtemp(prefix="supertutor-")
     try:
-        code, out, err = await runner(argv, _flatten(messages), workdir, env)
+        code, out, err = await runner(argv, _stream_input(messages, images) if images else _flatten(messages), workdir, env)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+    if images:
+        data = _stream_result(out)
+        if data is None:
+            raise _classify_cli(err or out) if code != 0 else LlmUnavailable("other", "Claude Code sent a reply the app couldn't read. Try again.")
+    else:
+        data = _load_json_reply(code, out, err)
+    return _completion(data, code, err, model)
+
+
+def _load_json_reply(code: int, out: str, err: str) -> dict:
     try:
         data = json.loads(out)
     except ValueError:
         raise _classify_cli(err or out) if code != 0 else LlmUnavailable("other", "Claude Code sent a reply the app couldn't read. Try again.") from None
     if not isinstance(data, dict):
         raise LlmUnavailable("other", "Claude Code sent a reply the app couldn't read. Try again.")
+    return data
+
+
+def _completion(data: dict, code: int, err: str, model: str) -> Completion:
     if data.get("is_error") or code != 0:
         raise _classify_cli(str(data.get("result") or err))
     usage = data.get("usage") or {}
