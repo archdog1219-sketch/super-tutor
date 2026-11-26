@@ -4,121 +4,175 @@
 <style>
 :root{--bg:#f6f8fb;--ink:#101828;--card:#fff;--line:#d3dae6;--muted:#5b6579;--blue:#1f5fbf;--grid:#e8edf5}
 @media (prefers-color-scheme:dark){:root{--bg:#0c121d;--ink:#eaeef8;--card:#141b2b;--line:#263148;--muted:#9aa6bf;--blue:#6f9cf0;--grid:#182131}}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding:32px clamp(16px,4vw,56px) 80px;
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding:28px clamp(16px,4vw,56px) 80px;
 background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px}
-h1{margin:0 0 4px;font-size:28px}p.lead{margin:0 0 20px;color:var(--muted);max-width:64ch}
-.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}.bar span{color:var(--muted);font-size:14px;margin-right:4px}
-.bar button{font:600 14px system-ui;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:7px 14px;cursor:pointer}
-.bar button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-.stage{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:22px;max-width:1100px;align-items:start}
-.big{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px;display:grid;place-items:center}
-canvas{image-rendering:pixelated}
-#big{width:360px;height:360px}
-.win{position:relative;height:330px;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
-.win .top{height:34px;background:#101828;color:#fff;display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:14px}
-.win .body{padding:18px;color:var(--muted);font-size:14px}.win .q{border:1px solid var(--line);border-radius:6px;padding:14px;max-width:360px;color:var(--ink)}
-.pet{position:absolute;right:16px;bottom:6px;display:flex;align-items:flex-end;gap:6px}.pet canvas{width:72px;height:72px}
-.say{background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-size:13px;margin-bottom:34px;max-width:180px;position:relative;color:var(--ink)}
-.say:after{content:"";position:absolute;right:-9px;bottom:10px;border:7px solid transparent;border-left-color:var(--ink)}
+h1{margin:0 0 4px;font-size:28px}h2{font-size:18px;margin:22px 0 8px}p.lead{margin:0 0 16px;color:var(--muted);max-width:66ch}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.bar span{color:var(--muted);font-size:14px;margin-right:4px}
+button{font:600 14px system-ui;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:7px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.row{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:20px;max-width:1120px;align-items:start}
+.big{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;display:grid;place-items:center}
+canvas{image-rendering:pixelated}#big{width:300px;height:300px}
+.win{position:relative;height:300px;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.win .top{height:34px;background:#101828;color:#fff;display:flex;align-items:center;gap:14px;padding:0 14px;font-weight:700;font-size:14px}
+.win .top i{font-style:normal;font-weight:500;color:#c9d2e6;font-size:13px}.win .body{padding:16px;font-size:14px}
+.q{border:1px solid var(--line);border-radius:6px;padding:12px;max-width:340px}
+.opt{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:5px 12px;margin:8px 6px 0 0}
+.pet{position:absolute;right:12px;bottom:-1px}.pet canvas{width:64px;height:64px;display:block}
+.win2{height:230px}.btns{display:flex;gap:70px;margin-top:70px;padding-left:30px}.btns button{padding:9px 20px;box-shadow:0 3px 0 var(--line);will-change:transform}
+.hopper{position:absolute;left:0;top:0;width:64px;height:64px;will-change:transform}.hopper canvas{width:64px;height:64px;display:block}
 small{color:var(--muted)}
-@media (max-width:820px){.stage{grid-template-columns:1fr}}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
 </style></head><body>
 <h1>Otto</h1>
-<p class="lead">A small octopus with glasses, sitting on dry land. Round head, thin legs, easy to ignore. Try each mood, and switch the detail level to compare.</p>
-<div class="bar" role="group" aria-label="Mood"><span>Mood</span>
- <button data-s="idle" aria-pressed="true">Waiting</button><button data-s="happy" aria-pressed="false">Right answer</button><button data-s="sad" aria-pressed="false">Wrong answer</button><button data-s="think" aria-pressed="false">Tutor thinking</button><button data-s="sleep" aria-pressed="false">Idle for a while</button></div>
-<div class="bar" role="group" aria-label="Detail"><span>Detail</span><button data-n="32" aria-pressed="true">32 pixels</button><button data-n="48" aria-pressed="false">48 pixels</button><button data-n="64" aria-pressed="false">64 pixels</button></div>
-<div class="stage">
- <div class="big"><canvas id="big"></canvas></div>
- <div><div class="win"><div class="top">Super Tutor</div><div class="body"><div class="q">A farm stand sells apples for $1.20 and pears for $0.90…</div></div>
- <div class="pet"><div class="say" id="say">Take your time.</div><canvas id="pet"></canvas></div></div>
- <p><small>Click Otto to make him hop. He sits in the corner, never covers the question, and can be turned off in Settings.</small></p></div>
+<p class="lead">A small octopus with glasses. He sits quietly in the corner, cheers or droops when you answer, and only hops around on menu pages. No speech bubbles.</p>
+
+<div class="row">
+ <div>
+  <div class="big"><canvas id="big"></canvas></div>
+  <div class="bar" role="group" aria-label="Mood" style="margin-top:12px"><span>Mood</span>
+   <button data-s="idle" aria-pressed="true">Sitting</button><button data-s="happy" aria-pressed="false">Celebrate</button><button data-s="sad" aria-pressed="false">Sad</button><button data-s="think" aria-pressed="false">Thinking</button><button data-s="sleep" aria-pressed="false">Napping</button></div>
+  <div class="bar" role="group" aria-label="Detail"><span>Detail</span><button data-n="32" aria-pressed="false">32</button><button data-n="48" aria-pressed="true">48</button><button data-n="64" aria-pressed="false">64</button></div>
+ </div>
+ <div>
+  <h2 style="margin-top:0">During a question (he never moves from the corner)</h2>
+  <div class="win"><div class="top">Super Tutor <i>Practice</i></div><div class="body"><div class="q">A farm stand sells apples for $1.20 and pears for $0.90…<br><span class="opt">A &nbsp;4</span><span class="opt">B &nbsp;5</span><span class="opt">C &nbsp;6</span></div>
+   <div class="bar" style="margin-top:12px"><span>Try</span><button id="right">Answer right</button><button id="wrong">Answer wrong</button><button id="think">Tutor thinking</button></div></div>
+   <div class="pet"><canvas id="pet"></canvas></div></div>
+  <h2>On a menu page (he hops between buttons now and then)</h2>
+  <div class="win win2" id="menu"><div class="top">Super Tutor <i>Settings</i></div><div class="body"><div class="btns"><button id="b1">Save key</button><button id="b2">Test connection</button><button id="b3">Remove key</button></div></div>
+   <div class="hopper" id="hopper"><canvas id="hop"></canvas></div></div>
+  <p><small>He starts in the corner, hops onto a button, sits for a moment, hops to the next, then goes back.</small></p>
+ </div>
 </div>
 <script>
-const C={k:'#1b1f2a',body:'#9b6bd6',shade:'#7048b0',light:'#cdb0f5',spot:'#b58ae6',gold:'#f2b441',lens:'#f4fbff',blush:'#ff9fb2',tear:'#6fb7ff',
- pen:'#ffd23f',penD:'#e6b400',eras:'#f29aa6',tip:'#4a5160',floor:'#d9deea',star:'#ffd23f',dots:'#8a93a8',z:'#8a93a8'};
-let N=32,state='idle',hopUntil=0;
-const SAYS={idle:['Take your time.','You can do this.','Ready when you are.'],happy:['Nice one!','Got it!','Yes!'],sad:['Close. Let’s see why.','Misses make it stick.','Next one.'],think:['Thinking…','One moment…'],sleep:['zzz…']};
+const C={k:'#1b1f2a',body:'#9b6bd6',shade:'#7048b0',light:'#cdb0f5',spot:'#b58ae6',gold:'#f2b441',lens:'#f4fbff',tear:'#6fb7ff',floor:'#d9deea',star:'#ffd23f'};
+let N=48; const mood={big:'idle',pet:'idle',hop:'idle'}; let hopUntil=0;
 
-function frame(t){
-  const s=N/32, px=new Map(), shadow=new Map(), front=new Map();
+function frame(t,o){
+  const state=o.state, air=o.air||0, squash=o.squash||0;
+  const s=N/32, px=new Map(), fx=new Map(), front=new Map(), back=new Map();
   const put=(m,x,y,c)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&y>=0&&x<N&&y<N)m.set(x+','+y,c)};
   const circle=(m,cx,cy,r,c)=>{put(m,Math.floor(cx*s),Math.floor(cy*s),c);const R=Math.ceil(r*s)+1;for(let y=Math.floor(cy*s-R);y<=cy*s+R;y++)for(let x=Math.floor(cx*s-R);x<=cx*s+R;x++){const dx=(x+.5)/s-cx,dy=(y+.5)/s-cy;if(dx*dx+dy*dy<=r*r)put(m,x,y,c)}};
   const ell=(m,cx,cy,rx,ry,c)=>{for(let y=Math.floor((cy-ry)*s);y<=(cy+ry)*s;y++)for(let x=Math.floor((cx-rx)*s);x<=(cx+rx)*s;x++){const dx=((x+.5)/s-cx)/rx,dy=((y+.5)/s-cy)/ry;if(dx*dx+dy*dy<=1)put(m,x,y,c)}};
-  const bez=(m,P,w0,w1,c)=>{const n=60;for(let i=0;i<=n;i++){const u=i/n,v=1-u;const x=v*v*v*P[0][0]+3*v*v*u*P[1][0]+3*v*u*u*P[2][0]+u*u*u*P[3][0];const y=v*v*v*P[0][1]+3*v*v*u*P[1][1]+3*v*u*u*P[2][1]+u*u*u*P[3][1];circle(m,x,y,(w0+(w1-w0)*u)/2,c)}};
+  const bez=(m,P,w0,w1,c)=>{for(let i=0;i<=100;i++){const u=i/100,v=1-u;const x=v*v*v*P[0][0]+3*v*v*u*P[1][0]+3*v*u*u*P[2][0]+u*u*u*P[3][0];const y=v*v*v*P[0][1]+3*v*v*u*P[1][1]+3*v*u*u*P[2][1]+u*u*u*P[3][1];circle(m,x,y,(w0+(w1-w0)*u)/2,c)}};
   const line=(m,x0,y0,x1,y1,c,w=1)=>{for(let i=0;i<=40;i++){const u=i/40;circle(m,x0+(x1-x0)*u,y0+(y1-y0)*u,w/2,c)}};
 
-  const hop = t<hopUntil ? 2.2*Math.sin((hopUntil-t)/350*Math.PI) : 0;
-  const cheerHop = state==='happy' ? 1.4*Math.abs(Math.sin(t/260)) : 0;
-  const lift=hop+cheerHop, GY=28.2, breathe=Math.sin(t/800)*0.3;
-  const sag = state==='sad'?1.8 : state==='sleep'?1 : 0;
-  const hy=10.6+sag-lift+breathe*0.5;             // head centre
+  const GY=31.4;                                              // the ground: the bottom edge of the screen
+  const hop = t<hopUntil ? 3.0*Math.sin((hopUntil-t)/350*Math.PI) : 0;
+  const cheer = state==='happy' ? Math.abs(Math.sin(t/250)) : 0;
+  const lift = hop + cheer*2.6;                               // how far his whole body is off the ground
+  const breath = Math.sin(t/(state==='sleep'?1500:950));
+  const squat = (state==='sad'?2.2:state==='sleep'?1.4:0) + squash*2.2;   // knees bend
+  const sway = state==='idle'||state==='think' ? Math.sin(t/2600)*0.8 : 0; // weight shifting side to side
+  const my = 11.0 + squat*0.9 - lift + breath*0.15;            // head centre
+  const baseY = 21.0 + squat - lift*0.95;                     // where the arms leave the body
+  const bx = 16 + sway*0.6;
 
-  ell(shadow,16,GY+0.8,9.5-lift*0.5,1.3,C.floor); // soft floor shadow
+  // ----- eight arms hang from the body in a tight bunch and rest on the ground, tips curling on the floor
+  const feetX=[9.8,7.4,5.1,2.9];                              // outer .. inner, distance from the centre line
+  const legs=[];
+  [-1,1].forEach(d=>[0,1,2,3].forEach(k=>{
+    const i=(d<0?0:4)+k, near=3-k;
+    let lifted=0;
+    if(state==='idle'||state==='think'){lifted=Math.max(0,Math.sin(t/1300+i*1.9)-0.82)*9}               // now and then one tip lifts and curls, then plants again
+    if(state==='think'&&d<0&&k===3)lifted=Math.max(0,Math.sin(t/330))*1.3;                                // tapping while he waits
+    let footX=16+d*feetX[k], footY=GY-lifted-(lift>0?lift:0), hook=k<=1&&state!=='sad';
+    if(state==='sad'){footX=16+d*(feetX[k]+1.0);hook=false}
+    if(air>0){footY=baseY+6.4+k*0.6;footX=16+d*(2.2+k*0.9);hook=false}
+    let P0=[16+d*(0.9+near*0.5)+sway*0.5,baseY+0.6];
+    let P1=[P0[0]+d*(1.2+near*0.9),P0[1]+2.8], P2=[footX+d*(0.8+near*0.2),footY-5.8+squat*0.5];
+    let P3=[footX,footY];
+    if(state==='happy'&&k===0){const w=Math.sin(t/140+d)*1.2;P1=[P0[0]+d*4,P0[1]-3];P2=[16+d*(10.5+w*0.3),6.5+w*0.4];P3=[16+d*(10.8+w*0.5),2.6+w*0.5];hook=false}
+    if(state==='think'&&d>0&&k===3){const b=Math.sin(t/520)*0.3;P1=[P0[0]+4.6,P0[1]-0.6];P2=[19.6+3.0,my+9.4];P3=[19.6+sway*0.4,my+5.6+b];legs.push({d,k,P:[P0,P1,P2,P3],front:true});return}
+    legs.push({d,k,P:[P0,P1,P2,P3],hook,planted:P3[1]>=GY-0.05});
+  }));
+  legs.filter(l=>!l.front).sort((a,b)=>a.k-b.k).forEach(l=>{
+    const m=px;
+    bez(m,l.P,3.5,1.7,C.body);
+    const [fx_,fy_]=l.P[3];
+    if(l.planted){ell(m,fx_+l.d*0.5,fy_-0.3,l.hook?2.0:1.7,0.9,C.body);put(m,Math.floor((fx_-0.3)*s),Math.floor((fy_-0.9)*s),C.light)}   // a flat pad where it touches the ground
+    if(l.hook)bez(m,[[fx_,fy_-0.4],[fx_+l.d*1.8,fy_-0.2],[fx_+l.d*3.0,fy_-1.0],[fx_+l.d*3.6,fy_-2.5]],1.5,0.8,C.body);          // the tip curls outward off the floor
+  });
+  legs.filter(l=>l.front).forEach(l=>{bez(front,l.P,2.6,1.4,C.body);circle(front,l.P[3][0],l.P[3][1],0.7,C.light)});
 
-  // eight thin legs: four a side, spread out and resting on the floor. start under the head, end on the floor.
-  const S=[[11.2,16.4],[12.3,17.3],[13.6,18],[14.8,18.4]];
-  const E=[[2.6,17.6],[3.6,23.6],[7,27.6],[10.6,28]];
-  const tipCurl=[[1.2,-2.2],[1.4,-2.0],[0.4,-1.6],[-0.4,-1.2]];
-  const drawLeg=(m,side,i)=>{
-    const d=side, ph=t/420+i*1.3+(side>0?1.7:0);
-    let sx=16+d*(S[i][0]-16)*-1, sy=S[i][1]+sag*0.6-lift*0.3;
-    sx=16+d*(16-S[i][0]);
-    let ex=16+d*(16-E[i][0]), ey=E[i][1]-lift*0.4, cx=-d*tipCurl[i][0]*-1, cy=tipCurl[i][1];
-    cx=d*tipCurl[i][0]*-1; // tips curl back toward the body
-    let wig=(state==='idle'||state==='think')?Math.sin(ph)*0.8:state==='happy'?Math.sin(t/150+i)*1.0:0;
-    if(state==='idle'&&side<0&&i===0){const w=Math.sin(t/260);ex=16+d*(16-(2.4+w*1.6)); ey=11.2+w*0.6; cx=0; cy=-1.2; wig=0}      // waving
-    if(state==='happy'&&i===0){const a=Math.sin(t/150)*1.6;ex=16+d*(16-(3.4+a*0.5));ey=3.4+a*0.4;cx=d*-0.6;cy=-1.4;wig=0}           // cheering
-    if(state==='sad'){ey=Math.min(GY,ey+1.2);cy=0.4;wig=0}
-    const target=(state==='think'&&side>0&&i===0)?m===front:m!==front;     // the thinking arm is drawn in front of the head
-    if(!target&&!(state==='think'&&side>0&&i===0)) return;
-    if(state==='think'&&side>0&&i===0){ex=18.8;ey=hy+6.2;cx=0;cy=0.4;wig=Math.sin(t/500)*0.4;
-      bez(front,[[sx,sy],[sx+3.4,sy-2.4],[ex+4,ey+1.4],[ex,ey+wig]],2.4,1.4,C.body);circle(front,ex,ey+wig,0.7,C.light);return}
-    const P0=[sx,sy], P3=[ex+cx+wig*d*0.4,ey+cy+Math.min(0,wig)*0.4];
-    const P1=[sx+(ex-sx)*0.38,sy+(ey-sy)*0.16+1.1], P2=[sx+(ex-sx)*0.82+wig*0.3,sy+(ey-sy)*0.84+0.5];
-    bez(m,[P0,P1,P2,P3],2.3,1.1,C.body);
-    circle(m,P3[0],P3[1],0.55,C.light);
-  };
-  for(const side of [-1,1])for(let i=0;i<4;i++)drawLeg(px,side,i);
+  // ----- body: round head tapering into a narrow neck that the arms grow from
+  const hx=16+sway*0.6, rx=6.4*(1+breath*0.012), ry=7.0*(1-breath*0.01)*(1-squash*0.05);
+  ell(px,hx,my,rx,ry,C.body);
+  const neckTop=my+ry-1.4, neckBot=baseY+1.2;
+  for(let y=Math.floor(neckTop*s);y<=neckBot*s;y++){const u=((y+.5)/s-neckTop)/(neckBot-neckTop);const w=(rx*0.8)*(1-u)+(3.7+1.0*u*u)*u;
+    for(let x=Math.floor((bx*u+hx*(1-u)-w)*s);x<=(bx*u+hx*(1-u)+w)*s;x++)put(px,x,y,C.body)}
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=x+','+y;if(px.get(k)!==C.body)continue;const X=(x+.5)/s,Y=(y+.5)/s;if((X-hx)/7.3+(Y-my)/7.5>0.85||(Y>my+ry&&X>hx))px.set(k,C.shade)}
+  ell(px,hx-2.5,my-3.4,1.6,2.3,C.light);circle(px,hx-3.1,my-4.6,0.7,'#ffffff');
+  circle(px,hx+2.9,my-1.7,0.7,C.spot);circle(px,hx-0.6,my+0.5,0.5,C.spot);
 
-  // round head, resting on the legs
-  const R=8.4;
-  ell(px,16,hy,R,R*0.96,C.body);
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=x+','+y;if(px.get(k)!==C.body)continue;const X=(x+.5)/s,Y=(y+.5)/s;if((X-16)/R+(Y-hy)/(R*0.96)>0.95)px.set(k,C.shade)}
-  ell(px,18.6,hy-4.4,2.7,1.9,C.light);circle(px,19.4,hy-4.9,0.8,'#ffffff');
-  ell(px,10.6,hy-2.6,.9,.9,C.spot);ell(px,22.4,hy+1.2,.8,.8,C.spot);
-
-  // small gold glasses and eyes
-  const gy=hy+2.0, lx=12.7, rx=19.3, gr=3.0;
+  // ----- small gold glasses and eyes
+  const gy=my+2.0, off=3.4, gr=2.7, lx=hx-off, rxx=hx+off;
   const ring=cx=>{for(let y=Math.floor((gy-gr-1)*s);y<=(gy+gr+1)*s;y++)for(let x=Math.floor((cx-gr-1)*s);x<=(cx+gr+1)*s;x++){const d=Math.hypot((x+.5)/s-cx,(y+.5)/s-gy);if(d<=gr&&d>gr-0.95)put(px,x,y,C.gold);else if(d<=gr-0.95)put(px,x,y,C.lens)}};
-  ring(lx);ring(rx);line(px,lx+gr-0.2,gy-0.6,rx-gr+0.2,gy-0.6,C.gold,0.9);
-  const blink=(t%3600)<130||state==='sleep';
-  [lx,rx].forEach(cx=>{let ox=0,oy=0;if(state==='think'){ox=0.7;oy=-0.7}if(state==='sad')oy=0.5;
-    if(blink)line(px,cx-1.2,gy+0.4,cx+1.2,gy+0.4,C.k,0.9);
-    else if(state==='happy'){line(px,cx-1.4,gy+0.8,cx,gy-0.6,C.k,0.9);line(px,cx,gy-0.6,cx+1.4,gy+0.8,C.k,0.9)}
-    else {ell(px,cx+ox,gy+oy,0.8,1.3,C.k)}});
-  if(state==='sad'){circle(px,lx-1.4,gy+3.2,0.6,C.tear)}
-  const my=hy+5.6;
-  if(state==='happy'){line(px,14.6,my,15.4,my+0.9,C.k,0.9);line(px,15.4,my+0.9,16.6,my+0.9,C.k,0.9);line(px,16.6,my+0.9,17.4,my,C.k,0.9)}
-  else if(state==='sad'){line(px,14.8,my+0.8,15.6,my,C.k,0.9);line(px,15.6,my,16.4,my,C.k,0.9);line(px,16.4,my,17.2,my+0.8,C.k,0.9)}
-  else {line(px,15,my,17,my,C.k,0.9)}
+  ring(lx);ring(rxx);line(px,lx+gr-0.3,gy-0.4,rxx-gr+0.3,gy-0.4,C.gold,0.9);
+  line(px,lx-gr+0.3,gy-0.8,lx-gr-1.5,gy-1.5,C.gold,0.9);line(px,rxx+gr-0.3,gy-0.8,rxx+gr+1.5,gy-1.5,C.gold,0.9);
+  const blink=(t%3300)<120||state==='sleep';
+  let lookX=[0,0.8,0,-0.8][Math.floor(t/2600)%4],lookY=0;
+  if(state==='think'){lookX=0.8;lookY=-0.8}if(state==='sad'){lookX=0;lookY=0.7}
+  [lx,rxx].forEach(cx=>{
+    if(blink)line(px,cx-1.2,gy+0.5,cx+1.2,gy+0.5,C.k,0.9);
+    else if(state==='happy'){line(px,cx-1.4,gy+0.9,cx,gy-0.6,C.k,0.9);line(px,cx,gy-0.6,cx+1.4,gy+0.9,C.k,0.9)}
+    else ell(px,cx+lookX,gy+lookY,0.8,1.3,C.k)});
+  if(state==='sad'){line(px,lx-2.4,gy-3.8,lx+0.8,gy-3.1,C.k,0.9);line(px,rxx-0.8,gy-3.1,rxx+2.4,gy-3.8,C.k,0.9);circle(px,lx-1.1,gy+3.4,0.6,C.tear)}
   front.forEach((c,k)=>px.set(k,c));
 
-  const out=new Map(),has=(x,y)=>px.has(x+','+y);
-  px.forEach((c,k)=>{const [x,y]=k.split(',').map(Number);[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{if(!has(x+dx,y+dy)){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<N&&Y<N)out.set(X+','+Y,C.k)}})});
-  const fx=new Map();
-  if(state==='think'){const n=Math.floor(t/380)%4;[[24,5,0.6],[26.4,3.4,0.8],[28.8,1.6,1.0]].forEach(([x,y,r],i)=>{if(n>i)circle(fx,x,y,r,C.dots)})}
-  if(state==='sleep'){const z=Math.floor(t/700)%3;[[23,6],[25.5,3.5],[28,1]].forEach(([x,y],i)=>{if(z>=i){line(fx,x,y,x+1.8,y,C.z,0.8);line(fx,x+1.8,y,x,y+1.8,C.z,0.8);line(fx,x,y+1.8,x+1.8,y+1.8,C.z,0.8)}})}
-  if(state==='happy'&&Math.floor(t/200)%2){[[4,6],[28,5],[2,13],[30,12]].forEach(([x,y])=>{line(fx,x-1,y,x+1,y,C.star,0.8);line(fx,x,y-1,x,y+1,C.star,0.8)})}
-  return {shadow,out,px,fx};
+  // back arms go behind everything: only keep their pixels where the body has none
+  const all=new Map(back);px.forEach((c,k)=>all.set(k,c));
+  const out=new Map(),has=(x,y)=>all.has(x+','+y);
+  all.forEach((c,k)=>{const [x,y]=k.split(',').map(Number);[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{if(!has(x+dx,y+dy)){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<N&&Y<N)out.set(X+','+Y,C.k)}})});
+  if(state==='happy'&&Math.floor(t/220)%2){[[2.5,6],[29.5,5],[1.5,14],[30.5,13]].forEach(([x,y])=>{line(fx,x-1,y,x+1,y,C.star,0.8);line(fx,x,y-1,x,y+1,C.star,0.8)})}
+  return {out,px:all,fx};
 }
-function paint(canvas,t){const f=frame(t),g=canvas.getContext('2d');canvas.width=canvas.height=N;g.clearRect(0,0,N,N);
-  [f.shadow,f.out,f.px,f.fx].forEach(layer=>layer.forEach((c,k)=>{const [x,y]=k.split(',').map(Number);g.fillStyle=c;g.fillRect(x,y,1,1)}))}
-const big=document.getElementById('big'),pet=document.getElementById('pet');
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function loop(now){const t=reduce?0:now;paint(big,t);paint(pet,t);setTimeout(()=>requestAnimationFrame(loop),90)}
-requestAnimationFrame(loop);
-document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{state=b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x===b));const a=SAYS[state];document.getElementById('say').textContent=a[Math.floor(Math.random()*a.length)]});
+function paint(canvas,t,o){const f=frame(t,o),g=canvas.getContext('2d');canvas.width=canvas.height=N;g.clearRect(0,0,N,N);
+  [f.out,f.px,f.fx].forEach(l=>l.forEach((c,k)=>{const [x,y]=k.split(',').map(Number);g.fillStyle=c;g.fillRect(x,y,1,1)}))}
+const $=id=>document.getElementById(id), reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const until={pet:0,big:0};
+function setMood(who,s,ms){mood[who]=s;until[who]=ms?performance.now()+ms:0}
+$('right').onclick=()=>setMood('pet','happy',2300);$('wrong').onclick=()=>setMood('pet','sad',2800);$('think').onclick=()=>setMood('pet','think',3500);
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x===b));setMood('big',b.dataset.s,0)});
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{N=Number(b.dataset.n);document.querySelectorAll('[data-n]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-[big,pet].forEach(c=>c.onclick=()=>{hopUntil=performance.now()+350});
+[$('big'),$('pet')].forEach(c=>c.onclick=()=>{hopUntil=performance.now()+350});
+
+// menu hopping: corner -> button -> button -> button -> corner, with pauses
+function spots(){const w=$('menu').getBoundingClientRect();const at=id=>{const r=$(id).getBoundingClientRect();return [r.left-w.left+r.width/2-32,r.top-w.top-62.7+0.4]};
+  return {corner:[w.width-76,w.height-62.7+1],b1:at('b1'),b2:at('b2'),b3:at('b3')}}
+const route=[['corner',4500],['b3',1700],['b2',1500],['b1',1300],['corner',3000]];
+const springs={b1:{x:0,v:0},b2:{x:0,v:0},b3:{x:0,v:0}};   // how far each button is pushed down (px)
+let leg=0,legStart=0,from=null,landed=-1,lastNow=0,standingOn=null,crouching=false;
+const HOP=650,CROUCH=200;
+function hopPose(now){
+  const S=spots();if(!from){from=S.corner;legStart=now}
+  const [name,rest]=route[leg%route.length], to=S[name], e=now-legStart;
+  if(e<HOP){                                   // in the air: arc from the last spot to the next
+    const u=e/HOP,x=from[0]+(to[0]-from[0])*u,y=from[1]+(to[1]-from[1])*u-Math.sin(u*Math.PI)*38;
+    standingOn=null;crouching=false;return {x,y,air:1,squash:0}}
+  if(landed!==leg){landed=leg;if(springs[name])springs[name].v+=150}   // landing thump: the button dips and springs
+  standingOn=springs[name]?name:null;
+  if(e<HOP+rest){
+    const since=e-HOP, impact=since<160?1-since/160:0;                    // squash on impact, then settle
+    const ready=Math.max(0,since-(rest-CROUCH));                          // crouch before the next jump
+    crouching=ready>0;
+    return {x:to[0],y:to[1]+(crouching?ready/CROUCH*1.5:0),air:0,squash:crouching?ready/CROUCH*1.2:impact}}
+  if(springs[name])springs[name].v-=70;                                    // pushing off: the button pops back up
+  from=to;leg++;legStart=now;return {x:to[0],y:to[1],air:0,squash:0}
+}
+function stepSprings(dt){
+  Object.entries(springs).forEach(([name,sp])=>{
+    const target=standingOn===name?(crouching?3.2:1.6):0;                 // his weight keeps it slightly down
+    const a=-190*(sp.x-target)-13*sp.v;sp.v+=a*dt;sp.x+=sp.v*dt;
+    const b=$(name);b.style.transform=`translateY(${sp.x.toFixed(2)}px)`;b.style.boxShadow=`0 ${Math.max(0,3-sp.x).toFixed(2)}px 0 var(--line)`})
+}
+function loop(now){
+  const t=reduce?0:now;
+  ['pet','big'].forEach(w=>{if(until[w]&&now>until[w]){mood[w]=w==='pet'?'idle':mood[w];until[w]=0}});
+  paint($('big'),t,{state:mood.big});paint($('pet'),t,{state:mood.pet});
+  if(!reduce){const dt=Math.min(0.05,(now-lastNow)/1000||0.05);lastNow=now;stepSprings(dt);const p=hopPose(now);$('hopper').style.transform=`translate(${p.x}px,${p.y}px)`;paint($('hop'),t,{state:'idle',air:p.air,squash:p.squash})}
+  else{const S=spots();$('hopper').style.transform=`translate(${S.corner[0]}px,${S.corner[1]}px)`;paint($('hop'),0,{state:'idle'})}
+  setTimeout(()=>requestAnimationFrame(loop),80)}
+requestAnimationFrame(loop);
 </script></body></html>
