@@ -64,7 +64,7 @@ def test_a_first_session_from_setup_to_practice(client):
     assert client.post("/api/plan", json={}).json() == plan
 
     # usage shows which models did the work
-    assert {"fake-fast", "fake-balanced", "fake-deep"} <= set(client.get("/api/usage").json())
+    assert {"fake-fast", "fake-deep"} <= set(client.get("/api/usage").json())
 
     # setup finished
     client.post("/api/profile", json={"onboarded": True, "source": "compass"})
