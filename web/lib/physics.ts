@@ -43,8 +43,6 @@ export const GRAVITY = 2200
 export const RESTITUTION = 0.5
 export const FLOOR_FRICTION = 0.84
 export const MAX_SPEED = 1500
-/** Fraction of its offset each arm segment keeps per frame; the root never lags. */
-const LAG = [0, 0.05, 0.08, 0.12]
 const DAMPING = 0.995
 const ARM_SEGMENTS = 4
 const SEGMENT = 5.5
@@ -201,24 +199,49 @@ export function stepRagdoll(r: Ragdoll, dt: number, w: World): { id?: string; st
 export const isSettled = (r: Ragdoll) => !r.held && r.settledFor > 0.5
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-/** The arms are rigid links hung from his body, turning with it; only the tips lag a little for follow-through. */
+/** Bone lengths from the body outward, and how far each joint may bend (radians) from the bone before it. */
+export const BONES = [4, 5.5, 5.5, 5.5]
+export const JOINT_LIMIT = [0.45, 0.5, 0.55, 0.6]
+/** A faint pull back toward the resting pose at each joint, so arms settle instead of dangling. */
+const RETURN = [0, 0.05, 0.06, 0.07]
+const ARM_GRAVITY = 1500
+const ARM_DAMPING = 0.93
+
+/** Arms as jointed bones: each swings with its own inertia, but bones stay a fixed length and joints cannot bend past
+ *  their limit, so nothing folds or bends the wrong way. They never push back on his body. */
 export function followSkeleton(r: Ragdoll, w: World, dt: number) {
   const B = r.pts[r.base], H = r.pts[r.head]
   const len = Math.hypot(H.x - B.x, H.y - B.y) || 1
   const dx = (B.x - H.x) / len, dy = (B.y - H.y) / len, qx = dy, qy = -dx
-  const frames = dt * 60                                     // frame-rate independent
-  r.arms.forEach((chain, a) => {
-    const side = a < 4 ? -1 : 1, ang = REST_ANGLES[a % 4], c = Math.cos(ang), sn = Math.sin(ang)
-    chain.forEach((i, idx) => {
-      const dist = (idx + 1) * SEGMENT, p = r.pts[i]
-      const ex = clamp(B.x + dx * c * dist + qx * side * sn * dist, 0, w.width)
-      const ey = clamp(B.y + dy * c * dist + qy * side * sn * dist, 0, w.height)
-      const k = 1 - Math.pow(LAG[idx], frames)                  // stiff: the tip trails by a few pixels at most
-      p.px = p.x
-      p.py = p.y
-      p.x += (ex - p.x) * k
-      p.y += (ey - p.y) * k
+  const subs = 2, h = dt / subs
+  for (let s = 0; s < subs; s++) {
+    r.arms.forEach((chain, a) => {
+      const side = a < 4 ? -1 : 1, ang = REST_ANGLES[a % 4], c = Math.cos(ang), sn = Math.sin(ang)
+      const rx = dx * c + qx * side * sn, ry = dy * c + qy * side * sn          // resting direction, in the window
+      let reach = 0
+      chain.forEach((i, idx) => {
+        reach += BONES[idx]
+        const p = r.pts[i]
+        const vx = (p.x - p.px) * ARM_DAMPING, vy = (p.y - p.py) * ARM_DAMPING
+        p.px = p.x
+        p.py = p.y
+        p.x += vx + (B.x + rx * reach - p.x) * RETURN[idx]
+        p.y += vy + ARM_GRAVITY * h * h + (B.y + ry * reach - p.y) * RETURN[idx]
+      })
+      // bones: fixed length, joint angles limited relative to the previous bone (the first relative to his body)
+      let px = B.x, py = B.y, ref = Math.atan2(ry, rx)
+      chain.forEach((i, idx) => {
+        const p = r.pts[i]
+        const rel = clamp(wrap(Math.atan2(p.y - py, p.x - px) - ref), -JOINT_LIMIT[idx], JOINT_LIMIT[idx])
+        const th = ref + rel
+        p.x = clamp(px + Math.cos(th) * BONES[idx], 0, w.width)
+        p.y = clamp(py + Math.sin(th) * BONES[idx], 0, w.height)
+        px = p.x
+        py = p.y
+        ref = th
+      })
     })
-  })
+  }
 }
