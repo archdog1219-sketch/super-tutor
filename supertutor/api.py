@@ -22,8 +22,6 @@ from supertutor.bankjobs import ImportJob, ImportJobs
 from supertutor.cbexport import is_cb_export
 from supertutor.diagnostic import build_diagnostic
 from supertutor.grading import grade
-from supertutor.handoff import build_fix_prompt, build_handoff_prompt
-from supertutor.history import commit_history, parse_history
 from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, course_percent, current_area, quiz_spec, track_domains
 from supertutor.quiz import build_quiz, pass_mark
 from supertutor.mistakes import REASONS
@@ -34,7 +32,6 @@ from supertutor.pack import SAT_PACK
 from supertutor.services import SatServices, build_services
 from supertutor.splitimg import can_split, crop_part, tidy_picture
 from supertutor.skillmap import compute_skill_map, weakest
-from supertutor.whiteboard import draw_diagram, review_board
 
 router = APIRouter()
 router.include_router(llm_router)
@@ -162,36 +159,6 @@ async def set_profile(body: ProfileUpdate):
         p.tutor_style = body.tutor_style
     sat_profile.save_profile(p)
     return _profile_payload()
-
-
-# ---- history import --------------------------------------------------------
-
-@router.get("/handoff-prompt")
-async def handoff_prompt(source: Literal["compass", "bluebook", "generic"] = Query(...)):
-    return {"prompt": build_handoff_prompt(source)}
-
-
-class TextBody(BaseModel):
-    text: str
-
-
-@router.post("/history/preview")
-async def history_preview(body: TextBody):
-    result = parse_history(body.text)
-    return {
-        "ok": result.history is not None,
-        "preview": result.preview.model_dump() if result.preview else None,
-        "errors": result.errors,
-        "fix_prompt": None if result.history is not None else build_fix_prompt(result.errors),
-    }
-
-
-@router.post("/history/commit")
-async def history_commit(body: TextBody, services: SatServices = Services):
-    result = parse_history(body.text)
-    if result.history is None:
-        raise _error(422, "invalid_history", "; ".join(result.errors[:3]))
-    return {"inserted": commit_history(result.history, services.attempts)}
 
 
 # ---- bank ------------------------------------------------------------------
@@ -624,42 +591,6 @@ async def practice_chat(body: ChatBody, services: SatServices = Services):
     except (LlmUnavailable, DeepNotConfirmed) as exc:
         raise _model_errors(exc) from exc
     return {"text": out.text, "model": out.model}
-
-
-# ---- whiteboard ------------------------------------------------------------
-
-class DrawBody(BaseModel):
-    question_id: str
-    instruction: str | None = Field(default=None, max_length=300)
-
-
-@router.post("/whiteboard/draw")
-async def whiteboard_draw(body: DrawBody, services: SatServices = Services):
-    q = _require_question(services, body.question_id)
-    try:
-        return {"spec": await draw_diagram(q, body.instruction, services.llm)}
-    except (LlmUnavailable, DeepNotConfirmed) as exc:
-        raise _model_errors(exc) from exc
-    except ValueError as exc:
-        raise _error(502, "diagram_failed", str(exc)) from exc
-
-
-@router.post("/whiteboard/review")
-async def whiteboard_review(
-    question_id: str = Form(...),
-    summary: str = Form("", max_length=500),
-    note: str | None = Form(None, max_length=500),
-    image: UploadFile = File(...),
-    services: SatServices = Services,
-):
-    q = _require_question(services, question_id)
-    data = await image.read(MAX_IMAGE_BYTES + 1)
-    if len(data) > MAX_IMAGE_BYTES or not data.startswith(PNG_MAGIC):
-        raise _error(422, "invalid_image", "Send the board as a PNG under 5 MB.")
-    try:
-        return {"text": await review_board(q, data, summary, note, services.llm)}
-    except (LlmUnavailable, DeepNotConfirmed) as exc:
-        raise _model_errors(exc) from exc
 
 
 # ---- plan, usage --------------------------------------------------

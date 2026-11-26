@@ -56,26 +56,13 @@ def test_profile_round_trips(env):
     assert (again["onboarded"], again["source"]) == (True, "compass")
 
 
-def test_handoff_prompt(env):
-    client, *_ = env
-    assert "sat-history/v1" in client.get("/api/handoff-prompt", params={"source": "compass"}).json()["prompt"]
-    assert client.get("/api/handoff-prompt", params={"source": "nope"}).status_code == 422
 
 
-def test_history_preview_then_commit(env):
-    client, services, _ = env
-    good = client.post("/api/history/preview", json={"text": "```json\n" + HISTORY + "\n```"}).json()
-    assert good["ok"] is True and good["preview"]["total"] == 1 and good["fix_prompt"] is None
-    assert client.post("/api/history/commit", json={"text": HISTORY}).json() == {"inserted": 1}
-    assert client.post("/api/history/commit", json={"text": HISTORY}).json() == {"inserted": 0}
-    assert len(services.attempts.all()) == 1
 
 
-def test_garbage_history_returns_a_fix_prompt(env):
-    client, *_ = env
-    bad = client.post("/api/history/preview", json={"text": "{ nope"}).json()
-    assert bad["ok"] is False and bad["errors"] and "corrected JSON" in bad["fix_prompt"]
-    assert client.post("/api/history/commit", json={"text": "{ nope"}).status_code == 422
+
+
+
 
 
 def test_practice_never_leaks_the_key_and_records_the_attempt(env):
@@ -154,43 +141,16 @@ def test_usage_starts_empty(env):
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
 
-def test_whiteboard_draw_returns_a_spec(env):
-    client, services, holder = env
-    services.bank.add_many([question()])
-    holder["llm"] = FakeLLM(text=json.dumps({"elements": [{"t": "point", "label": "A", "x": 0, "y": 0}]}))
-    r = client.post("/api/whiteboard/draw", json={"question_id": "q1", "instruction": "show it"})
-    assert r.status_code == 200 and r.json()["spec"]["elements"][0]["label"] == "A"
 
 
-def test_whiteboard_draw_failure_is_a_clear_502(env):
-    client, services, holder = env
-    services.bank.add_many([question()])
-    holder["llm"] = FakeLLM(text="not json")
-    r = client.post("/api/whiteboard/draw", json={"question_id": "q1"})
-    assert r.status_code == 502 and r.json()["detail"]["code"] == "diagram_failed"
 
 
-def test_whiteboard_review_sends_the_image_and_returns_feedback(env):
-    client, services, holder = env
-    services.bank.add_many([question()])
-    holder["llm"] = FakeLLM(text="Nice start; check the radius.")
-    r = client.post(
-        "/api/whiteboard/review",
-        data={"question_id": "q1", "summary": "Board: 2 strokes", "note": "is this right?"},
-        files={"image": ("board.png", PNG, "image/png")},
-    )
-    assert r.status_code == 200 and r.json() == {"text": "Nice start; check the radius."}
 
 
-def test_whiteboard_review_rejects_non_png_uploads(env):
-    client, services, _ = env
-    services.bank.add_many([question()])
-    r = client.post(
-        "/api/whiteboard/review",
-        data={"question_id": "q1", "summary": "x"},
-        files={"image": ("board.png", b"<html>nope</html>", "image/png")},
-    )
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "invalid_image"
+
+
+
+
 
 
 def test_whiteboard_review_unknown_question_is_404(env):
