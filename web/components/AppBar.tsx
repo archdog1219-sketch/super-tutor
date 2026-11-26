@@ -5,8 +5,9 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const LINKS = [
-  { href: '/practice', label: 'Practice' },
-  { href: '/plan', label: 'My plan' },
+  { href: '/study', label: 'Study plan' },
+  { href: '/practice', label: 'Free practice' },
+  { href: '/plan', label: 'Progress' },
   { href: '/bank', label: 'Question bank' },
   { href: '/import', label: 'Add results' },
   { href: '/settings', label: 'Settings' },
@@ -26,7 +27,7 @@ export function AppBar() {
   const path = usePathname() ?? ''
   return (
     <header className="flex h-[52px] items-center gap-6 bg-[var(--bar)] px-5 text-white">
-      <Link href="/practice" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
+      <Link href="/study" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
         <Logo />
         Super Tutor
       </Link>

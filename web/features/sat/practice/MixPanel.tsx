@@ -2,7 +2,7 @@
 
 import React from 'react'
 import type { MixSection, MixView } from '../types'
-import { Pips } from './Roadmap'
+import { Pips } from './Pips'
 
 const LABEL: Record<string, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 
@@ -46,11 +46,11 @@ function Ladder({ section, needed, window }: { section: MixSection; needed: numb
 }
 
 /** Mixed practice: no skill plan, just how far up the difficulty ladder each section has climbed. */
-export function MixPanel({ mix, onChange }: { mix: MixView; onChange: () => void }) {
+export function MixPanel({ mix, onChange, sections }: { mix: MixView; onChange: () => void; sections?: ('math' | 'rw')[] }) {
   return (
     <div className="space-y-3 rounded border bg-[var(--card)] px-5 py-4">
       <div className="flex flex-wrap gap-x-10 gap-y-4">
-        {mix.sections.map(s => (
+        {mix.sections.filter(s => !sections || sections.includes(s.section)).map(s => (
           <Ladder key={s.section} section={s} needed={mix.needed} window={mix.window} />
         ))}
       </div>

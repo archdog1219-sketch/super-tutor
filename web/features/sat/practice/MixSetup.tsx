@@ -38,7 +38,15 @@ function Choice({ label, value, areas, onChange }: { label: string; value: strin
 }
 
 /** Pick one math area and one English area, or Random to draw from the whole section. */
-export function MixSetup({ onStart, onBack }: { onStart: (choice: MixChoice) => void; onBack: () => void }) {
+export function MixSetup({
+  onStart,
+  onBack,
+  sections = ['math', 'rw'],
+}: {
+  onStart: (choice: MixChoice) => void
+  onBack: () => void
+  sections?: ('math' | 'rw')[]
+}) {
   const [math, setMath] = useState('random')
   const [rw, setRw] = useState('random')
   const [areas, setAreas] = useState<{ math: Area[]; rw: Area[] }>({ math: [], rw: [] })
@@ -55,20 +63,23 @@ export function MixSetup({ onStart, onBack }: { onStart: (choice: MixChoice) => 
       .catch(() => undefined)
   }, [])
 
+  const both = sections.length === 2
+  const title = both ? 'Practice a mix' : sections[0] === 'math' ? 'Practice math' : 'Practice reading and writing'
   return (
-    <section aria-label="Set up mixed practice" className="space-y-5">
+    <section aria-label="Set up practice" className="space-y-5">
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold">Practice a mix</h1>
+        <h1 className="text-xl font-semibold">{title}</h1>
         <p className="max-w-[64ch] text-sm text-[var(--muted-foreground,#6b7280)]">
-          Choose a math area and an English area to drill, or pick Random to get any kind of question from that section.
-          You&apos;ll get math and English questions in turn, starting easy and working up to hard.
+          {both
+            ? 'Choose a math area and an English area to drill, or pick Random to get any kind of question from that section. You\'ll get math and English questions in turn, starting easy and working up to hard.'
+            : 'Choose an area to drill, or pick Random to get any kind of question from the section. You\'ll start easy and work up to hard.'}
         </p>
       </div>
-      <Choice label="Math" value={math} areas={areas.math} onChange={setMath} />
-      <Choice label="English" value={rw} areas={areas.rw} onChange={setRw} />
+      {sections.includes('math') && <Choice label="Math" value={math} areas={areas.math} onChange={setMath} />}
+      {sections.includes('rw') && <Choice label="English" value={rw} areas={areas.rw} onChange={setRw} />}
       <div className="flex gap-3">
         <button type="button" data-bouncy onClick={() => onStart({ math, rw })} className="rounded bg-[var(--primary)] px-5 py-2 text-sm font-medium text-white">
-          Start mixed practice
+          Start practicing
         </button>
         <button type="button" onClick={onBack} className="rounded border px-4 py-2 text-sm">
           Back

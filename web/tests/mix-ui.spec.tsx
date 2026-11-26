@@ -54,7 +54,7 @@ it('setup asks for a math area and a writing area, each defaulting to random', a
   expect(within(rw).getAllByRole('radio')).toHaveLength(3)
   expect(within(math).getByRole('radio', { name: /Random/ })).toBeChecked()
   expect(within(rw).getByRole('radio', { name: /Random/ })).toBeChecked()
-  fireEvent.click(screen.getByRole('button', { name: 'Start mixed practice' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start practicing' }))
   expect(onStart).toHaveBeenCalledWith({ math: 'random', rw: 'random' })
 })
 
@@ -63,7 +63,7 @@ it('setup starts with the areas the student picked', async () => {
   render(<MixSetup onStart={onStart} onBack={() => {}} />)
   fireEvent.click(await screen.findByRole('radio', { name: 'Geometry and Trigonometry' }))
   fireEvent.click(screen.getByRole('radio', { name: 'Craft and Structure' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Start mixed practice' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start practicing' }))
   expect(onStart).toHaveBeenCalledWith({ math: 'geometry-and-trigonometry', rw: 'craft-and-structure' })
 })
 

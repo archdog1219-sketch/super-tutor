@@ -13,9 +13,11 @@ from supertutor.attempts import AttemptStore
 from supertutor.bank import BankStore
 from supertutor.db import sat_db_path
 from supertutor.explain import ExplanationService
+from supertutor.lesson import LessonService
 from supertutor.mastery import MasteryStore
 from supertutor.mistakes import MistakeStore
 from supertutor.pack import SAT_PACK
+from supertutor.study import StudyStore
 from supertutor.seed import apply_seeds
 from supertutor.plan import PlanService
 from supertutor.usage import UsageLog
@@ -32,6 +34,8 @@ class SatServices:
     llm: Any
     mastery: MasteryStore
     mistakes: MistakeStore
+    study: StudyStore
+    lessons: LessonService
 
 
 def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
@@ -51,4 +55,6 @@ def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
         llm=llm,
         mastery=MasteryStore(db_path),
         mistakes=MistakeStore(db_path, SAT_PACK),
+        study=StudyStore(db_path),
+        lessons=LessonService(db_path, llm=llm),
     )

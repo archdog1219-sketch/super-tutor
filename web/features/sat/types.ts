@@ -86,16 +86,6 @@ export interface Explanation {
   model: string
   cached: boolean
 }
-export interface PlanItem {
-  skill_id: string
-  reason: string
-  target_questions: number
-}
-export interface StudyPlan {
-  summary: string
-  focus: PlanItem[]
-  generated_for: string
-}
 export type UsageTotals = Record<string, { calls: number; input: number; output: number }>
 
 export type AreaStatus = 'new' | 'learning' | 'quiz_ready' | 'mastered' | 'skipped'
@@ -127,21 +117,6 @@ export interface MasteryView {
   skill_needed: number
   skill_window: number
   domains: RoadmapArea[]
-}
-export interface QuizStart {
-  quiz_id: string
-  title: string
-  n: number
-  pass_needed: number
-  questions: PublicQuestion[]
-}
-export interface QuizResult {
-  quiz_id: string
-  correct: number
-  n: number
-  needed: number
-  passed: boolean
-  results: { question_id: string; correct: boolean; correct_answer: string }[]
 }
 export interface MistakeSummary {
   by_reason: Record<string, number>
@@ -214,4 +189,82 @@ export interface DiagnosticResult {
   n: number
   results: { question_id: string; correct: boolean; correct_answer: string }[]
   areas: DiagnosticArea[]
+}
+
+export type StudyStage = 'learn' | 'practice' | 'check' | 'done'
+export interface StudyUnit {
+  skill_id: string
+  name: string
+  domain: string
+  section: 'math' | 'rw'
+  reason: string
+  stage: StudyStage
+  fast_track: boolean
+  defers: number
+  practice: { n: number; right: number; min: number; recent: boolean[]; recent_window: number; recent_needed: number }
+  check: { fails: number; best: number | null; n: number }
+  stuck: boolean
+  can_defer: boolean
+}
+export interface StudyOutlineItem {
+  skill_id: string
+  name: string
+  domain: string
+  section: 'math' | 'rw'
+  reason: string
+  fast_track: boolean
+  defers: number
+  status: 'done' | 'current' | 'locked'
+}
+export interface ScoreRange {
+  low: number
+  mid: number
+  high: number
+}
+export interface Prediction {
+  total: ScoreRange | null
+  rw: ScoreRange | null
+  math: ScoreRange | null
+  confidence: 'none' | 'low' | 'medium' | 'high'
+  n_used: number
+  note: string
+  domains: { id: string; name: string; section: 'math' | 'rw'; n: number; expected: number; weight: number }[]
+  levers: { id: string; name: string; points: number }[]
+  history?: { at: number; total: number; rw: number; math: number }[]
+}
+export interface StudyState {
+  attempts: number
+  min_attempts: number
+  enough_data: boolean
+  has_plan: boolean
+  summary: string
+  ai: boolean
+  done: number
+  total: number
+  percent: number
+  finished: boolean
+  current: StudyUnit | null
+  units: StudyOutlineItem[]
+  prediction: Prediction
+}
+export interface StudyAnswerResult extends AnswerResult {
+  unit: StudyUnit
+}
+export interface CheckStart {
+  skill_id: string
+  title: string
+  n: number
+  pass_needed: number
+  questions: PublicQuestion[]
+}
+export interface CheckResult {
+  skill_id: string
+  correct: number
+  n: number
+  needed: number
+  passed: boolean
+  results: { question_id: string; correct: boolean; correct_answer: string; your_answer: string }[]
+  review: string | null
+  unit: StudyUnit
+  next: { skill_id: string; name: string } | null
 }

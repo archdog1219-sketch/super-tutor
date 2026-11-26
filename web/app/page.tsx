@@ -10,7 +10,7 @@ export default function SatIndex() {
   useEffect(() => {
     satApi
       .profile()
-      .then(profile => router.replace(profile.onboarded ? '/plan' : '/setup'))
+      .then(profile => router.replace(profile.onboarded ? '/study' : '/setup'))
       .catch(() => router.replace('/setup'))
   }, [router])
   return null
