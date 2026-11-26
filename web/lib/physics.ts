@@ -37,10 +37,14 @@ export interface Ragdoll {
   recent: { x: number; y: number; t: number }[]
 }
 
+/** How far each arm fans out from straight down his body, outer arm first (radians). */
+export const REST_ANGLES = [0.66, 0.42, 0.21, 0.09]
 export const GRAVITY = 2200
 export const RESTITUTION = 0.5
 export const FLOOR_FRICTION = 0.84
 export const MAX_SPEED = 1500
+/** Fraction of its offset each arm segment keeps per frame; the root never lags. */
+const LAG = [0, 0.05, 0.08, 0.12]
 const DAMPING = 0.995
 const ARM_SEGMENTS = 4
 const SEGMENT = 5.5
@@ -49,7 +53,7 @@ const NECK = 17
 export function createRagdoll(x: number, y: number): Ragdoll {
   const pts: P[] = []
   const add = (px: number, py: number, r: number) => pts.push({ x: px, y: py, px, py, r }) - 1
-  const base = add(x, y, 3.5)
+  const base = add(x, y, 8)
   const head = add(x, y - NECK, 9)
   const links: Ragdoll['links'] = [[base, head, NECK]]
   const arms: number[][] = []
@@ -58,8 +62,8 @@ export function createRagdoll(x: number, y: number): Ragdoll {
     const chain: number[] = []
     let prev = base
     for (let s = 0; s < ARM_SEGMENTS; s++) {
-      const i = add(x + side * (3 + k * 1.5 + s * SEGMENT * 0.7), y + 3 + s * SEGMENT * 0.7, 1.4)
-      links.push([prev, i, s === 0 ? 4 : SEGMENT])
+      const ang = REST_ANGLES[k], dist = (s + 1) * SEGMENT
+      const i = add(x + side * Math.sin(ang) * dist, y + Math.cos(ang) * dist, 1.4)
       chain.push(i)
       prev = i
     }
@@ -131,6 +135,7 @@ export function stepRagdoll(r: Ragdoll, dt: number, w: World): { id?: string; st
   for (let s = 0; s < subs; s++) {
     for (let i = 0; i < r.pts.length; i++) {
       const p = r.pts[i]
+      if (i > r.head) continue                                  // the arms are not simulated: they follow his skeleton below
       if (r.held && i === r.base && r.target) continue
       const vx = (p.x - p.px) * DAMPING, vy = (p.y - p.py) * DAMPING
       p.px = p.x
@@ -148,7 +153,8 @@ export function stepRagdoll(r: Ragdoll, dt: number, w: World): { id?: string; st
         B.x -= dx * diff * (wb / tot); B.y -= dy * diff * (wb / tot)
       }
     }
-    for (const p of r.pts) {
+    for (const p of [r.pts[r.base], r.pts[r.head]]) {
+      const core = true
       // the window's edges
       if (p.x < p.r) { const vx = p.x - p.px; p.x = p.r; p.px = p.x + vx * RESTITUTION; if (vx < -2) hits.push({ id: 'wall', strength: Math.min(1, -vx * 60 / 900) }) }
       if (p.x > w.width - p.r) { const vx = p.x - p.px; p.x = w.width - p.r; p.px = p.x + vx * RESTITUTION; if (vx > 2) hits.push({ id: 'wall', strength: Math.min(1, vx * 60 / 900) }) }
@@ -159,9 +165,9 @@ export function stepRagdoll(r: Ragdoll, dt: number, w: World): { id?: string; st
         p.py = p.y + vy * RESTITUTION
         p.px = p.x - vx * FLOOR_FRICTION
         if (vy > 4) hits.push({ id: 'floor', strength: Math.min(1, vy * 60 / 900) })
-        supported = w.height
+        if (core) supported = w.height
       }
-      for (const rect of w.rects) {
+      if (core) for (const rect of w.rects) {
         if (!rect.bouncy) continue
         const top = collide(p, rect, RESTITUTION, hits)
         if (top !== null) {
@@ -178,7 +184,8 @@ export function stepRagdoll(r: Ragdoll, dt: number, w: World): { id?: string; st
       b.py = b.y
     }
   }
-  const speed = Math.max(...r.pts.map(p => Math.hypot(p.x - p.px, p.y - p.py))) / dt
+  followSkeleton(r, w, dt)
+  const speed = Math.max(...[r.pts[r.base], r.pts[r.head]].map(p => Math.hypot(p.x - p.px, p.y - p.py))) / dt
   if (!r.held && supported !== null && speed < 38) r.settledFor += dt
   else r.settledFor = 0
   if (supported !== null) r.support = supported
@@ -192,3 +199,26 @@ export function stepRagdoll(r: Ragdoll, dt: number, w: World): { id?: string; st
 
 /** Resting for long enough on the floor or on a button, and not being held. */
 export const isSettled = (r: Ragdoll) => !r.held && r.settledFor > 0.5
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+
+/** The arms are rigid links hung from his body, turning with it; only the tips lag a little for follow-through. */
+export function followSkeleton(r: Ragdoll, w: World, dt: number) {
+  const B = r.pts[r.base], H = r.pts[r.head]
+  const len = Math.hypot(H.x - B.x, H.y - B.y) || 1
+  const dx = (B.x - H.x) / len, dy = (B.y - H.y) / len, qx = dy, qy = -dx
+  const frames = dt * 60                                     // frame-rate independent
+  r.arms.forEach((chain, a) => {
+    const side = a < 4 ? -1 : 1, ang = REST_ANGLES[a % 4], c = Math.cos(ang), sn = Math.sin(ang)
+    chain.forEach((i, idx) => {
+      const dist = (idx + 1) * SEGMENT, p = r.pts[i]
+      const ex = clamp(B.x + dx * c * dist + qx * side * sn * dist, 0, w.width)
+      const ey = clamp(B.y + dy * c * dist + qy * side * sn * dist, 0, w.height)
+      const k = 1 - Math.pow(LAG[idx], frames)                  // stiff: the tip trails by a few pixels at most
+      p.px = p.x
+      p.py = p.y
+      p.x += (ex - p.x) * k
+      p.y += (ey - p.y) * k
+    })
+  })
+}

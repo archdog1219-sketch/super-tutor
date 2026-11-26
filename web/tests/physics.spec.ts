@@ -113,3 +113,45 @@ it('is not settled while moving or while held', () => {
   expect(isSettled(r)).toBe(false)
   expect(GRAVITY).toBeGreaterThan(0)
 })
+
+import { REST_ANGLES } from '@/lib/physics'
+
+it('arms swing with the body when it is turned over', () => {
+  const r = createRagdoll(500, 300)
+  grab(r, 500, 300)
+  const b = r.pts[r.base], h = r.pts[r.head]
+  h.x = 500; h.y = 300 + 17; h.px = h.x; h.py = h.y                 // head below the body: upside down
+  for (let i = 0; i < 40; i++) drag(r, 500, 300, 1 / 60)
+  for (let i = 0; i < 40; i++) stepRagdoll(r, 1 / 60, { width: 1000, height: 2000, rects: [] })
+  const tips = r.arms.map(c => r.pts[c[c.length - 1]].y)
+  expect(Math.min(...tips)).toBeLessThan(b.y)                       // arms point up, away from his head
+})
+
+it('his arms keep their shape instead of flopping while he tumbles', () => {
+  const tall: World = { width: 3000, height: 20000, rects: [] }
+  const r = createRagdoll(1500, 10000)
+  grab(r, 1500, 10000)
+  for (let i = 0; i < 90; i++) {
+    drag(r, 1500 + Math.sin(i / 4) * 350, 10000 + Math.cos(i / 3) * 220, 1 / 60)
+    stepRagdoll(r, 1 / 60, tall)
+  }
+  release(r)
+  let total = 0, count = 0
+  for (let n = 0; n < 60; n++) {
+    stepRagdoll(r, 1 / 60, tall)
+    const b = r.pts[r.base], h = r.pts[r.head]
+    const len = Math.hypot(h.x - b.x, h.y - b.y) || 1
+    const dx = (b.x - h.x) / len, dy = (b.y - h.y) / len, px = dy, py = -dx
+    r.arms.forEach((chain, a) => {
+      const side = a < 4 ? -1 : 1, ang = REST_ANGLES[a % 4]
+      chain.forEach((i, s) => {
+        const dist = (s + 1) * 5.5
+        const ex = b.x + dx * Math.cos(ang) * dist + px * side * Math.sin(ang) * dist
+        const ey = b.y + dy * Math.cos(ang) * dist + py * side * Math.sin(ang) * dist
+        total += Math.hypot(r.pts[i].x - ex, r.pts[i].y - ey)
+        count++
+      })
+    })
+  }
+  expect(total / count).toBeLessThan(5)          // a floppy chain is tens of pixels off
+})

@@ -6,7 +6,7 @@ export type Mood = 'idle' | 'happy' | 'sad' | 'think' | 'sleep' | 'poke' | 'play
 
 const C={k:'#1b1f2a',body:'#9b6bd6',shade:'#7048b0',light:'#cdb0f5',spot:'#b58ae6',gold:'#f2b441',lens:'#f4fbff',tear:'#6fb7ff',floor:'#d9deea',star:'#ffd23f'};
 
-export function frame(t: number, o: { state: Mood; air?: number; squash?: number; hang?: number }, N: number, hopUntil: number) {
+export function frame(t: number, o: { state: Mood; air?: number; squash?: number; hang?: number; rise?: number }, N: number, hopUntil: number) {
   const state=o.state, air=o.air||0, squash=o.squash||0;
   const s=N/32, px=new Map(), fx=new Map(), front=new Map(), back=new Map();
   const put=(m,x,y,c)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&y>=0&&x<N&&y<N)m.set(x+','+y,c)};
@@ -18,12 +18,15 @@ export function frame(t: number, o: { state: Mood; air?: number; squash?: number
   const GY=31.4;                                              // the ground: the bottom edge of the screen
   const hop = t<hopUntil ? 3.0*Math.sin((hopUntil-t)/350*Math.PI) : 0;
   const hang = o.hang||0;
+  const rise = o.rise ?? 1, up = rise<1;                        // getting back on his feet after a toss: 0 = flat out, 1 = standing
+  const e = up ? 1-Math.pow(1-rise,3) : 1;
+  const stretch = up && rise>0.72 ? Math.sin((rise-0.72)/0.28*Math.PI)*1.0 : 0;   // a little stretch as he straightens
   const cheer = state==='happy' ? Math.abs(Math.sin(t/250)) : state==='poke' ? 0.7*Math.abs(Math.sin(t/110)) : 0;
   const swing = hang ? Math.sin(t/820)*1.7 : 0;                 // a pendulum swing while he hangs
   const lift = hop + cheer*2.6;                               // how far his whole body is off the ground
   const breath = Math.sin(t/(state==='sleep'?1500:950));
-  const squat = (state==='sad'?2.2:state==='sleep'?1.4:0) + squash*2.2;   // knees bend
-  const sway = state==='idle'||state==='think' ? Math.sin(t/2600)*0.8 : 0; // weight shifting side to side
+  const squat = (state==='sad'?2.2:state==='sleep'?1.4:0) + squash*2.2 + (up?(1-e)*4.6-stretch:0);   // knees bend
+  const sway = (state==='idle'||state==='think' ? Math.sin(t/2600)*0.8 : 0) + (up?Math.sin(t/70)*(1-rise)*1.3 - (1-rise)*1.8:0); // weight shifting side to side
   const my = (hang?9.2:11.0) + squat*0.9 - lift + breath*0.15;            // head centre
   const baseY = (hang?17.2:21.0) + squat - lift*0.95;                     // where the arms leave the body
   const bx = 16 + sway*0.6;
@@ -37,7 +40,7 @@ export function frame(t: number, o: { state: Mood; air?: number; squash?: number
     let lifted=0;
     if(state==='idle'||state==='think'){lifted=Math.max(0,Math.sin(t/1300+i*1.9)-0.82)*9}               // now and then one tip lifts and curls, then plants again
     if(state==='think'&&d<0&&k===3)lifted=Math.max(0,Math.sin(t/330))*1.3;                                // tapping while he waits
-    let footX=16+d*feetX[k], footY=GY-lifted-(lift>0?lift:0), hook=k<=1&&state!=='sad';
+    let footX=16+d*feetX[k]*(1+(up?(1-e)*0.55:0)), footY=GY-lifted-(lift>0?lift:0), hook=k<=1&&state!=='sad'&&!(up&&rise<0.5);
     if(state==='sad'){footX=16+d*(feetX[k]+1.0);hook=false}
     if(air>0){footY=baseY+6.4+k*0.6;footX=16+d*(2.2+k*0.9);hook=false}
     let P0=[16+d*(0.9+near*0.5)+sway*0.5,baseY+0.6];
@@ -84,13 +87,13 @@ export function frame(t: number, o: { state: Mood; air?: number; squash?: number
   const ring=cx=>{for(let y=Math.floor((gy-gr-1)*s);y<=(gy+gr+1)*s;y++)for(let x=Math.floor((cx-gr-1)*s);x<=(cx+gr+1)*s;x++){const d=Math.hypot((x+.5)/s-cx,(y+.5)/s-gy);if(d<=gr&&d>gr-0.95)put(px,x,y,C.gold);else if(d<=gr-0.95)put(px,x,y,C.lens)}};
   ring(lx);ring(rxx);line(px,lx+gr-0.3,gy-0.4,rxx-gr+0.3,gy-0.4,C.gold,0.9);
   line(px,lx-gr+0.3,gy-0.8,lx-gr-1.5,gy-1.5,C.gold,0.9);line(px,rxx+gr-0.3,gy-0.8,rxx+gr+1.5,gy-1.5,C.gold,0.9);
-  const blink=(t%3300)<120||state==='sleep';
+  const blink=(t%3300)<120||state==='sleep'||(up&&rise<0.3);
   let lookX=[0,0.8,0,-0.8][Math.floor(t/2600)%4],lookY=0;
   if(state==='think'){lookX=0.8;lookY=-0.8}if(state==='sad'){lookX=0;lookY=0.7}
   [lx,rxx].forEach(cx=>{
     if(blink)line(px,cx-1.2,gy+0.5,cx+1.2,gy+0.5,C.k,0.9);
     else if(state==='happy'){line(px,cx-1.4,gy+0.9,cx,gy-0.6,C.k,0.9);line(px,cx,gy-0.6,cx+1.4,gy+0.9,C.k,0.9)}
-    else if(state==='poke'){circle(px,cx,gy,0.7,C.k)}
+    else if(state==='poke'||(up&&rise<0.7)){circle(px,cx,gy,0.7,C.k)}
     else ell(px,cx+lookX,gy+lookY,0.8,1.3,C.k)});
   if(state==='sad'){line(px,lx-2.4,gy-3.8,lx+0.8,gy-3.1,C.k,0.9);line(px,rxx-0.8,gy-3.1,rxx+2.4,gy-3.8,C.k,0.9);circle(px,lx-1.1,gy+3.4,0.6,C.tear)}
   front.forEach((c,k)=>px.set(k,c));
@@ -109,7 +112,7 @@ export function frame(t: number, o: { state: Mood; air?: number; squash?: number
   return {out,px:all,fx};
 }
 
-export function paint(canvas: HTMLCanvasElement, t: number, o: { state: Mood; air?: number; squash?: number; hang?: number }, N = 48, hopUntil = 0) {
+export function paint(canvas: HTMLCanvasElement, t: number, o: { state: Mood; air?: number; squash?: number; hang?: number; rise?: number }, N = 48, hopUntil = 0) {
   const f = frame(t, o, N, hopUntil), g = canvas.getContext('2d')
   if (!g) return
   if (canvas.width !== N) canvas.width = canvas.height = N
