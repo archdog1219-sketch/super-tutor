@@ -30,6 +30,7 @@ beforeEach(() => {
   push.mockReset()
   api.llm.mockResolvedValue(view())
   api.bankCounts.mockResolvedValue({})
+  api.llmModels.mockResolvedValue({ models: [] })
   api.updateProfile.mockResolvedValue({})
 })
 
