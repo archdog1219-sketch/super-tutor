@@ -97,3 +97,13 @@ it('plays with a paddle and ball for a few seconds after a long quiet spell, the
   expect(moodAt(idle, SLEEP_AFTER_MS + 1, 0)).toBe('sleep')
   expect(PLAY_AFTER_MS + PLAY_MS).toBeLessThan(SLEEP_AFTER_MS)
 })
+
+import { COLLIDABLE_SELECTOR } from '@/lib/mascot'
+
+it('he can collide with any button or link in the page, not just a few', () => {
+  document.body.innerHTML = '<header><a href="/plan">Plan</a></header><main><button>Plain</button><button data-bouncy>Marked</button><button disabled>Off</button><a>No href</a></main>'
+  const found = Array.from(document.querySelectorAll(COLLIDABLE_SELECTOR)).map(e => e.textContent)
+  expect(found).toEqual(expect.arrayContaining(['Plan', 'Plain', 'Marked']))
+  expect(found).not.toContain('Off')
+  expect(found).not.toContain('No href')
+})

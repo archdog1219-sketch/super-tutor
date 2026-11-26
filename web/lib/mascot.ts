@@ -83,3 +83,6 @@ export const onMascot = (handler: (event: MascotEvent) => void) => {
   bus?.addEventListener('mascot', listener)
   return () => bus?.removeEventListener('mascot', listener)
 }
+
+/** Everything he can bump into: buttons and links, wherever they are on the page. */
+export const COLLIDABLE_SELECTOR = 'button:not([disabled]), a[href], [data-bouncy]'

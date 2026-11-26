@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { hopsAllowed, mascotEnabled, moodAt, onMascot, pickHopTarget, reduceMood, emitMascot, type MoodState } from '@/lib/mascot'
+import { COLLIDABLE_SELECTOR, hopsAllowed, mascotEnabled, moodAt, onMascot, pickHopTarget, reduceMood, emitMascot, type MoodState } from '@/lib/mascot'
 import { paint, paintRagdoll, type RagPose } from '@/lib/otto'
 import { createRagdoll, drag, grab, isSettled, release, stepRagdoll, type Ragdoll, type Rect } from '@/lib/physics'
 
@@ -62,6 +62,9 @@ function Otto() {
     let mode: 'stand' | 'drag' | 'fly' | 'getup' = 'stand'
     let rag: Ragdoll | null = null
     let getupAt = 0
+    let celebrated = false
+    let cachedRects: (Rect & { el: HTMLElement })[] = []
+    let rectsAt = 0
     let lastImpact = -1e9
     let hopUntil = 0
     let lastPaint = 0
@@ -86,10 +89,10 @@ function Otto() {
     // ---- buttons he can stand on, hang from, and bounce off
     const buttons = () => Array.from(document.querySelectorAll<HTMLElement>('main button:not([disabled])'))
     const bouncyRects = (): (Rect & { el: HTMLElement })[] =>
-      Array.from(document.querySelectorAll<HTMLElement>('[data-bouncy]:not([disabled])')).map((el, i) => {
-        const r = el.getBoundingClientRect()
-        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, bouncy: true, id: `b${i}`, el }
-      })
+      Array.from(document.querySelectorAll<HTMLElement>(COLLIDABLE_SELECTOR))
+        .map((el, i) => ({ el, r: el.getBoundingClientRect(), i }))
+        .filter(({ r }) => r.width >= 24 && r.height >= 16 && r.bottom > 0 && r.top < window.innerHeight)
+        .map(({ el, r, i }) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, bouncy: true, id: `b${i}`, el }))
     const spot = (t: Target): [number, number] => {
       const r = t.el.getBoundingClientRect()
       const x = r.left + r.width / 2 - SIZE / 2 + t.dx
@@ -195,6 +198,7 @@ function Otto() {
       releaseButtons()
       hanging = 0
       const base: [number, number] = [pos[0] + SIZE / 2, pos[1] + 21 * U]
+      cachedRects = []
       rag = createRagdoll(base[0], base[1])
       grab(rag, x, y)
       mode = 'drag'
@@ -239,11 +243,15 @@ function Otto() {
       if (document.hidden) return
       const dt = Math.min(0.05, (now - lastFrame) / 1000)
       lastFrame = now
-      let air = 0, squash = 0, hang = 0
+      let air = 0, squash = 0, hang = 0, riseNow = 1
       const state = moodAt(mood.current, now, mood.current.lastActivity)
 
       if (mode === 'drag' || mode === 'fly') {
-        const rects = bouncyRects()
+        if (now - rectsAt > 250 || !cachedRects.length) {
+          cachedRects = bouncyRects()
+          rectsAt = now
+        }
+        const rects = cachedRects
         const steps = Math.max(1, Math.min(4, Math.round(dt * 60)))
         for (let s = 0; s < steps && rag; s++) {
           const hits = stepRagdoll(rag, 1 / 60, { width: window.innerWidth, height: window.innerHeight, rects })
@@ -260,10 +268,15 @@ function Otto() {
           rag = null
           mode = 'getup'
           getupAt = now
-          mood.current = reduceMood(mood.current, 'correct', now) // he's pleased to be back on his feet
+          celebrated = false
         }
       } else if (mode === 'getup') {
-        if (now - getupAt > 2800) {
+        riseNow = clamp((now - getupAt) / 1200, 0, 1)
+        if (riseNow >= 1 && !celebrated) {
+          celebrated = true
+          mood.current = reduceMood(mood.current, 'correct', now) // pleased to be back on his feet
+        }
+        if (now - getupAt > 3600) {
           mode = 'stand'
           startTour(now, [])
         }
@@ -292,7 +305,8 @@ function Otto() {
       if (!tour && mode === 'stand' && now > nextTour) nextTour = now + 25_000 + Math.random() * 20_000
 
       const moving = !!tour || mode !== 'stand' || now < hopUntil
-      if (now - lastPaint > (moving ? 40 : 90)) {
+      // when the pointer moves, apply it right away instead of waiting for the next event batch
+      if (mode === 'drag' || mode === 'fly' || now - lastPaint > (moving ? 33 : 90)) {
         lastPaint = now
         const showRag = (mode === 'drag' || mode === 'fly') && rag
         if (stand.current) stand.current.style.opacity = showRag ? '0' : '1'
@@ -309,7 +323,7 @@ function Otto() {
           paintRagdoll(ragCanvas.current, now, pose, RAGN)
         } else if (stand.current) {
           const hop = now < hopUntil
-          paint(stand.current, reduced ? 0 : now, { state: state === 'sleep' && reduced ? 'idle' : state, air, squash, hang }, DETAIL, hop ? hopUntil : 0)
+          paint(stand.current, reduced ? 0 : now, { state: state === 'sleep' && reduced ? 'idle' : state, air, squash, hang, rise: mode === 'getup' ? riseNow : 1 }, DETAIL, hop ? hopUntil : 0)
         }
       }
     }
