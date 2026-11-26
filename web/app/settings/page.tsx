@@ -2,6 +2,7 @@
 
 import { ProviderSettings } from '@/features/sat/settings/ProviderSettings'
 import { UsageMeter } from '@/features/sat/settings/UsageMeter'
+import { MascotSetting } from '@/features/sat/settings/MascotSetting'
 
 export default function SettingsPage() {
   return (
@@ -10,6 +11,10 @@ export default function SettingsPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">AI service</h2>
         <ProviderSettings />
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Otto</h2>
+        <MascotSetting />
       </section>
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Usage so far</h2>

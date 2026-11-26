@@ -168,3 +168,19 @@ it('the I-don\'t-know button is gone once the question is answered', async () =>
   await screen.findByText('Wrong')
   expect(screen.getByRole('button', { name: "I don't know" })).toBeDisabled()
 })
+
+it('tells the mascot whether the answer was right or wrong', async () => {
+  const { onMascot } = await import('@/lib/mascot')
+  const seen: string[] = []
+  const off = onMascot(e => seen.push(e))
+  render(<PracticeSession mode="practice" />)
+  await screen.findByText(/option A/)
+  fireEvent.click(screen.getByLabelText(/option A/))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  await screen.findByText('Wrong')
+  expect(seen).toContain('wrong')
+  fireEvent.click(screen.getByRole('button', { name: 'Explain' }))
+  await screen.findByText(/Subtract 1/)
+  expect(seen.slice(-2)).toEqual(['thinking', 'done'])
+  off()
+})
