@@ -42,7 +42,7 @@ export function LessonStep({ skillId, name, onDone, readOnly = false }: { skillI
       ) : text === null ? (
         <p className="text-sm">Your tutor is writing your lesson…</p>
       ) : (
-        <SatMath text={text} className="text-[15px] leading-relaxed" />
+        <SatMath text={text} className="max-w-[72ch] text-[15px] leading-relaxed [&_h1]:mt-5 [&_h1]:text-base [&_h1]:font-bold [&_h2]:mt-5 [&_h2]:text-base [&_h2]:font-bold [&_h3]:mt-5 [&_h3]:text-base [&_h3]:font-bold [&_h2:first-child]:mt-0 [&_p]:mt-2 [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5" />
       )}
       {!readOnly && (
         <button
