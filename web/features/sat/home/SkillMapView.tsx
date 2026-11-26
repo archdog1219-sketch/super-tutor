@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { satApi } from '../api'
 import type { SkillRow } from '../types'
 
@@ -14,7 +15,22 @@ export function SkillMapView() {
   }, [])
   if (rows === null) return <p className="text-sm">Loading your skills…</p>
   const domains = [...new Set(rows.map(r => r.domain))]
+  const noData = rows.length > 0 && rows.every(r => !r.n)
   return (
+    <div className="space-y-4">
+      {noData && (
+        <p className="rounded border bg-[var(--card)] p-3 text-sm">
+          No results yet.{' '}
+          <Link href="/import" className="font-medium underline">
+            Add your results
+          </Link>{' '}
+          from a practice test or prep course, or{' '}
+          <Link href="/diagnostic" className="font-medium underline">
+            Take a diagnostic
+          </Link>
+          .
+        </p>
+      )}
     <div className="grid gap-4 sm:grid-cols-2">
       {domains.map(domain => (
         <section key={domain} className="space-y-2">
@@ -41,6 +57,7 @@ export function SkillMapView() {
           </ul>
         </section>
       ))}
+    </div>
     </div>
   )
 }
