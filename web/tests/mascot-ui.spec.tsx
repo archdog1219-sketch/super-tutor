@@ -3,11 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/practice/' }))
-vi.mock('@/lib/otto', () => ({ paint: vi.fn() }))
+vi.mock('@/lib/otto', () => ({ paint: vi.fn(), paintRagdoll: vi.fn() }))
 
 import { Mascot } from '@/components/Mascot'
 import { MascotSetting } from '@/features/sat/settings/MascotSetting'
-import { emitMascot, mascotEnabled } from '@/lib/mascot'
+import { emitMascot, mascotEnabled, onMascot } from '@/lib/mascot'
 import { paint } from '@/lib/otto'
 
 beforeEach(() => {
@@ -22,18 +22,36 @@ it('shows Otto in the corner, hidden from screen readers', () => {
   expect(otto.className).toContain('pointer-events-none')
 })
 
-it('draws the mood that matches what just happened', () => {
+it('draws the mood that matches what just happened', async () => {
   render(<Mascot />)
   act(() => emitMascot('correct'))
-  act(() => {
-    window.dispatchEvent(new Event('resize'))
-  })
-  expect(vi.mocked(paint).mock.calls.at(-1)?.[2]).toMatchObject({ state: 'happy' })
+  await vi.waitFor(() => expect(vi.mocked(paint).mock.calls.at(-1)?.[2]).toMatchObject({ state: 'happy' }), { timeout: 1500 })
   act(() => emitMascot('wrong'))
-  act(() => {
-    window.dispatchEvent(new Event('resize'))
-  })
-  expect(vi.mocked(paint).mock.calls.at(-1)?.[2]).toMatchObject({ state: 'sad' })
+  await vi.waitFor(() => expect(vi.mocked(paint).mock.calls.at(-1)?.[2]).toMatchObject({ state: 'sad' }), { timeout: 1500 })
+})
+
+it('a click pokes him, and the poke shows', async () => {
+  const seen: string[] = []
+  const off = onMascot(e => seen.push(e))
+  render(<Mascot />)
+  const canvas = screen.getByTestId('otto').querySelector('canvas')!
+  fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100 })
+  fireEvent.pointerUp(window, { clientX: 100, clientY: 100 })
+  expect(seen).toContain('poke')
+  await vi.waitFor(() => expect(vi.mocked(paint).mock.calls.at(-1)?.[2]).toMatchObject({ state: 'poke' }), { timeout: 1500 })
+  off()
+})
+
+it('dragging him starts a toss instead of a poke', () => {
+  const seen: string[] = []
+  const off = onMascot(e => seen.push(e))
+  render(<Mascot />)
+  const canvas = screen.getByTestId('otto').querySelector('canvas')!
+  fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100 })
+  fireEvent.pointerMove(window, { clientX: 160, clientY: 60 })
+  fireEvent.pointerUp(window, { clientX: 160, clientY: 60 })
+  expect(seen).not.toContain('poke')
+  off()
 })
 
 it('does not draw anything when he is switched off, and comes back when switched on', () => {

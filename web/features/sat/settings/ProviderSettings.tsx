@@ -119,7 +119,7 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
             />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy || !keyText.trim()} onClick={() => void saveKey()} className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            <button type="button" data-bouncy disabled={busy || !keyText.trim()} onClick={() => void saveKey()} className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
               Save key
             </button>
             {current.key.set && current.key.source !== 'env' && (
