@@ -114,7 +114,7 @@ it('is not settled while moving or while held', () => {
   expect(GRAVITY).toBeGreaterThan(0)
 })
 
-import { REST_ANGLES } from '@/lib/physics'
+import { BONES, JOINT_LIMIT, REST_ANGLES } from '@/lib/physics'
 
 it('arms swing with the body when it is turned over', () => {
   const r = createRagdoll(500, 300)
@@ -127,31 +127,59 @@ it('arms swing with the body when it is turned over', () => {
   expect(Math.min(...tips)).toBeLessThan(b.y)                       // arms point up, away from his head
 })
 
-it('his arms keep their shape instead of flopping while he tumbles', () => {
-  const tall: World = { width: 3000, height: 20000, rects: [] }
-  const r = createRagdoll(1500, 10000)
-  grab(r, 1500, 10000)
+const tumble = () => {
+  const tall: World = { width: 40000, height: 20000, rects: [] }
+  const r = createRagdoll(20000, 10000)
+  grab(r, 20000, 10000)
   for (let i = 0; i < 90; i++) {
-    drag(r, 1500 + Math.sin(i / 4) * 350, 10000 + Math.cos(i / 3) * 220, 1 / 60)
+    drag(r, 20000 + Math.sin(i / 4) * 350, 10000 + Math.cos(i / 3) * 220, 1 / 60)
     stepRagdoll(r, 1 / 60, tall)
   }
   release(r)
-  let total = 0, count = 0
-  for (let n = 0; n < 60; n++) {
+  return { r, tall }
+}
+
+it('arm bones keep their length and no joint ever bends past its limit', () => {
+  const { r, tall } = tumble()
+  for (let n = 0; n < 90; n++) {
     stepRagdoll(r, 1 / 60, tall)
-    const b = r.pts[r.base], h = r.pts[r.head]
-    const len = Math.hypot(h.x - b.x, h.y - b.y) || 1
-    const dx = (b.x - h.x) / len, dy = (b.y - h.y) / len, px = dy, py = -dx
-    r.arms.forEach((chain, a) => {
-      const side = a < 4 ? -1 : 1, ang = REST_ANGLES[a % 4]
-      chain.forEach((i, s) => {
-        const dist = (s + 1) * 5.5
-        const ex = b.x + dx * Math.cos(ang) * dist + px * side * Math.sin(ang) * dist
-        const ey = b.y + dy * Math.cos(ang) * dist + py * side * Math.sin(ang) * dist
-        total += Math.hypot(r.pts[i].x - ex, r.pts[i].y - ey)
-        count++
+    r.arms.forEach(chain => {
+      let prev = r.pts[r.base], prevAng: number | null = null
+      chain.forEach((i, idx) => {
+        const p = r.pts[i]
+        expect(Math.hypot(p.x - prev.x, p.y - prev.y)).toBeCloseTo(BONES[idx], 4)
+        const ang = Math.atan2(p.y - prev.y, p.x - prev.x)
+        if (prevAng !== null) {
+          const bend = Math.abs(Math.atan2(Math.sin(ang - prevAng), Math.cos(ang - prevAng)))
+          expect(bend).toBeLessThanOrEqual(JOINT_LIMIT[idx] + 1e-6)
+        }
+        prev = p
+        prevAng = ang
       })
     })
   }
-  expect(total / count).toBeLessThan(5)          // a floppy chain is tens of pixels off
+})
+
+it('arms have motion of their own: they trail the body when it moves, then settle back', () => {
+  const { r, tall } = tumble()
+  const off = () => {
+    const b = r.pts[r.base], h = r.pts[r.head], len = Math.hypot(h.x - b.x, h.y - b.y) || 1
+    const dx = (b.x - h.x) / len, dy = (b.y - h.y) / len, qx = dy, qy = -dx
+    let total = 0
+    r.arms.forEach((chain, a) => {
+      const side = a < 4 ? -1 : 1, ang = REST_ANGLES[a % 4]
+      const tip = r.pts[chain[3]], reach = BONES.reduce((x, y) => x + y, 0)
+      total += Math.hypot(tip.x - (b.x + (dx * Math.cos(ang) + qx * side * Math.sin(ang)) * reach), tip.y - (b.y + (dy * Math.cos(ang) + qy * side * Math.sin(ang)) * reach))
+    })
+    return total / 8
+  }
+  let moving = 0
+  for (let n = 0; n < 20; n++) { stepRagdoll(r, 1 / 60, tall); moving = Math.max(moving, off()) }
+  expect(moving).toBeGreaterThan(0.5)                     // they swing, not welded on
+  expect(moving).toBeLessThan(30)                         // but bounded by the joint limits
+  // hold him still and the arms settle back toward their resting fan
+  const here = r.pts[r.base]
+  grab(r, here.x, here.y)
+  for (let n = 0; n < 240; n++) { drag(r, here.x, here.y, 1 / 60); stepRagdoll(r, 1 / 60, tall) }
+  expect(off()).toBeLessThan(8)
 })
