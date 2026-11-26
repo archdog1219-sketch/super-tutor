@@ -1,4 +1,4 @@
-export type SatSource = 'compass' | 'bluebook' | 'generic'
+export type SatSource = 'practice_test' | 'prep_course' | 'other'
 
 export interface ClaudeStatus {
   installed: boolean
@@ -200,4 +200,18 @@ export interface MixView {
 export interface MixChoice {
   math: string
   rw: string
+}
+
+export interface DiagnosticArea {
+  id: string
+  name: string
+  section: 'math' | 'rw'
+  correct: number
+  n: number
+}
+export interface DiagnosticResult {
+  correct: number
+  n: number
+  results: { question_id: string; correct: boolean; correct_answer: string }[]
+  areas: DiagnosticArea[]
 }

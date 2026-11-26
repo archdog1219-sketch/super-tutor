@@ -3,6 +3,7 @@ import type {
   AnswerResult,
   BankImportJob,
   BankQuestion,
+  DiagnosticResult,
   Explanation,
   HistoryPreview,
   MasteryView,
@@ -118,6 +119,8 @@ export const satApi = {
     call<{ ok: boolean }>('/practice/mistake', send('POST', { attempt_id: attemptId, reason })),
   mistakes: () => call<MistakeSummary>('/mistakes'),
   mix: (choice: MixChoice) => call<MixView>(`/mix?math=${encodeURIComponent(choice.math)}&rw=${encodeURIComponent(choice.rw)}`),
+  diagnosticSubmit: (answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
+    call<DiagnosticResult>('/diagnostic/submit', send('POST', { answers })),
   mastery: (track: PracticeTrack = 'mixed') => call<MasteryView>(`/mastery?track=${track}`),
   quizStart: (quizId: string) => call<QuizStart>('/quiz/start', send('POST', { quiz_id: quizId })),
   quizSubmit: (quizId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>

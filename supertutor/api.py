@@ -22,6 +22,8 @@ from supertutor.bankjobs import ImportJob, ImportJobs
 from supertutor.cbexport import is_cb_export
 from supertutor.diagnostic import build_diagnostic
 from supertutor.grading import grade
+from supertutor.handoff import build_fix_prompt, build_handoff_prompt
+from supertutor.history import commit_history, parse_history
 from supertutor import mix as mixmod
 from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, course_percent, current_area, quiz_spec, track_domains
 from supertutor.quiz import build_quiz, pass_mark
@@ -160,6 +162,36 @@ async def set_profile(body: ProfileUpdate):
         p.tutor_style = body.tutor_style
     sat_profile.save_profile(p)
     return _profile_payload()
+
+
+# ---- history import --------------------------------------------------------
+
+@router.get("/handoff-prompt")
+async def handoff_prompt(source: Literal["practice_test", "prep_course", "other"] = Query(...)):
+    return {"prompt": build_handoff_prompt(source)}
+
+
+class TextBody(BaseModel):
+    text: str
+
+
+@router.post("/history/preview")
+async def history_preview(body: TextBody):
+    result = parse_history(body.text)
+    return {
+        "ok": result.history is not None,
+        "preview": result.preview.model_dump() if result.preview else None,
+        "errors": result.errors,
+        "fix_prompt": None if result.history is not None else build_fix_prompt(result.errors),
+    }
+
+
+@router.post("/history/commit")
+async def history_commit(body: TextBody, services: SatServices = Services):
+    result = parse_history(body.text)
+    if result.history is None:
+        raise _error(422, "invalid_history", "; ".join(result.errors[:3]))
+    return {"inserted": commit_history(result.history, services.attempts)}
 
 
 # ---- bank ------------------------------------------------------------------
@@ -321,6 +353,39 @@ async def skillmap(services: SatServices = Services):
 async def diagnostic(services: SatServices = Services):
     diag = build_diagnostic(services.bank, SAT_PACK, _skill_map(services), n=24)
     return {"questions": [_public(q, services).model_dump() for q in diag.questions], "missing_skills": diag.missing_skills}
+
+
+class DiagnosticAnswer(BaseModel):
+    question_id: str
+    answer: str = Field(min_length=1)
+    time_seconds: float | None = None
+
+
+class DiagnosticSubmit(BaseModel):
+    answers: list[DiagnosticAnswer] = Field(min_length=1, max_length=60)
+
+
+@router.post("/diagnostic/submit")
+async def diagnostic_submit(body: DiagnosticSubmit, services: SatServices = Services):
+    """Grade a finished diagnostic, save every answer, and report how it went in each area."""
+    graded, attempts, areas = [], [], {}
+    now = time.time()
+    for a in body.answers:
+        q = _require_question(services, a.question_id)
+        ok = grade(q, a.answer)
+        graded.append({"question_id": q.id, "correct": ok, "correct_answer": q.key})
+        attempts.append(Attempt(skill_id=q.skill_id, correct=ok, occurred_at=now, source="diagnostic", question_ref=q.id,
+                                student_answer=a.answer, correct_answer=q.key, time_seconds=a.time_seconds))
+        domain = next(d for d in SAT_PACK.domains if d.id == SAT_PACK.skill(q.skill_id).domain_id)
+        row = areas.setdefault(domain.id, {"id": domain.id, "name": domain.name, "section": domain.section, "correct": 0, "n": 0})
+        row["n"] += 1
+        row["correct"] += int(ok)
+    services.attempts.add_many(attempts)
+    order = {d.id: i for i, d in enumerate(SAT_PACK.domains)}
+    return {
+        "correct": sum(g["correct"] for g in graded), "n": len(graded), "results": graded,
+        "areas": sorted(areas.values(), key=lambda r: order[r["id"]]),
+    }
 
 
 Track = Literal["math", "rw", "mixed"]

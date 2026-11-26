@@ -8,6 +8,7 @@ const LINKS = [
   { href: '/practice', label: 'Practice' },
   { href: '/plan', label: 'My plan' },
   { href: '/bank', label: 'Question bank' },
+  { href: '/import', label: 'Add results' },
   { href: '/settings', label: 'Settings' },
 ]
 
