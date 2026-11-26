@@ -22,6 +22,7 @@ from supertutor.bankjobs import ImportJob, ImportJobs
 from supertutor.cbexport import is_cb_export
 from supertutor.diagnostic import build_diagnostic
 from supertutor.grading import grade
+from supertutor import mix as mixmod
 from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, course_percent, current_area, quiz_spec, track_domains
 from supertutor.quiz import build_quiz, pass_mark
 from supertutor.mistakes import REASONS
@@ -360,6 +361,35 @@ async def mastery(track: Track = Query(default="mixed"), services: SatServices =
     }
 
 
+def _mix_ladder(services: SatServices, section: str, area: str):
+    def difficulty_of(ref: str):
+        found = services.bank.get(ref)
+        return found.difficulty if found else None
+
+    try:
+        return mixmod.ladder(SAT_PACK, section, area, services.attempts.all(), difficulty_of)  # type: ignore[arg-type]
+    except mixmod.BadArea:
+        raise _error(404, "area_not_found", "That area doesn't belong to this section.") from None
+
+
+@router.get("/mix")
+async def mix(math: str = Query(default="random"), rw: str = Query(default="random"), services: SatServices = Services):
+    sections = [_mix_ladder(services, "math", math), _mix_ladder(services, "rw", rw)]
+    return {
+        "needed": mixmod.NEEDED, "window": mixmod.WINDOW,
+        "sections": [
+            {
+                "section": s.section, "area": s.area, "name": s.name, "current": s.current, "mastered": s.mastered,
+                "levels": [
+                    {"level": l.level, "status": l.status, "recent": list(l.recent), "n": len(l.recent), "correct": sum(l.recent)}
+                    for l in s.levels
+                ],
+            }
+            for s in sections
+        ],
+    }
+
+
 class DomainBody(BaseModel):
     domain_id: str
 
@@ -383,11 +413,18 @@ async def mastery_unskip(body: DomainBody, services: SatServices = Services):
     return {"ok": True}
 
 
+class MixChoice(BaseModel):
+    math: str = "random"
+    rw: str = "random"
+
+
 class NextBody(BaseModel):
     skill_ids: list[str] = []
     exclude: list[str] = []
     domain_id: str | None = None
     track: Track | None = None
+    mix: MixChoice | None = None
+    section: Literal["math", "rw"] | None = None
 
 
 def _practice_skills(services: SatServices, body: NextBody) -> tuple[list[str], float]:
@@ -412,6 +449,8 @@ def _practice_skills(services: SatServices, body: NextBody) -> tuple[list[str], 
 
 @router.post("/practice/next")
 async def practice_next(body: NextBody, services: SatServices = Services):
+    if body.mix is not None and body.section is not None:
+        return _next_for_mix(body, services)
     skills, hard_share = _practice_skills(services, body)
     in_track = sorted(_track_skills(body.track))
     skills = skills or weakest({k: v for k, v in _skill_map(services).items() if k in set(in_track)}, 5)
@@ -428,6 +467,32 @@ async def practice_next(body: NextBody, services: SatServices = Services):
         return []
 
     # Prefer questions never answered; once the bank is used up, recycle rather than report it empty.
+    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set())
+    if not found:
+        raise _error(404, "bank_empty", "No questions yet. Upload a question-bank PDF in the Bank tab.")
+    return _public(found[0], services)
+
+
+def _next_for_mix(body: NextBody, services: SatServices):
+    """A question from the chosen area of one section, at the level that section's ladder is on."""
+    assert body.mix is not None and body.section is not None
+    area = body.mix.math if body.section == "math" else body.mix.rw
+    ladder = _mix_ladder(services, body.section, area)
+    skills, _ = mixmod.scope(SAT_PACK, body.section, area)
+    section_skills, _ = mixmod.scope(SAT_PACK, body.section, mixmod.RANDOM)
+    target = ladder.current or "hard"                       # mastered: keep the hard ones coming
+    nearest = {"easy": ("medium", "hard"), "medium": ("easy", "hard"), "hard": ("medium", "easy")}[target]
+    levels = [target, *nearest, None]
+    answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
+
+    def pick(exclude: set[str]):
+        for pool in (skills, section_skills):
+            for level in levels:
+                found = services.bank.pick(pool, exclude=exclude, n=1, difficulty=level)
+                if found:
+                    return found
+        return []
+
     found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set())
     if not found:
         raise _error(404, "bank_empty", "No questions yet. Upload a question-bank PDF in the Bank tab.")
