@@ -92,7 +92,7 @@ function Otto() {
       Array.from(document.querySelectorAll<HTMLElement>(COLLIDABLE_SELECTOR))
         .map((el, i) => ({ el, r: el.getBoundingClientRect(), i }))
         .filter(({ r }) => r.width >= 24 && r.height >= 16 && r.bottom > 0 && r.top < window.innerHeight)
-        .map(({ el, r, i }) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, bouncy: true, id: `b${i}`, el }))
+        .map(({ el, r, i }) => ({ left: r.left - 7, top: r.top, right: r.right + 7, bottom: r.bottom, bouncy: true, id: `b${i}`, el })) // a few px of margin: his body is wider than the point that collides
     const spot = (t: Target): [number, number] => {
       const r = t.el.getBoundingClientRect()
       const x = r.left + r.width / 2 - SIZE / 2 + t.dx

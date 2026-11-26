@@ -53,7 +53,7 @@ const NECK = 17
 export function createRagdoll(x: number, y: number): Ragdoll {
   const pts: P[] = []
   const add = (px: number, py: number, r: number) => pts.push({ x: px, y: py, px, py, r }) - 1
-  const base = add(x, y, 8)
+  const base = add(x, y, 3.5)
   const head = add(x, y - NECK, 9)
   const links: Ragdoll['links'] = [[base, head, NECK]]
   const arms: number[][] = []
