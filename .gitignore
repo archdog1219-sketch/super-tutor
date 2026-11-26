@@ -7,9 +7,9 @@
 secrets.json
 *.db
 *.sqlite
-settings/
-data/
-backups/
+/settings/
+/data/
+/backups/
 # python
 __pycache__/
 *.pyc
@@ -17,8 +17,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
-build/
-dist/
+/build/
+/dist/
 # node / desktop
 node_modules/
 .next/
@@ -32,3 +32,6 @@ out/
 # a student's own question collection: personal, never part of the public project
 seed-local/
 .venv-build/
+
+desktop/dist/
+desktop/stage/
