@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from supertutor import paths
 from supertutor.llm import client as llm_client
 from supertutor.llm.secrets import ENV_NAMES, InvalidKey, SecretStore, redact
-from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for, save_settings
+from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for, save_settings, settings_exist
 from supertutor.llm.status import check_claude_code
 from supertutor.llm.types import TIERS, DeepNotConfirmed, LlmUnavailable, Task
 
@@ -34,9 +34,18 @@ def _unavailable(exc: LlmUnavailable) -> HTTPException:
     return _error(503, exc.reason, exc.hint)
 
 
+def _found(secrets: SecretStore, claude_signed_in: bool) -> list[str]:
+    """What the student already has on this computer: a signed-in Claude Code, and any API keys already saved."""
+    keys = [pid for pid in ("gemini", "openai", "anthropic") if secrets.status(pid)["set"]]
+    return (["claude_code"] if claude_signed_in else []) + keys
+
+
 def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
     status = check_claude_code()
+    found = _found(secrets, status.logged_in)
     return {
+        "found": found,
+        "recommended": found[0] if found else None,
         "provider": settings.provider,
         "pin_tier": settings.pin_tier,
         "providers": [
@@ -53,7 +62,14 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
 
 @router.get("")
 async def get_llm(secrets: SecretStore = Depends(get_secrets)):
-    return _payload(load_settings(), secrets)
+    settings = load_settings()
+    if not settings_exist():
+        # First run: start on whatever the student already has, so setup is one click. Their later choices always win.
+        found = _found(secrets, check_claude_code().logged_in)
+        if found:
+            settings.provider = found[0]
+            save_settings(settings)
+    return _payload(settings, secrets)
 
 
 class SettingsBody(BaseModel):

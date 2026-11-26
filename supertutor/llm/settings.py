@@ -66,6 +66,10 @@ def _path() -> Path:
     return paths.settings_file("llm")
 
 
+def settings_exist(path: Path | None = None) -> bool:
+    return (path or _path()).exists()
+
+
 def load_settings(path: Path | None = None) -> LlmSettings:
     try:
         loaded = LlmSettings.model_validate_json((path or _path()).read_text(encoding="utf-8"))

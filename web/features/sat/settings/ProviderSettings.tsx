@@ -69,8 +69,18 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
     run(async () => apply(await satApi.saveLlm({ models: { [current.id]: { [tier]: model } } })))
   const pin = (on: boolean) => run(async () => apply(await satApi.saveLlm(on ? { pin_tier: 'fast' } : { clear_pin: true })))
 
+  const foundLabels = view.found.map(id => view.providers.find(p => p.id === id)?.label ?? id)
   return (
     <div className="space-y-6">
+      {foundLabels.length > 0 ? (
+        <p role="status" className="rounded-md border border-green-600/40 bg-green-600/10 p-3 text-sm">
+          {`Found on this computer: ${foundLabels.join(', ')}. You can use ${foundLabels.length === 1 ? 'it' : 'any of them'} right away.`}
+        </p>
+      ) : (
+        <p role="status" className="rounded-md border border-[var(--border)] bg-[var(--card)] p-3 text-sm">
+          No AI sign-in found yet. The quickest free choice is Google Gemini: create a free key at aistudio.google.com and paste it below.
+        </p>
+      )}
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">AI service</legend>
         {view.providers.map(p => (

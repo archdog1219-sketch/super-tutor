@@ -21,7 +21,7 @@ const provider = (id: string, over = {}) => ({
   models: { fast: 'f', balanced: 'b', deep: 'd' }, key: { set: false, source: null, hint: null }, ...over,
 })
 const view = (over = {}) => ({
-  provider: 'claude_code', pin_tier: null, claude: { installed: true, logged_in: true, detail: 'Signed in to Claude Code.' },
+  found: ['claude_code'], recommended: 'claude_code', provider: 'claude_code', pin_tier: null, claude: { installed: true, logged_in: true, detail: 'Signed in to Claude Code.' },
   providers: [provider('claude_code'), provider('anthropic'), provider('openai'), provider('gemini')], ...over,
 })
 
