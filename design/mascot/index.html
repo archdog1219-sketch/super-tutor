@@ -49,12 +49,16 @@ const CH={
  tick:{name:'Tick',blurb:'A little green blob with a checkmark on its belly.',pal:{...P,g:'#3fbf8a',G:'#1f8f63',h:'#9be6c6'},
   eyes:{l:5,r:10,y:5},mouth:{x:7,y:7},
   rows:["................","......g..g......",".......gg.......","....gggggggg....","...gggggggggg...","..ggggggggggGG..","..ggggggggggGG..","..gggggggggggG..","..gggggwgggwgG..","..ggggggwgwggG..","...gggggwwgggG..","....GGGGGGGG....",".....GG..GG.....","................","................","................"]},
+ otto:{name:'Otto',blurb:'An octopus with glasses. Octopuses really are among the smartest animals in the sea.',pal:{...P,p:'#9b6bd6',P:'#7048b0',h:'#cdb0f5',l:'#f4fbff',g:'#f2b441'},
+  eyes:{l:4,r:10,y:6},mouth:{x:6,y:9},legsAt:11,
+  legs:[["..pp.pp..pp.pp..",".pp..pp..pp..pp.",".p..pp....pp..p.","................","................"],["..pp.pp..pp.pp..","..pp.pp..pp.pp..","...pp.p..p.pp...","..p...pp...p....","................"]],
+  rows:["................","......pppp......","....pppppppp....","...pphppppppp...","..pppppppppppp..","..pggggggggggp..","..pgllgppgllgp..","..pgllgppgllgp..","..pggggppggggp..","..pppppppppppp..","...pppppppppp...","................","................","................","................","................"]},
  hoot:{name:'Hoot',blurb:'A study owl, the classic.',pal:{...P,n:'#a9744a',N:'#7a4f2e',c:'#f0dcc0',a:'#ffb547'},
   eyes:{l:5,r:10,y:5},mouth:{x:7,y:7},
   rows:["................","..nn........nn..","..nnn......nnn..","..nnnnnnnnnnnn..","..nnnnnnnnnnnn..","..ncccnnnnccnn..","..ncccnnnnccnn..","..nnnnnaannnnn..","..Nnnnnnnnnnnn..","..NNcccccccnNN..","..NNcccccccnNN..","...NNcccccNN....","....nnnnnnnn....",".....aa..aa.....","................","................"]},
 };
 const ORDER=Object.keys(CH);
-let state='idle',picked='pip',hopUntil=0,say='Take your time.';
+let state='idle',picked='otto',hopUntil=0,say='Take your time.';
 const SAYS={idle:['Take your time.','You can do this.','Ready when you are.'],happy:['Nice one!','Got it!','Yes!'],sad:['Close. Let’s see why.','Misses are how it sticks.','Next one.'],think:['Thinking…','One moment…'],sleep:['zzz…']};
 
 function sprite(c,t,s){ // returns array of [x,y,color] with outline
@@ -62,7 +66,8 @@ function sprite(c,t,s){ // returns array of [x,y,color] with outline
   const dy = s==='sleep'? (t%1600<800?1:0) : s==='happy'? (Math.floor(t/180)%2?-1:0) : s==='sad'? 1 : (t%1000<500?0:-0); // bob
   const bob = s==='idle'||s==='think' ? (Math.floor(t/500)%2) : 0;
   const hop = t<hopUntil ? -2 : 0;
-  c.rows.forEach((row,y)=>[...row].forEach((ch,x)=>{ if(ch!=='.') set(x,y+dy+bob+hop,c.pal[ch]) }));
+  const rowsNow = c.legs ? [...c.rows.slice(0,c.legsAt),...c.legs[Math.floor(t/400)%2]] : c.rows;
+  rowsNow.forEach((row,y)=>[...row].forEach((ch,x)=>{ if(ch!=='.') set(x,y+dy+bob+hop,c.pal[ch]) }));
   const ey=c.eyes.y+dy+bob+hop, my=c.mouth.y+dy+bob+hop, ex=[c.eyes.l,c.eyes.r];
   const blink = t%3200<140;
   ex.forEach(x=>{
