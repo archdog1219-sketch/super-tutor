@@ -137,3 +137,41 @@ def test_model_list_needs_a_key_and_claude_code_lists_its_aliases(env):
     assert r.status_code == 503 and r.json()["detail"]["code"] == "not_configured"
     assert client.get("/api/llm/models", params={"provider": "claude_code"}).json()["models"] == ["haiku", "sonnet", "opus"]
     assert client.get("/api/llm/models", params={"provider": "x"}).status_code == 422
+
+
+# ---- detecting what the student already has -------------------------------------------------------------------
+
+def test_first_run_picks_the_claude_subscription_when_claude_code_is_signed_in(env, tmp_path):
+    client, *_ = env
+    data = client.get("/api/llm").json()
+    assert data["found"] == ["claude_code"] and data["recommended"] == "claude_code" and data["provider"] == "claude_code"
+
+
+def test_first_run_picks_a_provider_whose_key_is_already_on_the_computer(env, monkeypatch, tmp_path):
+    client, secrets, _ = env
+    monkeypatch.setattr(llm_api, "check_claude_code", lambda: ClaudeStatus(False, False, "Claude Code is not installed."))
+    secrets.set("openai", KEY)
+    data = client.get("/api/llm").json()
+    assert data["found"] == ["openai"] and data["provider"] == "openai"
+    assert (tmp_path / "llm.json").exists()
+
+
+def test_a_signed_in_claude_is_preferred_over_stored_keys(env):
+    client, secrets, _ = env
+    secrets.set("gemini", KEY)
+    data = client.get("/api/llm").json()
+    assert data["found"] == ["claude_code", "gemini"] and data["recommended"] == "claude_code"
+
+
+def test_nothing_found_means_no_recommendation_and_the_default_stays(env, monkeypatch):
+    client, *_ = env
+    monkeypatch.setattr(llm_api, "check_claude_code", lambda: ClaudeStatus(True, False, "Not signed in."))
+    data = client.get("/api/llm").json()
+    assert data["found"] == [] and data["recommended"] is None and data["provider"] == "claude_code"
+
+
+def test_the_students_own_choice_is_never_overridden_by_detection(env):
+    client, secrets, _ = env
+    client.put("/api/llm", json={"provider": "gemini"})
+    secrets.set("openai", KEY)
+    assert client.get("/api/llm").json()["provider"] == "gemini"

@@ -20,7 +20,7 @@ const provider = (id: string, over = {}) => ({
   key: { set: false, source: null, hint: null }, ...over,
 })
 const view = (over = {}) => ({
-  provider: 'claude_code', pin_tier: null, claude: { installed: true, logged_in: true, detail: 'Signed in to Claude Code.' },
+  found: ['claude_code'], recommended: 'claude_code', provider: 'claude_code', pin_tier: null, claude: { installed: true, logged_in: true, detail: 'Signed in to Claude Code.' },
   providers: [provider('claude_code'), provider('anthropic'), provider('openai'), provider('gemini')], ...over,
 })
 
@@ -125,4 +125,17 @@ it('pins the fast model for everything when asked', async () => {
   render(<ProviderSettings />)
   fireEvent.click(await screen.findByRole('checkbox', { name: /Always use the fast model/ }))
   await waitFor(() => expect(api.saveLlm).toHaveBeenCalledWith({ pin_tier: 'fast' }))
+})
+
+it('says what it found on this computer', async () => {
+  api.llm.mockResolvedValue(view({ found: ['claude_code', 'gemini'] }))
+  render(<ProviderSettings />)
+  expect(await screen.findByText(/Found on this computer: claude_code label, gemini label\. You can use any of them/)).toBeInTheDocument()
+})
+
+it('points a student with nothing set up to the free Gemini key', async () => {
+  api.llm.mockResolvedValue(view({ found: [], recommended: null }))
+  render(<ProviderSettings />)
+  expect(await screen.findByText(/No AI sign-in found yet/)).toBeInTheDocument()
+  expect(screen.getByText(/aistudio\.google\.com/)).toBeInTheDocument()
 })

@@ -167,6 +167,9 @@ export interface ProviderInfo {
   key: KeyStatus
 }
 export interface LlmView {
+  /** What is already on this computer: a signed-in Claude Code, and any saved API keys. */
+  found: ProviderId[]
+  recommended: ProviderId | null
   provider: ProviderId
   pin_tier: Tier | null
   providers: ProviderInfo[]
