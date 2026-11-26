@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Otto, the Super Tutor mascot</title>
+<style>
+:root{--bg:#f6f8fb;--ink:#101828;--card:#fff;--line:#d3dae6;--muted:#5b6579;--blue:#1f5fbf;--grid:#e8edf5}
+@media (prefers-color-scheme:dark){:root{--bg:#0c121d;--ink:#eaeef8;--card:#141b2b;--line:#263148;--muted:#9aa6bf;--blue:#6f9cf0;--grid:#182131}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding:32px clamp(16px,4vw,56px) 80px;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px}
+h1{margin:0 0 4px;font-size:28px}p.lead{margin:0 0 20px;color:var(--muted);max-width:64ch}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}.bar span{color:var(--muted);font-size:14px;margin-right:4px}
+.bar button{font:600 14px system-ui;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:7px 14px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.stage{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:22px;max-width:1100px;align-items:start}
+.big{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px;display:grid;place-items:center}
+canvas{image-rendering:pixelated}
+#big{width:360px;height:360px}
+.win{position:relative;height:330px;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.win .top{height:34px;background:#101828;color:#fff;display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:14px}
+.win .body{padding:18px;color:var(--muted);font-size:14px}.win .q{border:1px solid var(--line);border-radius:6px;padding:14px;max-width:360px;color:var(--ink)}
+.pet{position:absolute;right:16px;bottom:6px;display:flex;align-items:flex-end;gap:6px}.pet canvas{width:132px;height:132px}
+.say{background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-size:13px;margin-bottom:70px;max-width:180px;position:relative;color:var(--ink)}
+.say:after{content:"";position:absolute;right:-9px;bottom:10px;border:7px solid transparent;border-left-color:var(--ink)}
+small{color:var(--muted)}
+@media (max-width:820px){.stage{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Otto</h1>
+<p class="lead">An octopus with glasses, sitting on dry land with his arms busy. Try each mood, and switch the detail level to compare.</p>
+<div class="bar" role="group" aria-label="Mood"><span>Mood</span>
+ <button data-s="idle" aria-pressed="true">Waiting</button><button data-s="happy" aria-pressed="false">Right answer</button><button data-s="sad" aria-pressed="false">Wrong answer</button><button data-s="think" aria-pressed="false">Tutor thinking</button><button data-s="sleep" aria-pressed="false">Idle for a while</button></div>
+<div class="bar" role="group" aria-label="Detail"><span>Detail</span><button data-n="32" aria-pressed="true">32 pixels</button><button data-n="48" aria-pressed="false">48 pixels</button><button data-n="64" aria-pressed="false">64 pixels</button></div>
+<div class="stage">
+ <div class="big"><canvas id="big"></canvas></div>
+ <div><div class="win"><div class="top">Super Tutor</div><div class="body"><div class="q">A farm stand sells apples for $1.20 and pears for $0.90…</div></div>
+ <div class="pet"><div class="say" id="say">Take your time.</div><canvas id="pet"></canvas></div></div>
+ <p><small>Click Otto to make him hop. He sits in the corner, never covers the question, and can be turned off in Settings.</small></p></div>
+</div>
+<script>
+const C={k:'#1b1f2a',body:'#9b6bd6',shade:'#7048b0',light:'#cdb0f5',spot:'#b58ae6',gold:'#f2b441',lens:'#f4fbff',blush:'#ff9fb2',tear:'#6fb7ff',
+ pen:'#ffd23f',penD:'#e6b400',eras:'#f29aa6',tip:'#4a5160',floor:'#d9deea',star:'#ffd23f',dots:'#8a93a8',z:'#8a93a8'};
+let N=32,state='idle',hopUntil=0;
+const SAYS={idle:['Take your time.','You can do this.','Ready when you are.'],happy:['Nice one!','Got it!','Yes!'],sad:['Close. Let’s see why.','Misses make it stick.','Next one.'],think:['Thinking…','One moment…'],sleep:['zzz…']};
+
+function frame(t){
+  const s=N/32, px=new Map(), shadow=new Map();
+  const put=(m,x,y,c)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&y>=0&&x<N&&y<N)m.set(x+','+y,c)};
+  const circle=(m,cx,cy,r,c)=>{put(m,Math.floor(cx*s),Math.floor(cy*s),c);const R=Math.ceil(r*s)+1;for(let y=Math.floor(cy*s-R);y<=cy*s+R;y++)for(let x=Math.floor(cx*s-R);x<=cx*s+R;x++){const dx=(x+.5)/s-cx,dy=(y+.5)/s-cy;if(dx*dx+dy*dy<=r*r)put(m,x,y,c)}};
+  const ell=(m,cx,cy,rx,ry,c,clipY=99)=>{for(let y=Math.floor((cy-ry)*s);y<=(cy+ry)*s;y++)for(let x=Math.floor((cx-rx)*s);x<=(cx+rx)*s;x++){const dx=((x+.5)/s-cx)/rx,dy=((y+.5)/s-cy)/ry;if(dx*dx+dy*dy<=1&&(y+.5)/s<=clipY)put(m,x,y,c)}};
+  const bez=(m,P,w0,w1,c)=>{const n=60;for(let i=0;i<=n;i++){const u=i/n,v=1-u;const x=v*v*v*P[0][0]+3*v*v*u*P[1][0]+3*v*u*u*P[2][0]+u*u*u*P[3][0];const y=v*v*v*P[0][1]+3*v*v*u*P[1][1]+3*v*u*u*P[2][1]+u*u*u*P[3][1];circle(m,x,y,(w0+(w1-w0)*u)/2,c)}return P[3]};
+  const line=(m,x0,y0,x1,y1,c,w=1)=>{const n=40;for(let i=0;i<=n;i++){const u=i/n;circle(m,x0+(x1-x0)*u,y0+(y1-y0)*u,w/2,c)}};
+  const rect=(m,x0,y0,x1,y1,c)=>{for(let y=Math.round(y0*s);y<Math.round(y1*s);y++)for(let x=Math.round(x0*s);x<Math.round(x1*s);x++)put(m,x,y,c)};
+
+  const hop = t<hopUntil ? 2.5*Math.sin((hopUntil-t)/350*Math.PI) : 0;
+  const cheer = state==='happy'; const hopY = cheer ? 1.6*Math.abs(Math.sin(t/260)) : 0;
+  const lift = hop+hopY;                       // whole body leaves the ground a little
+  const breathe = Math.sin(t/700)*0.35;
+  const sag = state==='sad'?1.4: state==='sleep'?0.8:0;
+  const GY=28;                                  // the floor
+  const cy=15+sag-lift, ry=11.5+breathe-sag*0.6;
+
+  // floor shadow (drawn after the outline so it stays soft)
+  ell(shadow,16,GY+0.9,12.5-lift*0.6,1.6,C.floor);
+
+  // six legs lying on the floor, curling at the tips
+  const base=[10,12.3,14.6,17.4,19.7,22], dir=[-1,-1,-1,1,1,1];
+  base.forEach((bx,i)=>{const d=dir[i], idx=i%3, wig=(state==='idle'||state==='think')?Math.sin(t/450+i*1.7)*(0.9+idx*0.2):state==='happy'?Math.sin(t/160+i)*1.2:0;
+    const reach=3.6+idx*1.7; const y0=24.2+sag*0.5-lift*0.4;
+    bez(px,[[bx,y0],[bx+d*1.2,GY+0.8-lift],[bx+d*(reach*0.6)+wig*d,GY+0.6-lift],[bx+d*reach+wig*d,GY-1.6+Math.min(0,wig)*0.5-lift]],3,1.1,C.body);
+  });
+  // the mantle (head + body), sitting on the floor
+  ell(px,16,cy,10.6,ry,C.body,26.4+sag*0.3-lift);
+  ell(px,17.2,cy+1.5,9.6,ry-1,C.shade,-1);
+  // shade on the lower right, light on the upper left
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=x+','+y;if(px.get(k)!==C.body)continue;const X=(x+.5)/s,Y=(y+.5)/s;const d=(X-16)/10.6+(Y-cy)/ry;if(d>0.75)px.set(k,C.shade)}
+  ell(px,11,cy-8.2,3.4,1.9,C.light);ell(px,20.5,cy-8.5,1.1,.8,C.spot);ell(px,24,cy-4,.9,.9,C.spot);ell(px,8.2,cy-3,.8,.8,C.spot);
+
+  // arms (the outer two). Left waves, right holds a pencil, depending on mood.
+  const L0=[7.4,21.5+sag*0.4-lift*0.3], R0=[24.6,21.5+sag*0.4-lift*0.3];
+  let lTip, rTip;
+  const w=Math.sin(t/260);
+  if(state==='idle'){lTip=bez(px,[L0,[0.6,21],[0.8+w*0.8,15],[1.8+w*2.6,8.6]],3.4,1.3,C.body);
+    const tap=Math.abs(Math.sin(t/420))*1.1; rTip=bez(px,[R0,[29.4,21.4],[30.4,19],[28.4,17+tap]],3.4,1.8,C.body);
+    // pencil in the right hand, tapping
+    rect(px,27.2,9.8+tap,29.4,16.3+tap,C.pen);rect(px,27.2,8.2+tap,29.4,9.8+tap,C.eras);rect(px,27.2,16.3+tap,29.4,17.4+tap,C.tip);}
+  else if(state==='happy'){const a=Math.sin(t/150)*1.6;lTip=bez(px,[L0,[0.8,17],[1+a,10],[3-a*0.5,4.6]],3.4,1.4,C.body);rTip=bez(px,[R0,[31.2,17],[31-a,10],[29+a*0.5,4.6]],3.4,1.4,C.body)}
+  else if(state==='sad'){lTip=bez(px,[L0,[4,25],[4.4,GY+0.4],[2.4,GY-0.8]],3.2,1.3,C.body);rTip=bez(px,[R0,[28,25],[27.6,GY+0.4],[29.6,GY-0.8]],3.2,1.3,C.body)}
+  else if(state==='think'){lTip=bez(px,[L0,[3.5,25],[3.8,GY+0.5],[1.8,GY-1]],3.2,1.3,C.body);const b=Math.sin(t/500)*0.5;rTip=bez(px,[R0,[29.6,19],[26.4,15.4+b],[20.6,20.6+b]],3.2,1.8,C.body)}
+  else {lTip=bez(px,[L0,[3.6,25],[4,GY+0.5],[2,GY-1]],3.2,1.3,C.body);rTip=bez(px,[R0,[28.4,25],[28,GY+0.5],[30,GY-1]],3.2,1.3,C.body)}
+  // suckers: a few light dots along the inside of the arm ends
+  if(state!=='idle'||true){[lTip,rTip].forEach(p=>circle(px,p[0],p[1],.45,C.light))}
+
+  // face: glasses
+  const gy=cy+0.7, lx=11.4, rx=20.6, gr=4.5;
+  const ring=(cx)=>{for(let y=Math.floor((gy-gr-1)*s);y<=(gy+gr+1)*s;y++)for(let x=Math.floor((cx-gr-1)*s);x<=(cx+gr+1)*s;x++){const d=Math.hypot((x+.5)/s-cx,(y+.5)/s-gy);if(d<=gr&&d>gr-1.15)put(px,x,y,C.gold);else if(d<=gr-1.15)put(px,x,y,C.lens)}};
+  ring(lx);ring(rx);rect(px,14.5,gy-1.6,17.5,gy-0.4,C.gold);
+  line(px,lx-gr+0.2,gy-1.2,lx-gr-2.2,gy-2.6,C.gold,1.1);line(px,rx+gr-0.2,gy-1.2,rx+gr+2.2,gy-2.6,C.gold,1.1);
+  // eyes behind the lenses
+  const blink=(t%3400)<130 || state==='sleep';
+  [lx,rx].forEach((cx,i)=>{
+    let ox=0,oy=0; if(state==='think'){ox=1.1;oy=-1.1} if(state==='sad')oy=0.9;
+    if(blink){line(px,cx-1.8,gy+0.4,cx+1.8,gy+0.4,C.k,1)}
+    else if(state==='happy'){line(px,cx-2,gy+1,cx,gy-1,C.k,1);line(px,cx,gy-1,cx+2,gy+1,C.k,1)}
+    else {ell(px,cx+ox,gy+oy,1.5,2.1,C.k);put(px,Math.floor((cx+ox-0.9)*s),Math.floor((gy+oy-1.2)*s),C.lens)}
+  });
+  if(state==='sad'){line(px,lx-3,gy-6.2,lx+1,gy-5.2,C.k,1);line(px,rx-1,gy-5.2,rx+3,gy-6.2,C.k,1);circle(px,lx-1.6,gy+3,0.7,C.tear)}
+  if(state==='think'){line(px,lx-3,gy-5.4,lx+1,gy-6.6,C.k,1)}
+  // mouth and cheeks
+  const my=cy+8.4;
+  if(state==='happy'){ell(px,16,my,2.2,1.4,C.k,my+0.2+1.4);ell(px,16,my+0.7,1.2,0.6,C.blush);circle(px,10.6,my-0.4,1.1,C.blush);circle(px,21.4,my-0.4,1.1,C.blush)}
+  else if(state==='sad'){line(px,14,my+1,15,my,C.k,1);line(px,15,my,17,my,C.k,1);line(px,17,my,18,my+1,C.k,1)}
+  else if(state==='think'){line(px,15,my+0.4,17.4,my+0.1,C.k,1)}
+  else if(state==='sleep'){line(px,15,my+0.4,17,my+0.4,C.k,1)}
+  else {line(px,14,my,15,my+1,C.k,1);line(px,15,my+1,17,my+1,C.k,1);line(px,17,my+1,18,my,C.k,1)}
+
+  // outline around everything that is part of him
+  const out=new Map();const has=(x,y)=>px.has(x+','+y);
+  px.forEach((c,k)=>{const [x,y]=k.split(',').map(Number);[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{if(!has(x+dx,y+dy)){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<N&&Y<N)out.set(X+','+Y,C.k)}})});
+  // extras that float (no outline)
+  const fx=new Map();
+  if(state==='think'){const n=Math.floor(t/380)%4;[[24,6,0.7],[26.5,4,0.95],[29,1.6,1.2]].forEach(([x,y,r],i)=>{if(n>i)circle(fx,x,y,r,C.dots)})}
+  if(state==='sleep'){const z=Math.floor(t/700)%3;[[24,8],[26,5],[28,2]].forEach(([x,y],i)=>{if(z>=i){line(fx,x,y,x+2,y,C.z,0.9);line(fx,x+2,y,x,y+2,C.z,0.9);line(fx,x,y+2,x+2,y+2,C.z,0.9)}})}
+  if(state==='happy'&&Math.floor(t/200)%2){[[3,5],[29,4],[2,12],[30,12]].forEach(([x,y])=>{line(fx,x-1,y,x+1,y,C.star,0.9);line(fx,x,y-1,x,y+1,C.star,0.9)})}
+  return {shadow,out,px,fx};
+}
+function paint(canvas,t){const f=frame(t),g=canvas.getContext('2d');canvas.width=canvas.height=N;g.clearRect(0,0,N,N);
+  [f.shadow,f.out,f.px,f.fx].forEach(layer=>layer.forEach((c,k)=>{const [x,y]=k.split(',').map(Number);g.fillStyle=c;g.fillRect(x,y,1,1)}))}
+const big=document.getElementById('big'),pet=document.getElementById('pet');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop(now){const t=reduce?0:now;paint(big,t);paint(pet,t);setTimeout(()=>requestAnimationFrame(loop),90)}
+requestAnimationFrame(loop);
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{state=b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x===b));const a=SAYS[state];document.getElementById('say').textContent=a[Math.floor(Math.random()*a.length)]});
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{N=Number(b.dataset.n);document.querySelectorAll('[data-n]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+[big,pet].forEach(c=>c.onclick=()=>{hopUntil=performance.now()+350});
+</script></body></html>
