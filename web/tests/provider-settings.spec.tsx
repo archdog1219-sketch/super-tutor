@@ -27,6 +27,7 @@ const view = (over = {}) => ({
 beforeEach(() => {
   Object.values(api).forEach(fn => fn.mockReset())
   api.llm.mockResolvedValue(view())
+  api.llmModels.mockResolvedValue({ models: [] })
 })
 
 it('offers the four services and shows Claude Code status when no key is needed', async () => {
@@ -91,16 +92,32 @@ it('tests the connection and says which model answered, or why it failed', async
   expect(await screen.findByRole('alert')).toHaveTextContent('rejected the API key')
 })
 
-it('lists the models a key can use and saves an edited model name', async () => {
+it('model choices are drop-down lists, never free text', async () => {
+  api.llmModels.mockResolvedValue({ models: ['claude_code-new'] })
+  render(<ProviderSettings />)
+  await screen.findByRole('radio', { name: /claude_code label/ })
+  expect(screen.getAllByRole('combobox')).toHaveLength(3)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  await waitFor(() => expect(api.llmModels).toHaveBeenCalledWith('claude_code'))
+})
+
+it('the lists hold the defaults plus the models the account can use, and picking one saves it', async () => {
   api.llmModels.mockResolvedValue({ models: ['claude_code-new'] })
   api.saveLlm.mockResolvedValue(view())
   render(<ProviderSettings />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Show available models' }))
-  await waitFor(() => expect(api.llmModels).toHaveBeenCalledWith('claude_code'))
-  const fast = screen.getByLabelText(/Fast/)
-  fireEvent.change(fast, { target: { value: 'my-model' } })
-  fireEvent.blur(fast)
-  await waitFor(() => expect(api.saveLlm).toHaveBeenCalledWith({ models: { claude_code: { fast: 'my-model' } } }))
+  const fast = (await screen.findByLabelText(/Fast/)) as HTMLSelectElement
+  await waitFor(() => expect([...fast.options].map(o => o.value)).toContain('claude_code-new'))
+  expect([...fast.options].map(o => o.value)).toEqual(expect.arrayContaining(['claude_code-f', 'claude_code-b', 'claude_code-d']))
+  fireEvent.change(fast, { target: { value: 'claude_code-new' } })
+  await waitFor(() => expect(api.saveLlm).toHaveBeenCalledWith({ models: { claude_code: { fast: 'claude_code-new' } } }))
+})
+
+it('does not try to list models before a key is saved', async () => {
+  api.llm.mockResolvedValue(view({ provider: 'openai' }))
+  render(<ProviderSettings />)
+  await screen.findByLabelText('API key')
+  expect(screen.getByText('Save your key to see the models it can use.')).toBeInTheDocument()
+  expect(api.llmModels).not.toHaveBeenCalled()
 })
 
 it('pins the fast model for everything when asked', async () => {

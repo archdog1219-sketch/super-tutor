@@ -27,6 +27,20 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
     void satApi.llm().then(apply).catch(e => setNote({ kind: 'error', text: message(e) }))
   }, [apply])
 
+  const providerId = view?.provider
+  const canList = view ? !view.providers.find(p => p.id === view.provider)?.needs_key || view.providers.find(p => p.id === view.provider)?.key.set : false
+  useEffect(() => {
+    setAvailable([])
+    if (!providerId || !canList) return
+    let live = true
+    Promise.resolve(satApi.llmModels(providerId))
+      .then(r => live && setAvailable(r?.models ?? []))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [providerId, canList])
+
   if (!view) return <p className="text-sm">Loading…</p>
   const current = view.providers.find(p => p.id === view.provider) as ProviderInfo
 
@@ -51,7 +65,6 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
     })
   const removeKey = () => run(async () => { await satApi.removeKey(current.id); apply(await satApi.llm()); setNote({ kind: 'ok', text: 'Key removed.' }) })
   const test = () => run(async () => { const r = await satApi.testLlm(current.id); setNote({ kind: 'ok', text: `Working. Replied using ${r.model}.` }) })
-  const loadModels = () => run(async () => setAvailable((await satApi.llmModels(current.id)).models))
   const setModel = (tier: Tier, model: string) =>
     run(async () => apply(await satApi.saveLlm({ models: { [current.id]: { [tier]: model } } })))
   const pin = (on: boolean) => run(async () => apply(await satApi.saveLlm(on ? { pin_tier: 'fast' } : { clear_pin: true })))
@@ -112,24 +125,30 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">Models</h2>
-        <p className="text-sm text-[var(--muted-foreground)]">Model names change often. Pick from the list or type the exact name.</p>
-        {(['fast', 'balanced', 'deep'] as Tier[]).map(tier => (
-          <label key={tier} className="block text-sm">
-            <span className="mb-1 block font-medium">{TIER_LABEL[tier]}</span>
-            <input
-              key={`${current.id}-${tier}-${current.models[tier]}`}
-              list={`models-${current.id}`}
-              defaultValue={current.models[tier]}
-              onBlur={e => e.target.value.trim() && e.target.value !== current.models[tier] && void setModel(tier, e.target.value.trim())}
-              className="w-full max-w-md rounded-md border border-[var(--border)] bg-transparent px-3 py-2"
-            />
-          </label>
-        ))}
-        <datalist id={`models-${current.id}`}>{available.map(m => <option key={m} value={m} />)}</datalist>
+        <p className="text-sm text-[var(--muted-foreground)]">
+          {current.needs_key && !current.key.set ? 'Save your key to see the models it can use.' : 'Pick from the models your account can use.'}
+        </p>
+        {(['fast', 'balanced', 'deep'] as Tier[]).map(tier => {
+          const options = Array.from(new Set([current.models[tier], ...Object.values(current.defaults), ...available]))
+          return (
+            <label key={tier} className="block text-sm">
+              <span className="mb-1 block font-medium">{TIER_LABEL[tier]}</span>
+              <select
+                value={current.models[tier]}
+                disabled={busy}
+                onChange={e => void setModel(tier, e.target.value)}
+                className="w-full max-w-md rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2"
+              >
+                {options.map(m => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        })}
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy || (current.needs_key && !current.key.set)} onClick={() => void loadModels()} className="rounded-md border px-3 py-1.5 text-sm">
-            Show available models
-          </button>
           <button type="button" disabled={busy || (current.needs_key && !current.key.set)} onClick={() => void test()} className="rounded-md border px-3 py-1.5 text-sm">
             Test connection
           </button>
