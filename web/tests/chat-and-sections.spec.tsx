@@ -145,7 +145,7 @@ it('scrolls the result into view as soon as an answer is graded', async () => {
   fireEvent.click(screen.getByLabelText(/option A/))
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
   await screen.findByText('Wrong')
-  expect(scroll).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
 })
 
 it('"I don\'t know" records a miss, shows the answer, and opens the explanation and chat by itself', async () => {
