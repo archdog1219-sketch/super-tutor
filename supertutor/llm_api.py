@@ -12,7 +12,7 @@ from supertutor import paths
 from supertutor.llm import client as llm_client
 from supertutor.llm.secrets import ENV_NAMES, InvalidKey, SecretStore, redact
 from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for, save_settings, settings_exist
-from supertutor.llm.status import check_claude_code
+from supertutor.llm.status import check_claude_code, check_subscription
 from supertutor.llm.types import TIERS, DeepNotConfirmed, LlmUnavailable, Task
 
 router = APIRouter(prefix="/llm", tags=["llm"])
@@ -34,15 +34,25 @@ def _unavailable(exc: LlmUnavailable) -> HTTPException:
     return _error(503, exc.reason, exc.hint)
 
 
-def _found(secrets: SecretStore, claude_signed_in: bool) -> list[str]:
-    """What the student already has on this computer: a signed-in Claude Code, and any API keys already saved."""
+def _subscriptions() -> dict[str, Any]:
+    out = {}
+    for pid in ("chatgpt_cli", "grok_cli"):
+        st = check_subscription(pid)
+        out[pid] = {"installed": st.installed, "logged_in": st.logged_in, "detail": st.detail}
+    return out
+
+
+def _found(secrets: SecretStore, claude_signed_in: bool, subs: dict[str, Any] | None = None) -> list[str]:
+    """What the student already has on this computer: signed-in subscriptions, and any API keys already saved."""
     keys = [pid for pid in ("gemini", "openai", "anthropic") if secrets.status(pid)["set"]]
-    return (["claude_code"] if claude_signed_in else []) + keys
+    subscriptions = [pid for pid, st in (subs or {}).items() if st["installed"] and st["logged_in"]]
+    return (["claude_code"] if claude_signed_in else []) + subscriptions + keys
 
 
 def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
     status = check_claude_code()
-    found = _found(secrets, status.logged_in)
+    subs = _subscriptions()
+    found = _found(secrets, status.logged_in, subs)
     return {
         "found": found,
         "recommended": found[0] if found else None,
@@ -57,6 +67,7 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
             for info in PROVIDERS.values()
         ],
         "claude": {"installed": status.installed, "logged_in": status.logged_in, "detail": status.detail},
+        "subscriptions": {"claude_code": {"installed": status.installed, "logged_in": status.logged_in, "detail": status.detail}, **subs},
     }
 
 
@@ -65,7 +76,7 @@ async def get_llm(secrets: SecretStore = Depends(get_secrets)):
     settings = load_settings()
     if not settings_exist():
         # First run: start on whatever the student already has, so setup is one click. Their later choices always win.
-        found = _found(secrets, check_claude_code().logged_in)
+        found = _found(secrets, check_claude_code().logged_in, _subscriptions())
         if found:
             settings.provider = found[0]
             save_settings(settings)

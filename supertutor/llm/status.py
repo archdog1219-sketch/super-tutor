@@ -26,3 +26,22 @@ def check_claude_code() -> ClaudeStatus:
     if logged_in:
         return ClaudeStatus(True, True, "Signed in to Claude Code.")
     return ClaudeStatus(True, False, "Not signed in. Run `claude` in a terminal and enter /login.")
+
+
+def check_subscription(provider: str) -> ClaudeStatus:
+    """Is the ChatGPT (Codex) or Grok command-line app installed and signed in? Only asks the app; never reads account details."""
+    command, install, login = {
+        "chatgpt_cli": ("codex", "Install Codex (npm i -g @openai/codex), then reopen the app.", "Run `codex login` in a terminal and sign in with your ChatGPT account."),
+        "grok_cli": ("grok", "Install xAI's Grok CLI, then reopen the app.", "Run `grok login` in a terminal and sign in with your Grok account."),
+    }[provider]
+    if not shutil.which(command):
+        return ClaudeStatus(False, False, f"{command} is not installed. {install}")
+    if provider == "grok_cli":   # the Grok CLI has no quick sign-in check; a failed answer says how to sign in
+        return ClaudeStatus(True, True, "Grok is installed. If it asks you to sign in, run `grok login` in a terminal.")
+    try:
+        proc = subprocess.run([command, "login", "status"], capture_output=True, text=True, timeout=8)
+    except (subprocess.TimeoutExpired, OSError):
+        return ClaudeStatus(True, False, f"Could not check your sign-in. {login}")
+    if proc.returncode == 0:
+        return ClaudeStatus(True, True, "Signed in with your ChatGPT account.")
+    return ClaudeStatus(True, False, f"Not signed in. {login}")

@@ -139,3 +139,15 @@ it('points a student with nothing set up to the free Gemini key', async () => {
   expect(await screen.findByText(/No AI sign-in found yet/)).toBeInTheDocument()
   expect(screen.getByText(/aistudio\.google\.com/)).toBeInTheDocument()
 })
+
+
+it('a ChatGPT or Grok subscription shows its own sign-in status and asks for no key', async () => {
+  api.llm.mockResolvedValue(view({
+    provider: 'chatgpt_cli',
+    providers: [provider('claude_code'), { ...provider('chatgpt_cli'), needs_key: false }, provider('anthropic')],
+    subscriptions: { chatgpt_cli: { installed: true, logged_in: false, detail: 'Not signed in. Run `codex login` in a terminal.' } },
+  } as never))
+  render(<ProviderSettings />)
+  expect(await screen.findByText(/Run `codex login` in a terminal\./)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save key' })).toBeNull()
+})

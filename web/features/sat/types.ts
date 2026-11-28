@@ -125,7 +125,7 @@ export interface MistakeSummary {
   reasons: Record<string, string>
 }
 
-export type ProviderId = 'claude_code' | 'anthropic' | 'openai' | 'gemini'
+export type ProviderId = 'claude_code' | 'chatgpt_cli' | 'grok_cli' | 'anthropic' | 'openai' | 'gemini'
 export type Tier = 'fast' | 'balanced' | 'deep'
 export interface KeyStatus {
   set: boolean
@@ -149,6 +149,8 @@ export interface LlmView {
   pin_tier: Tier | null
   providers: ProviderInfo[]
   claude: ClaudeStatus
+  /** Sign-in status of each subscription provider (Claude, ChatGPT and Grok command-line apps). */
+  subscriptions?: Record<string, ClaudeStatus>
 }
 
 export type MixLevelName = 'easy' | 'medium' | 'hard'

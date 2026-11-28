@@ -148,3 +148,19 @@ def test_usage_log_totals_by_model(tmp_path):
     log.add("explain", "gpt-5-mini", 10, 5)
     log.add("explain", "gpt-5-mini", 20, 5)
     assert log.totals() == {"gpt-5-mini": {"calls": 2, "input": 30, "output": 10}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("provider", "first_arg", "reply"), [
+    ("chatgpt_cli", "codex", '{"type":"item.completed","item":{"type":"agent_message","text":"from chatgpt"}}'),
+    ("grok_cli", "grok", '{"type":"text","data":"from grok"}\n{"type":"end","stopReason":"end_turn"}'),
+])
+async def test_chatgpt_and_grok_subscriptions_go_through_the_runner(tmp_path, provider, first_arg, reply):
+    calls = []
+
+    async def runner(argv, stdin, cwd, env):
+        calls.append(argv)
+        return 0, reply, ""
+
+    out = await complete(Task.TUTOR_CHAT, "s", [{"role": "user", "content": "x"}], settings=LlmSettings(provider=provider), secrets=secrets(tmp_path), claude_runner=runner, usage=Usage())
+    assert out.text.startswith("from ") and calls[0][0] == first_arg
