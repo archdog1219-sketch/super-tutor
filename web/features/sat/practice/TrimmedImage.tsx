@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react'
  * A question picture with the blank margin cut off and enlarged to fill its pane, so the text is readable.
  * Falls back to the plain picture wherever a canvas is not available.
  */
-export function TrimmedImage({ src, alt, maxScale = 2.4, className = '' }: { src: string; alt: string; maxScale?: number; className?: string }) {
+export function TrimmedImage({ src, alt, maxScale = 1.8, className = '' }: { src: string; alt: string; maxScale?: number; className?: string }) {
   const [cut, setCut] = useState<{ url: string; w: number; h: number } | null>(null)
 
   useEffect(() => {

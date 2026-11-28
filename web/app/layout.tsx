@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <AppBar />
         <Mascot />
         <main className="paper min-h-[calc(100vh-52px)]">
-          <div className="mx-auto w-full max-w-[88rem] space-y-5 px-4 py-6 sm:px-8">{children}</div>
+          <div className="mx-auto w-full max-w-[78rem] space-y-5 px-4 py-6 sm:px-8">{children}</div>
         </main>
       </body>
     </html>
