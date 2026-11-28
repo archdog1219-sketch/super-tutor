@@ -116,94 +116,101 @@ def store(tmp_path):
     return s
 
 
-def current(store):
-    return store.current()
+def answer(store, right, level="medium", skill="circles"):
+    return store.record_practice(skill, right, level)
 
 
-def test_a_new_plan_starts_on_its_first_unit_at_the_lesson(store):
-    cur = current(store)
-    assert cur.skill_id == "circles" and cur.stage == "learn" and cur.position == 0
+def test_a_new_plan_starts_on_a_problem_not_a_lesson(store):
+    cur = store.current()
+    assert cur.skill_id == "circles" and cur.stage == "practice" and cur.position == 0 and cur.lessons == 0
+    assert cur.level == "medium"                       # a weak skill starts in the middle
     assert store.progress() == (0, len(ALL))
 
 
-def test_only_the_current_unit_can_be_worked_and_the_lesson_comes_first(store):
+def test_a_strong_skill_starts_on_hard_questions(tmp_path):
+    s = StudyStore(tmp_path / "s.db")
+    s.save_plan(order_skills(SAT_PACK, skill_map(percentages=(0.95, 20)), BANK, ai={"order": [{"skill_id": "percentages"}]}), summary="p", ai=True)
+    assert s.current().skill_id == "percentages" and s.current().level == "hard"
+
+
+def test_only_the_current_unit_can_be_worked(store):
     with pytest.raises(study.NotAllowed):
-        store.record_practice("percentages", True)          # not the current unit
+        store.record_practice("percentages", True, "medium")
+
+
+def test_the_difficulty_steps_up_after_two_right_and_down_after_a_miss(store):
+    assert answer(store, True, "medium").level == "medium"      # one right: hold
+    assert answer(store, True, "medium").level == "hard"        # two in a row: up
+    assert answer(store, False, "hard").level == "medium"       # a miss: down
+    assert answer(store, False, "medium").stage == "learn"      # a second miss in a row: struggling
+
+
+def test_two_misses_in_a_row_bring_a_lesson_and_the_lesson_is_followed_by_an_easier_problem(store):
+    answer(store, True)
+    assert answer(store, False).stage == "practice"
+    unit = answer(store, False)
+    assert unit.stage == "learn"
     with pytest.raises(study.NotAllowed):
-        store.record_practice("circles", True)               # still at the lesson
+        answer(store, True)                                    # no more problems until the lesson is read
+    after = store.finish_lesson("circles")
+    assert after.stage == "practice" and after.lessons == 1 and after.recent == () and after.level == "easy"
+
+
+def test_three_misses_in_the_last_five_also_bring_a_lesson(store):
+    for right in (False, True, False, True):
+        assert answer(store, right).stage == "practice"
+    assert answer(store, False).stage == "learn"
+
+
+def test_a_student_who_is_doing_well_never_gets_a_lesson(store):
+    for right in (True, True, False, True, True):
+        assert answer(store, right).stage != "learn"
+
+
+def test_four_of_the_last_five_right_with_enough_non_easy_questions_finishes_the_unit(store):
+    for lvl in ("medium", "medium", "hard", "hard"):
+        assert answer(store, True, lvl).stage == "practice"     # fewer than five answers: not yet
+    unit = answer(store, True, "hard")
+    assert unit.stage == "done" and store.current().skill_id != "circles" and store.progress()[0] == 1
+
+
+def test_easy_questions_alone_do_not_finish_a_unit(store):
+    for _ in range(5):
+        unit = answer(store, True, "easy")
+    assert unit.stage == "practice"
+
+
+def test_a_second_lesson_needs_four_answers_after_the_first_and_there_are_at_most_two(store):
+    for _ in range(2):
+        answer(store, False)
     store.finish_lesson("circles")
-    assert current(store).stage == "practice"
-    with pytest.raises(study.NotAllowed):
-        store.finish_lesson("circles")                       # already past the lesson
-
-
-def ready(store, right=6):
-    store.finish_lesson("circles")
-    for _ in range(right):
-        unit = store.record_practice("circles", True)
-    return unit
-
-
-def test_six_questions_with_three_of_the_last_five_right_unlocks_the_check(store):
+    answer(store, False); assert answer(store, False).stage == "practice"     # too soon after the lesson
+    for _ in range(2):
+        unit = answer(store, False)
+    assert unit.stage == "learn"
     store.finish_lesson("circles")
     for _ in range(5):
-        assert store.record_practice("circles", True).stage == "practice"
-    assert store.record_practice("circles", True).stage == "check"
+        unit = answer(store, False)
+    assert unit.stage == "practice" and unit.lessons == 2 and unit.stuck      # out of lessons: stuck
 
 
-def test_struggling_in_practice_does_not_unlock_the_check_early_but_the_cap_does(store):
-    store.finish_lesson("circles")
-    for i in range(11):
-        assert store.record_practice("circles", False).stage == "practice"
-    unit = store.record_practice("circles", False)
-    assert unit.practice_n == 12 and unit.stage == "check"   # never trapped in practice forever
-
-
-def test_passing_the_check_finishes_the_unit_and_moves_to_the_next(store):
-    ready(store)
-    unit = store.record_check("circles", correct=4, n=5, passed=True)
-    assert unit.stage == "done" and unit.best_check == 4
-    assert current(store).skill_id != "circles"
-    assert store.progress()[0] == 1
-
-
-def test_failing_the_check_sends_the_student_back_to_practice_with_a_clean_count(store):
-    ready(store)
-    unit = store.record_check("circles", correct=2, n=5, passed=False)
-    assert (unit.stage, unit.check_fails, unit.practice_n) == ("practice", 1, 0)
-    assert unit.stuck is False
-
-
-def test_failing_a_fast_track_check_means_the_lesson_after_all(store):
-    first = {"order": [{"skill_id": "percentages", "reason": "Quick check."}]}
-    store.save_plan(order_skills(SAT_PACK, skill_map(percentages=(0.95, 20)), BANK, ai=first), summary="p", ai=True)
-    unit = store.current()
-    assert unit.skill_id == "percentages" and unit.fast_track and unit.stage == "check"
-    failed = store.record_check("percentages", correct=2, n=5, passed=False)
-    assert failed.stage == "learn" and failed.fast_track is False
-
-
-def test_two_failed_checks_mean_stuck_and_only_then_may_the_unit_be_set_aside(store):
-    ready(store)
+def test_stuck_units_may_be_set_aside_but_nothing_else_may(store):
     with pytest.raises(study.NotAllowed):
-        store.defer("circles")                               # not stuck: no skipping
-    store.record_check("circles", correct=2, n=5, passed=False)
-    for _ in range(6):
-        store.record_practice("circles", True)
-    unit = store.record_check("circles", correct=1, n=5, passed=False)
-    assert unit.stuck is True
+        store.defer("circles")
+    for _ in range(16):
+        if store.current().stage == "learn":
+            store.finish_lesson("circles")
+        answer(store, False)
+    assert store.current().stuck
     moved = store.defer("circles")
-    assert moved.position == len(ALL) - 1 and moved.defers == 1
-    assert moved.stage == "practice" and moved.check_fails == 0 and moved.stuck is False
-    assert current(store).skill_id != "circles"
-    assert [u.skill_id for u in store.units()][-1] == "circles"
+    assert moved.position == len(ALL) - 1 and moved.defers == 1 and moved.stage == "practice" and moved.practice_n == 0 and not moved.stuck
+    assert store.current().skill_id != "circles" and [u.skill_id for u in store.units()][-1] == "circles"
 
 
 def test_a_rebuilt_plan_keeps_finished_units_finished(store):
-    ready(store)
-    store.record_check("circles", correct=5, n=5, passed=True)
-    units = order_skills(SAT_PACK, skill_map(), BANK, ai=None)
-    store.save_plan(units, summary="new", ai=False)
+    for lvl in ("medium", "medium", "hard", "hard", "hard"):
+        answer(store, True, lvl)
+    store.save_plan(order_skills(SAT_PACK, skill_map(), BANK, ai=None), summary="new", ai=False)
     assert next(u for u in store.units() if u.skill_id == "circles").stage == "done"
     assert store.summary() == "new"
 
@@ -213,10 +220,69 @@ def test_no_plan_means_no_current_unit(tmp_path):
     assert empty.has_plan() is False and empty.current() is None and empty.progress() == (0, 0)
 
 
-def test_checks_are_remembered(store):
-    ready(store)
-    store.record_check("circles", correct=3, n=5, passed=False)
-    assert [(c["correct"], c["n"], c["passed"]) for c in store.checks("circles")] == [(3, 5, False)]
+def test_plans_from_the_lesson_first_version_open_on_problems(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.execute("""CREATE TABLE study_units (skill_id TEXT PRIMARY KEY, position INTEGER NOT NULL, reason TEXT NOT NULL,
+        stage TEXT NOT NULL, fast_track INTEGER NOT NULL DEFAULT 0, practice_n INTEGER NOT NULL DEFAULT 0,
+        practice_right INTEGER NOT NULL DEFAULT 0, recent TEXT NOT NULL DEFAULT '', check_fails INTEGER NOT NULL DEFAULT 0,
+        best_check INTEGER, defers INTEGER NOT NULL DEFAULT 0)""")
+    conn.execute("INSERT INTO study_units VALUES ('circles',0,'r','learn',0,0,0,'',0,NULL,0)")
+    conn.execute("INSERT INTO study_units VALUES ('percentages',1,'r','check',0,6,6,'111111',0,NULL,0)")
+    conn.commit(); conn.close()
+    s = StudyStore(path)
+    assert [u.stage for u in s.units()] == ["practice", "practice"]
+
+
+# ---- what the student tells the tutor ------------------------------------------------
+
+def test_the_words_alone_are_enough_to_pick_difficulty_section_and_a_short_plan():
+    got = study.merge_prefs(study.Prefs(), study.keyword_tips("I have a test soon, so only give me Hard rated problems"))
+    assert got.levels == ("hard",) and got.max_units == 6 and got.section is None
+    assert study.merge_prefs(study.Prefs(), study.keyword_tips("just math please")).section == "math"
+    assert study.merge_prefs(study.Prefs(), study.keyword_tips("reading and writing only")).section == "rw"
+    assert study.merge_prefs(got, study.keyword_tips("start over")).empty
+
+
+def test_new_tips_add_to_earlier_ones_instead_of_replacing_them():
+    first = study.merge_prefs(study.Prefs(), study.keyword_tips("only hard questions"))
+    both = study.merge_prefs(first, study.keyword_tips("and just math"))
+    assert both.levels == ("hard",) and both.section == "math"
+
+
+def test_read_tips_uses_the_model_when_it_answers_and_the_words_when_it_does_not():
+    reply = json.dumps({"reply": "Hard only, six skills.", "difficulty": ["hard"], "section": None, "areas": [], "max_units": 6, "reset": False})
+    prefs, said = asyncio.run(study.read_tips("test soon, hard only", SAT_PACK, study.Prefs(), llm=FakeLLM(reply)))
+    assert prefs.levels == ("hard",) and prefs.max_units == 6 and said == "Hard only, six skills."
+    prefs, said = asyncio.run(study.read_tips("test soon, hard only", SAT_PACK, study.Prefs(), llm=FakeLLM(exc=LlmUnavailable("network", "offline"))))
+    assert prefs.levels == ("hard",) and "hard questions only" in said
+    prefs, _ = asyncio.run(study.read_tips("hello", SAT_PACK, study.Prefs(), llm=FakeLLM("not json")))
+    assert prefs.empty
+
+
+def test_apply_prefs_filters_by_section_and_cuts_the_plan_short():
+    units = order_skills(SAT_PACK, skill_map(), BANK, ai=None)
+    math = study.apply_prefs(units, SAT_PACK, study.Prefs(section="math"))
+    assert math and all(SAT_PACK.skill(u.skill_id) and u.skill_id in {s.id for d in SAT_PACK.domains if d.section == "math" for s in d.skills} for u in math)
+    assert len(study.apply_prefs(units, SAT_PACK, study.Prefs(max_units=4))) == 4
+
+
+def test_with_hard_only_every_chosen_difficulty_is_hard_and_hard_alone_can_finish_a_unit(store):
+    store.set_prefs(study.Prefs(levels=("hard",)))
+    assert answer(store, True, "hard").level == "hard"
+    assert answer(store, False, "hard").level == "hard"          # a miss cannot step down to a level they excluded
+    for _ in range(3):
+        unit = answer(store, True, "hard")
+    assert unit.stage == "done"
+
+
+def test_easy_only_students_can_still_finish_units(store):
+    store.set_prefs(study.Prefs(levels=("easy",)))
+    for _ in range(5):
+        unit = answer(store, True, "easy")
+    assert unit.stage == "done"
 
 
 def test_score_log_only_adds_a_row_when_the_evidence_changed(store):

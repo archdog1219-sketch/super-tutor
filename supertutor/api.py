@@ -26,11 +26,11 @@ from supertutor.handoff import build_fix_prompt, build_handoff_prompt
 from supertutor.history import commit_history, parse_history
 from supertutor import mix as mixmod
 from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, course_percent, current_area, quiz_spec, track_domains
-from supertutor.lesson import Missed
 from supertutor.predict import predict
-from supertutor.quiz import build_check, build_quiz, check_pass_mark, pass_mark
+from supertutor.quiz import build_quiz, pass_mark
 from supertutor.study import (
-    CHECK_N, MIN_ATTEMPTS_FOR_PLAN, PRACTICE_MIN, PRACTICE_RECENT, PRACTICE_RECENT_RIGHT, NotAllowed, Unit, build_plan,
+    LEVELS, MASTER_RIGHT, MASTER_WINDOW, MIN_ATTEMPTS_FOR_PLAN, NotAllowed, Prefs, Unit, apply_prefs, build_plan, order_skills,
+    read_tips,
 )
 from supertutor.mistakes import REASONS
 from supertutor.style import STYLES
@@ -761,11 +761,14 @@ def _unit_view(unit: Unit) -> dict:
     return {
         "skill_id": unit.skill_id, "name": skill.name, "domain": _domain_name(unit.skill_id), "section": _section(unit.skill_id),
         "reason": unit.reason, "stage": unit.stage, "fast_track": unit.fast_track, "defers": unit.defers,
-        "practice": {"n": unit.practice_n, "right": unit.practice_right, "min": PRACTICE_MIN, "recent": list(unit.recent),
-                     "recent_window": PRACTICE_RECENT, "recent_needed": PRACTICE_RECENT_RIGHT},
-        "check": {"fails": unit.check_fails, "best": unit.best_check, "n": CHECK_N},
-        "stuck": unit.stuck, "can_defer": unit.stuck,
+        "practice": {"n": unit.practice_n, "right": unit.practice_right, "recent": list(unit.recent), "levels": list(unit.levels),
+                     "window": MASTER_WINDOW, "needed": MASTER_RIGHT, "next_level": unit.level},
+        "lessons": unit.lessons, "stuck": unit.stuck, "can_defer": unit.stuck,
     }
+
+
+def _prefs_view(prefs: Prefs) -> dict:
+    return {**prefs.to_dict(), "summary": prefs.describe(), "empty": prefs.empty}
 
 
 def _study_state(services: SatServices) -> dict:
@@ -785,6 +788,7 @@ def _study_state(services: SatServices) -> dict:
              "status": "done" if u.stage == "done" else "current" if current and u.skill_id == current.skill_id else "locked"}
             for u in units
         ],
+        "tips": {"prefs": _prefs_view(services.study.prefs()), "log": services.study.tips_log()},
         "prediction": _prediction_view(services),
     }
 
@@ -816,7 +820,10 @@ async def study_plan(body: StudyPlanBody, services: SatServices = Services):
         raise _model_errors(exc) from exc
     if not built.units:
         raise _error(404, "bank_empty", "No questions yet. Add some in the Question bank.")
-    services.study.save_plan(built.units, summary=built.summary, ai=built.ai)
+    units = apply_prefs(built.units, SAT_PACK, services.study.prefs())
+    if not units:
+        raise _error(404, "bank_empty", "Nothing in the question bank matches your instructions. Clear them and try again.")
+    services.study.save_plan(units, summary=built.summary, ai=built.ai)
     return _study_state(services)
 
 
@@ -860,20 +867,22 @@ class StudyNextBody(BaseModel):
 async def study_next(body: StudyNextBody, services: SatServices = Services):
     unit = _current_unit(services, body.skill_id)
     if unit.stage != "practice":
-        raise _error(409, "not_allowed", "Guided practice isn't open for this unit right now.")
-    # climb: two easy, then medium, then a mix of medium and hard
-    target = "easy" if unit.practice_n < 2 else "medium" if unit.practice_n < 4 else random.choice(["medium", "hard"])
-    levels = [target, *[d for d in ("easy", "medium", "hard") if d != target], None]
+        raise _error(409, "not_allowed", "Practice isn't open for this unit right now.")
+    # the tutor picks the difficulty (it steps up and down with how you are doing) and honours what the student asked for
+    allowed = services.study.prefs().levels
+    order = [unit.level, *[d for d in LEVELS if d != unit.level]]
+    levels = [d for d in order if not allowed or d in allowed] or order
     answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
 
-    def pick(exclude: set[str]):
-        for level in levels:
+    def pick(exclude: set[str], among: list[str | None]):
+        for level in among:
             found = services.bank.pick([unit.skill_id], exclude=exclude, n=1, difficulty=level)
             if found:
                 return found
         return []
 
-    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set())
+    skip = set(body.exclude)
+    found = pick(skip | answered, levels) or pick(skip, levels) or pick(set(), levels) or pick(skip | answered, order) or pick(set(), [*order, None])
     if not found:
         raise _error(404, "bank_empty", "There are no questions for this skill yet. Add some in the Question bank.")
     return _public(found[0], services)
@@ -898,68 +907,74 @@ async def study_answer(body: StudyAnswerBody, services: SatServices = Services):
     attempt = Attempt(skill_id=q.skill_id, correct=correct, occurred_at=time.time(), source="study", question_ref=q.id,
                       student_answer=body.answer, correct_answer=q.key, time_seconds=body.time_seconds)
     services.attempts.add_many([attempt])
-    after = services.study.record_practice(unit.skill_id, correct)
+    after = services.study.record_practice(unit.skill_id, correct, services.bank.difficulties().get(q.id))
     return {
         "attempt_id": attempt.dedupe_key, "correct": correct, "correct_answer": q.key,
         "rationale_text": q.rationale_text, "rationale_image": q.rationale_image, "unit": _unit_view(after),
     }
 
 
-@router.post("/study/check/start")
-async def study_check_start(body: UnitBody, services: SatServices = Services):
-    unit = _current_unit(services, body.skill_id)
-    if unit.stage != "check":
-        raise _error(409, "not_allowed", "The mastery check opens once you've finished guided practice.")
-    skill = SAT_PACK.skill(unit.skill_id)
-    seen = {a.question_ref for a in services.attempts.all() if a.skill_id == unit.skill_id and a.question_ref}
-    spec, questions = build_check(services.bank, unit.skill_id, f"Mastery check: {skill.name}", seen)
-    if not questions:
-        raise _error(404, "bank_empty", "There are no questions for this skill yet. Add some in the Question bank.")
-    return {
-        "skill_id": unit.skill_id, "title": spec.title, "n": len(questions), "pass_needed": pass_mark(spec, len(questions)),
-        "questions": [_public(x, services).model_dump() for x in questions],
-    }
+class TipsBody(BaseModel):
+    message: str = Field(min_length=1, max_length=600)
 
 
-class StudyCheckSubmit(BaseModel):
-    skill_id: str
-    answers: list[QuizAnswer] = Field(min_length=1, max_length=10)
+@router.post("/study/tips")
+async def study_tips(body: TipsBody, services: SatServices = Services):
+    """The student tells the tutor how to study ("test soon, only hard problems"); the plan is rebuilt to match."""
+    if len(services.attempts.all()) < MIN_ATTEMPTS_FOR_PLAN:
+        raise _error(409, "not_enough_data", "Your tutor needs a few results first. Take the diagnostic or add results from a practice test.")
+    prefs, reply = await read_tips(body.message.strip(), SAT_PACK, services.study.prefs(), llm=services.llm)
+    skill_map, counts = _skill_map(services), services.bank.counts_by_skill()
+    units = apply_prefs(order_skills(SAT_PACK, skill_map, counts, None), SAT_PACK, prefs)
+    if not units:
+        reply = "I couldn't find any questions in the bank that match that, so your plan stays as it was."
+    else:
+        services.study.set_prefs(prefs)
+        services.study.save_plan(units, summary=f"Built for you: {prefs.describe()}." if not prefs.empty else "", ai=False)
+    services.study.add_tip_exchange(body.message.strip(), reply)
+    return _study_state(services)
 
 
-@router.post("/study/check/submit")
-async def study_check_submit(body: StudyCheckSubmit, services: SatServices = Services):
-    unit = _current_unit(services, body.skill_id)
-    if unit.stage != "check":
-        raise _error(409, "not_allowed", "The mastery check isn't open for this unit.")
-    graded, attempts, missed = [], [], []
-    for a in body.answers:
-        q = _require_question(services, a.question_id)
-        if q.skill_id != unit.skill_id:
-            raise _error(400, "wrong_skill", "That question belongs to a different skill.")
-        ok = grade(q, a.answer)
-        graded.append({"question_id": q.id, "correct": ok, "correct_answer": q.key, "your_answer": a.answer})
-        attempts.append(Attempt(skill_id=q.skill_id, correct=ok, occurred_at=time.time(), source="check", question_ref=q.id,
-                                student_answer=a.answer, correct_answer=q.key, time_seconds=a.time_seconds))
-        if not ok:
-            missed.append(Missed(q, a.answer, services.bank.get_image(q.id, "question") if q.question_image else None))
-    services.attempts.add_many(attempts)
-    right = sum(g["correct"] for g in graded)
-    needed = check_pass_mark(len(graded))
-    passed = right >= needed
-    review = None
-    if missed:
-        try:
-            written = await services.lessons.review_check(SAT_PACK.skill(unit.skill_id).name, missed, style=sat_profile.load_profile().tutor_style)
-            review = written.text
-        except (LlmUnavailable, DeepNotConfirmed):
-            review = None   # grading never depends on the tutor being reachable
-    after = services.study.record_check(unit.skill_id, correct=right, n=len(graded), passed=passed, review=review)
-    nxt = services.study.current()
-    return {
-        "skill_id": unit.skill_id, "correct": right, "n": len(graded), "needed": needed, "passed": passed,
-        "results": graded, "review": review, "unit": _unit_view(after),
-        "next": {"skill_id": nxt.skill_id, "name": SAT_PACK.skill(nxt.skill_id).name} if passed and nxt else None,
-    }
+@router.post("/study/tips/clear")
+async def study_tips_clear(services: SatServices = Services):
+    services.study.set_prefs(Prefs())
+    units = order_skills(SAT_PACK, _skill_map(services), services.bank.counts_by_skill(), None)
+    if units:
+        services.study.save_plan(units, summary="", ai=False)
+    services.study.add_tip_exchange("Clear my instructions", "Back to the normal, full plan.")
+    return _study_state(services)
+
+
+# ---- reviewing what you missed (its own feature, apart from the plan) ---------
+
+@router.get("/review/missed")
+async def review_missed(services: SatServices = Services):
+    """Every question missed in the diagnostic, latest miss per question, with what you answered."""
+    latest: dict[str, Attempt] = {}
+    for a in services.attempts.all():
+        if a.source == "diagnostic" and a.question_ref and not a.correct:
+            latest[a.question_ref] = a
+    reviewed = services.study.reviewed()
+    items = []
+    for ref, a in sorted(latest.items(), key=lambda kv: kv[1].occurred_at):
+        q = services.bank.get(ref)
+        if q is None:
+            continue
+        items.append({
+            "question": _public(q, services).model_dump(), "your_answer": a.student_answer or "", "correct_answer": q.key,
+            "skill_name": SAT_PACK.skill(q.skill_id).name, "reviewed": ref in reviewed,
+        })
+    return {"items": items, "reviewed": sum(1 for i in items if i["reviewed"]), "total": len(items)}
+
+
+class ReviewDone(BaseModel):
+    question_id: str
+
+
+@router.post("/review/done")
+async def review_done(body: ReviewDone, services: SatServices = Services):
+    services.study.mark_reviewed(body.question_id)
+    return {"ok": True}
 
 
 @router.post("/study/defer")

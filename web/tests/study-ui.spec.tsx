@@ -1,10 +1,10 @@
 import React from 'react'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   study: vi.fn(), studyPlan: vi.fn(), studyLesson: vi.fn(), studyLessonDone: vi.fn(), studyNext: vi.fn(), studyAnswer: vi.fn(),
-  studyCheckStart: vi.fn(), studyCheckSubmit: vi.fn(), studyDefer: vi.fn(), explain: vi.fn(), chat: vi.fn(), predict: vi.fn(),
+  studyTips: vi.fn(), studyTipsClear: vi.fn(), studyDefer: vi.fn(), explain: vi.fn(), chat: vi.fn(), predict: vi.fn(),
   tagMistake: vi.fn(), profile: vi.fn(),
 }))
 vi.mock('@/features/sat/api', async () => {
@@ -19,13 +19,15 @@ import type { StudyState, StudyUnit } from '@/features/sat/types'
 
 const prediction = { total: { low: 1180, mid: 1220, high: 1260 }, rw: { low: 590, mid: 610, high: 630 }, math: { low: 590, mid: 610, high: 630 }, confidence: 'medium' as const, n_used: 80, note: 'An estimate from your answers so far, not an official score.', domains: [], levers: [{ id: 'geo', name: 'Geometry and Trigonometry', points: 30 }] }
 
+const practice = (over: Partial<StudyUnit['practice']> = {}): StudyUnit['practice'] => ({ n: 0, right: 0, recent: [], levels: [], window: 5, needed: 4, next_level: 'medium', ...over })
+const noTips = { prefs: { levels: [], section: null, areas: [], max_units: null, summary: 'no special instructions', empty: true }, log: [] }
 const unit = (over: Partial<StudyUnit> = {}): StudyUnit => ({
-  skill_id: 'circles', name: 'Circles', domain: 'Geometry and Trigonometry', section: 'math', reason: 'Weakest.', stage: 'learn', fast_track: false, defers: 0,
-  practice: { n: 0, right: 0, min: 6, recent: [], recent_window: 5, recent_needed: 3 }, check: { fails: 0, best: null, n: 5 }, stuck: false, can_defer: false, ...over,
+  skill_id: 'circles', name: 'Circles', domain: 'Geometry and Trigonometry', section: 'math', reason: 'Weakest.', stage: 'practice', fast_track: false, defers: 0, lessons: 0,
+  practice: practice(), stuck: false, can_defer: false, ...over,
 })
 const state = (over: Partial<StudyState> = {}): StudyState => ({
   attempts: 100, min_attempts: 20, enough_data: true, has_plan: true, summary: 'plan', ai: true, done: 2, total: 29, percent: 7, finished: false,
-  current: unit(), prediction,
+  current: unit(), prediction, tips: noTips,
   units: [
     { skill_id: 'a', name: 'Percentages', domain: 'PSDA', section: 'math', reason: '', fast_track: false, defers: 0, status: 'done' },
     { skill_id: 'b', name: 'Inferences', domain: 'Info', section: 'rw', reason: '', fast_track: false, defers: 0, status: 'done' },
@@ -69,156 +71,128 @@ it('builds the plan after the student confirms the capable model', async () => {
 
 // ---- the progress bar ----------------------------------------------------------------
 
-it('shows one plain bar for the plan and three steps for this unit', async () => {
+it('shows one plain bar for the plan and how the current area is going', async () => {
+  api.study.mockResolvedValue(state({ current: unit({ practice: practice({ n: 3, right: 2, recent: [true, false, true], levels: ['medium', 'medium', 'hard'], next_level: 'hard' }) }) }))
   render(<StudyScreen />)
   const bar = await screen.findByRole('progressbar', { name: 'Plan progress' })
   expect(bar).toHaveAttribute('aria-valuenow', '2')
-  expect(bar).toHaveAttribute('aria-valuemax', '29')
-  expect(bar).toHaveAttribute('aria-valuetext', '2 of 29 units finished')
-  expect(screen.getByRole('heading', { name: 'Unit 3 of 29: Circles' })).toBeInTheDocument()
-  const steps = within(screen.getByRole('list', { name: 'Steps in this unit' })).getAllByRole('listitem')
-  expect(steps.map(s => s.getAttribute('data-status'))).toEqual(['current', 'todo', 'todo'])
-  expect(steps.map(s => s.textContent)).toEqual(['1Lesson', '2Practice', '3Mastery check'])
-})
-
-it('in practice the bar says exactly what opens the check, with the last answers as boxes', async () => {
-  api.study.mockResolvedValue(state({ current: unit({ stage: 'practice', practice: { n: 3, right: 2, min: 6, recent: [true, false, true], recent_window: 5, recent_needed: 3 } }) }))
-  render(<StudyScreen />)
-  expect(await screen.findByText(/answer at least 6 questions and get 3 of your last 5 right. You have answered 3/)).toBeInTheDocument()
+  expect(bar).toHaveAttribute('aria-valuetext', '2 of 29 areas finished')
+  expect(screen.getByRole('heading', { name: 'Area 3 of 29: Circles' })).toBeInTheDocument()
+  expect(screen.getByText(/get 4 of your last 5 right, mostly on medium and hard questions/)).toBeInTheDocument()
+  expect(screen.getByText(/a harder question next/)).toBeInTheDocument()
   expect(screen.getAllByTestId('pip').map(p => p.getAttribute('data-result'))).toEqual(['right', 'wrong', 'right', 'none', 'none'])
 })
 
-// ---- rigid ----------------------------------------------------------------------------
+// ---- no skipping -----------------------------------------------------------------------
 
 it('the rest of the plan is listed but nothing in it can be opened', async () => {
   render(<StudyScreen />)
-  const outline = (await screen.findByText('Your whole plan, in order')).closest('details')!
+  const outline = (await screen.findByText('The areas in your plan')).closest('details')!
   const items = within(outline).getAllByRole('listitem')
   expect(items.map(i => i.getAttribute('data-status'))).toEqual(['done', 'done', 'current', 'locked'])
   expect(within(outline).queryAllByRole('button')).toHaveLength(0)
-  expect(within(outline).queryAllByRole('link')).toHaveLength(0)
   expect(screen.queryByRole('button', { name: /skip/i })).toBeNull()
 })
 
 it('the set-aside option appears only once the tutor says the student is stuck', async () => {
-  api.study.mockResolvedValue(state({ current: unit({ stage: 'practice', stuck: true, can_defer: true, check: { fails: 2, best: null, n: 5 } }) }))
+  api.study.mockResolvedValue(state({ current: unit({ stuck: true, can_defer: true, lessons: 2 }) }))
   api.studyDefer.mockResolvedValue(state({ current: unit({ skill_id: 'c', name: 'Transitions' }) }))
   render(<StudyScreen />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Set this unit aside for now' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Set this area aside for now' }))
   await waitFor(() => expect(api.studyDefer).toHaveBeenCalledWith('circles'))
   await screen.findByRole('heading', { name: /Transitions/ })
 })
 
-// ---- lesson and guided practice --------------------------------------------------------
+// ---- problems first, a lesson only when you struggle -----------------------------------------
 
-it('the lesson comes first, and starting practice tells the server', async () => {
-  api.studyLessonDone.mockResolvedValue(state({ current: unit({ stage: 'practice' }) }))
+it('opens on a problem, not a lesson', async () => {
   render(<StudyScreen />)
-  await screen.findByText(/The key idea is the radius/)
-  expect(api.studyNext).not.toHaveBeenCalled()                       // no questions before the lesson
-  fireEvent.click(screen.getByRole('button', { name: 'Start guided practice' }))
   await screen.findByText('Stem q1')
-  expect(api.studyLessonDone).toHaveBeenCalledWith('circles')
+  expect(api.studyLesson).not.toHaveBeenCalled()
+  expect(screen.queryByText(/The key idea is the radius/)).toBeNull()
   expect(api.studyNext).toHaveBeenCalledWith(expect.objectContaining({ skill_id: 'circles' }))
 })
 
-it('a wrong answer in guided practice is explained without asking, and the bar updates', async () => {
-  api.study.mockResolvedValue(state({ current: unit({ stage: 'practice' }) }))
-  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: false, correct_answer: 'B', unit: unit({ stage: 'practice', practice: { n: 1, right: 0, min: 6, recent: [false], recent_window: 5, recent_needed: 3 } }) })
+it('every answer shows the right answer, and a wrong one is walked through without asking', async () => {
+  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: false, correct_answer: 'B', unit: unit({ practice: practice({ n: 1, recent: [false], levels: ['medium'], next_level: 'easy' }) }) })
   render(<StudyScreen />)
   await screen.findByText('Stem q1')
   fireEvent.click(screen.getByLabelText(/option A/))
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
   await screen.findByText(/Square the radius/)
-  expect(api.studyAnswer).toHaveBeenCalledWith(expect.objectContaining({ skill_id: 'circles', question_id: 'q1', answer: 'A' }))
+  expect(screen.getByText(/Correct answer: B/)).toBeInTheDocument()
   expect(api.explain).toHaveBeenCalledWith({ question_id: 'q1', answer: 'A', deep: false })
-  expect(screen.getByText(/You have answered 1/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Next question' })).toBeInTheDocument()
 })
 
-it('when the check unlocks, the next button becomes "Start the mastery check" and opens it', async () => {
-  api.study.mockResolvedValue(state({ current: unit({ stage: 'practice', practice: { n: 5, right: 5, min: 6, recent: [true, true, true, true, true], recent_window: 5, recent_needed: 3 } }) }))
-  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: true, correct_answer: 'B', unit: unit({ stage: 'check', practice: { n: 6, right: 6, min: 6, recent: [true, true, true, true, true], recent_window: 5, recent_needed: 3 } }) })
+it('a right answer also shows the correct answer', async () => {
+  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: true, correct_answer: 'B', unit: unit({ practice: practice({ n: 1, recent: [true], levels: ['medium'] }) }) })
   render(<StudyScreen />)
   await screen.findByText('Stem q1')
   fireEvent.click(screen.getByLabelText(/option B/))
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Start the mastery check' }))
-  expect(await screen.findByRole('region', { name: 'Mastery check' })).toBeInTheDocument()
-  expect(screen.getByText(/Get 4 right to finish the unit/)).toBeInTheDocument()
+  expect(await screen.findByText(/Correct answer: B/)).toBeInTheDocument()
+  expect(api.explain).not.toHaveBeenCalled()
 })
 
-// ---- the mastery check -------------------------------------------------------------------
-
-const checkQuiz = { skill_id: 'circles', title: 'Mastery check: Circles', n: 2, pass_needed: 2, questions: [question('c1'), question('c2')] }
-const atCheck = () => api.study.mockResolvedValue(state({ current: unit({ stage: 'check' }) }))
-
-async function takeCheck(letters = ['A', 'A']) {
-  fireEvent.click(await screen.findByRole('button', { name: 'Start the check' }))
-  for (let i = 0; i < letters.length; i++) {
-    await screen.findByText(`Question ${i + 1} of ${letters.length}`)
-    fireEvent.click(screen.getByLabelText(new RegExp(`option ${letters[i]}`)))
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: i + 1 === letters.length ? 'Finish check' : 'Next' }))
-    })
-  }
-}
-
-it('a check shows no right or wrong until the end', async () => {
-  atCheck()
-  api.studyCheckStart.mockResolvedValue(checkQuiz)
-  api.studyCheckSubmit.mockResolvedValue({ skill_id: 'circles', correct: 2, n: 2, needed: 2, passed: true, results: [], review: null, unit: unit({ stage: 'done' }), next: { skill_id: 'c', name: 'Transitions' } })
+it('struggling: the wrong answer is explained first, then the tutor offers the lesson, then back to an easier problem', async () => {
+  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: false, correct_answer: 'B', unit: unit({ stage: 'learn', practice: practice({ n: 2, recent: [false, false], levels: ['medium', 'medium'] }) }) })
+  api.studyLessonDone.mockResolvedValue(state({ current: unit({ lessons: 1, practice: practice({ next_level: 'easy' }) }) }))
   render(<StudyScreen />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Start the check' }))
-  await screen.findByText('Question 1 of 2')
+  await screen.findByText('Stem q1')
+  fireEvent.click(screen.getByLabelText(/option A/))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  await screen.findByText(/Square the radius/)                    // the walk-through stays on screen
+  expect(screen.queryByText(/The key idea is the radius/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Go over the idea' }))
+  await screen.findByText(/The key idea is the radius/)
+  expect(screen.getByText(/Let's slow down/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to practice' }))
+  await waitFor(() => expect(api.studyLessonDone).toHaveBeenCalledWith('circles'))
+  await screen.findByRole('button', { name: 'Review the lesson' })
+})
+
+it('a unit that is already in the lesson stage (after a reload) opens on the lesson', async () => {
+  api.study.mockResolvedValue(state({ current: unit({ stage: 'learn' }) }))
+  render(<StudyScreen />)
+  await screen.findByText(/The key idea is the radius/)
+  expect(api.studyNext).not.toHaveBeenCalled()
+})
+
+it('finishing an area shows its last answer first, then moves on to the next area', async () => {
+  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: true, correct_answer: 'B', unit: unit({ stage: 'done', practice: practice({ n: 5, recent: [true, true, true, true, true], levels: ['medium', 'medium', 'hard', 'hard', 'hard'] }) }) })
+  render(<StudyScreen />)
+  await screen.findByText('Stem q1')
   fireEvent.click(screen.getByLabelText(/option B/))
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-  await screen.findByText('Question 2 of 2')
-  expect(screen.queryByText(/Correct answer/)).toBeNull()
-  expect(api.studyCheckSubmit).not.toHaveBeenCalled()
-})
-
-it('passing says the unit is complete and names the next one', async () => {
-  atCheck()
-  api.studyCheckStart.mockResolvedValue(checkQuiz)
-  api.studyCheckSubmit.mockResolvedValue({ skill_id: 'circles', correct: 2, n: 2, needed: 2, passed: true, results: [], review: null, unit: unit({ stage: 'done' }), next: { skill_id: 'c', name: 'Transitions' } })
-  render(<StudyScreen />)
-  await takeCheck(['B', 'B'])
-  expect(await screen.findByText('Unit complete!')).toBeInTheDocument()
-  expect(screen.getByText(/Next up: Transitions/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  await screen.findByText(/Correct answer: B/)
   api.study.mockResolvedValue(state({ done: 3, current: unit({ skill_id: 'c', name: 'Transitions' }) }))
-  fireEvent.click(screen.getByRole('button', { name: 'Continue to the next unit' }))
-  await screen.findByRole('heading', { name: 'Unit 4 of 29: Transitions' })
+  fireEvent.click(screen.getByRole('button', { name: 'Area finished. Next: Transitions' }))
+  await screen.findByRole('heading', { name: 'Area 4 of 29: Transitions' })
 })
 
-it('failing shows what the tutor saw, each missed question with its answer, and can explain one', async () => {
-  atCheck()
-  api.studyCheckStart.mockResolvedValue(checkQuiz)
-  api.studyCheckSubmit.mockResolvedValue({
-    skill_id: 'circles', correct: 0, n: 2, needed: 2, passed: false, review: 'You mixed up radius and diameter.', unit: unit({ stage: 'practice', check: { fails: 1, best: null, n: 5 } }), next: null,
-    results: [{ question_id: 'c1', correct: false, correct_answer: 'B', your_answer: 'A' }, { question_id: 'c2', correct: false, correct_answer: 'B', your_answer: 'A' }],
-  })
+// ---- telling the tutor how to study ---------------------------------------------------------
+
+it('the student can tell the tutor how to study and the plan updates', async () => {
+  const hard = { prefs: { levels: ['hard'], section: null, areas: [], max_units: 6, summary: 'hard questions only, at most 6 units', empty: false }, log: [{ role: 'student' as const, text: 'test soon, only hard' }, { role: 'tutor' as const, text: 'Hard problems only, six skills.' }] }
+  api.studyTips.mockResolvedValue(state({ total: 6, tips: hard }))
   render(<StudyScreen />)
-  await takeCheck()
-  expect(await screen.findByText('Not yet')).toBeInTheDocument()
-  expect(screen.getByText(/mixed up radius and diameter/)).toBeInTheDocument()
-  expect(screen.getByText(/You needed 2/)).toBeInTheDocument()
-  expect(screen.getAllByText(/Correct answer: B/)).toHaveLength(2)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Explain this one' })[0])
-  await screen.findByText(/Square the radius/)
-  expect(api.explain).toHaveBeenCalledWith({ question_id: 'c1', answer: 'A', deep: false })
-  api.study.mockResolvedValue(state({ current: unit({ stage: 'practice' }) }))
-  fireEvent.click(screen.getByRole('button', { name: 'Back to guided practice' }))
-  await screen.findByRole('button', { name: /Review the lesson/ })
+  await screen.findByText('Stem q1')
+  fireEvent.change(screen.getByLabelText('Message to your tutor'), { target: { value: 'test soon, only hard' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(api.studyTips).toHaveBeenCalledWith('test soon, only hard'))
+  expect(await screen.findByText('Hard problems only, six skills.')).toBeInTheDocument()
+  expect(screen.getByText(/hard questions only, at most 6 units/)).toBeInTheDocument()
+  api.studyTipsClear.mockResolvedValue(state())
+  fireEvent.click(screen.getByRole('button', { name: 'Clear my instructions' }))
+  await waitFor(() => expect(api.studyTipsClear).toHaveBeenCalled())
 })
 
-it('a failed check still shows the misses when the tutor could not be reached', async () => {
-  atCheck()
-  api.studyCheckStart.mockResolvedValue(checkQuiz)
-  api.studyCheckSubmit.mockResolvedValue({ skill_id: 'circles', correct: 1, n: 2, needed: 2, passed: false, review: null, unit: unit({ stage: 'practice' }), next: null, results: [{ question_id: 'c1', correct: true, correct_answer: 'B', your_answer: 'B' }, { question_id: 'c2', correct: false, correct_answer: 'B', your_answer: 'A' }] })
+it('quick ideas fill the conversation without typing', async () => {
+  api.studyTips.mockResolvedValue(state())
   render(<StudyScreen />)
-  await takeCheck()
-  expect(await screen.findByText(/could not be reached/)).toBeInTheDocument()
-  expect(screen.getAllByText(/Correct answer: B/)).toHaveLength(1)
+  fireEvent.click(await screen.findByRole('button', { name: /only give me hard problems/ }))
+  await waitFor(() => expect(api.studyTips).toHaveBeenCalledWith('I have a test soon, so only give me hard problems'))
 })
 
 // ---- the predicted score ------------------------------------------------------------------

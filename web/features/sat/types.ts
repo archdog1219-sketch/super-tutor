@@ -191,7 +191,7 @@ export interface DiagnosticResult {
   areas: DiagnosticArea[]
 }
 
-export type StudyStage = 'learn' | 'practice' | 'check' | 'done'
+export type StudyStage = 'practice' | 'learn' | 'done'
 export interface StudyUnit {
   skill_id: string
   name: string
@@ -201,8 +201,8 @@ export interface StudyUnit {
   stage: StudyStage
   fast_track: boolean
   defers: number
-  practice: { n: number; right: number; min: number; recent: boolean[]; recent_window: number; recent_needed: number }
-  check: { fails: number; best: number | null; n: number }
+  practice: { n: number; right: number; recent: boolean[]; levels: string[]; window: number; needed: number; next_level: 'easy' | 'medium' | 'hard' }
+  lessons: number
   stuck: boolean
   can_defer: boolean
 }
@@ -245,26 +245,25 @@ export interface StudyState {
   finished: boolean
   current: StudyUnit | null
   units: StudyOutlineItem[]
+  tips: StudyTips
   prediction: Prediction
 }
 export interface StudyAnswerResult extends AnswerResult {
   unit: StudyUnit
 }
-export interface CheckStart {
-  skill_id: string
-  title: string
-  n: number
-  pass_needed: number
-  questions: PublicQuestion[]
+export interface StudyTips {
+  prefs: { levels: string[]; section: 'math' | 'rw' | null; areas: string[]; max_units: number | null; summary: string; empty: boolean }
+  log: { role: 'student' | 'tutor'; text: string }[]
 }
-export interface CheckResult {
-  skill_id: string
-  correct: number
-  n: number
-  needed: number
-  passed: boolean
-  results: { question_id: string; correct: boolean; correct_answer: string; your_answer: string }[]
-  review: string | null
-  unit: StudyUnit
-  next: { skill_id: string; name: string } | null
+export interface MissedItemData {
+  question: PublicQuestion
+  your_answer: string
+  correct_answer: string
+  skill_name: string
+  reviewed: boolean
+}
+export interface MissedList {
+  items: MissedItemData[]
+  reviewed: number
+  total: number
 }

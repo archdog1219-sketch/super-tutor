@@ -3,21 +3,20 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, satApi } from '../api'
-import type { StudyState, StudyUnit } from '../types'
+import type { StudyStage, StudyState, StudyUnit } from '../types'
 import { PracticeSession } from '../practice/PracticeSession'
 import { BuildPlan } from './BuildPlan'
-import { CheckStep } from './CheckStep'
 import { LessonStep } from './LessonStep'
 import { PlanOutline } from './PlanOutline'
 import { PlanProgress } from './PlanProgress'
 import { ScoreCard } from './ScoreCard'
+import { TipsChat } from './TipsChat'
 
-/** The study plan: your tutor's course. One unit is open, the rest wait. */
+/** The study plan: the areas your tutor picked, worked through problem by problem. A lesson only appears if you struggle. */
 export function StudyScreen() {
   const [state, setState] = useState<StudyState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [practising, setPractising] = useState<string | null>(null) // the unit whose practice screen is open
-  const [leftPractice, setLeftPractice] = useState(false)
+  const [step, setStep] = useState<StudyStage | null>(null) // what the tutor does after this answer is read: a lesson, or the next area
   const [showLesson, setShowLesson] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -30,20 +29,16 @@ export function StudyScreen() {
   }, [])
   useEffect(load, [load])
 
-  // Remember that this unit's practice screen was open, so finishing it does not jump straight to the check.
-  const stage = state?.current?.stage
-  const skill = state?.current?.skill_id ?? null
-  useEffect(() => {
-    if (stage === 'practice') setPractising(skill)
-  }, [stage, skill])
-
   const apply = (next: StudyState) => {
     setState(next)
-    setPractising(null)
-    setLeftPractice(false)
+    setStep(null)
     setShowLesson(false)
   }
-  const onUnit = (unit: StudyUnit) => setState(prev => (prev ? { ...prev, current: unit } : prev))
+  // After an answer the unit may flip to a lesson or to done; keep the answer on screen until the student moves on.
+  const onUnit = (unit: StudyUnit) => {
+    setState(prev => (prev ? { ...prev, current: unit } : prev))
+    setStep(unit.stage === 'practice' ? null : unit.stage)
+  }
   const act = async (run: () => Promise<StudyState>) => {
     setBusy(true)
     setError(null)
@@ -65,7 +60,7 @@ export function StudyScreen() {
       <div className="space-y-5">
         <PlanProgress state={state} />
         <section className="space-y-2 rounded border bg-[var(--card)] px-5 py-4">
-          <h2 className="text-lg font-semibold">You finished every unit.</h2>
+          <h2 className="text-lg font-semibold">You finished every area.</h2>
           <p className="text-[15px]">Keep your skills sharp in free practice, or add new results and rebuild your plan.</p>
           <div className="flex gap-2">
             <Link href="/practice" className="rounded bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">
@@ -76,11 +71,16 @@ export function StudyScreen() {
             </button>
           </div>
         </section>
+        <TipsChat state={state} onState={apply} />
         <ScoreCard prediction={state.prediction} />
       </div>
     )
 
-  const practiceOpen = unit.stage === 'practice' || (unit.stage === 'check' && practising === unit.skill_id && !leftPractice)
+  // A lesson is its own screen, but only once the student has read what the tutor said about their last answer.
+  const lessonOpen = unit.stage === 'learn' && step === null
+  const nextArea = state.units.find(u => u.status === 'locked')
+  const stepLabel = step === 'learn' ? 'Go over the idea' : step === 'done' ? (nextArea ? `Area finished. Next: ${nextArea.name}` : 'Area finished. See your plan') : undefined
+  const onStep = step === 'learn' ? () => setStep(null) : step === 'done' ? load : undefined
   return (
     <div className="space-y-5">
       <PlanProgress state={state} />
@@ -89,39 +89,37 @@ export function StudyScreen() {
           {error}
         </p>
       )}
-      {unit.stuck && unit.stage !== 'check' && (
+      {unit.stuck && !lessonOpen && !step && (
         <section aria-label="Stuck" className="space-y-2 rounded border border-[var(--primary)] bg-[var(--primary-soft)] px-5 py-4">
           <p className="text-[15px]">
-            <b>Your tutor sees you are stuck on this one.</b> You have missed its check twice. You can keep practicing, or set this unit aside:
-            it moves to the end of your plan and you come back to it fresh.
+            <b>Your tutor sees this one is tough.</b> You can keep practicing, or set this area aside: it moves to the end of your plan and you come back to it fresh.
           </p>
           <button type="button" disabled={busy} onClick={() => void act(() => satApi.studyDefer(unit.skill_id))} className="rounded border bg-[var(--card)] px-4 py-2 text-sm font-medium">
-            Set this unit aside for now
+            Set this area aside for now
           </button>
         </section>
       )}
-      {unit.stage === 'learn' ? (
-        <LessonStep key={unit.skill_id} skillId={unit.skill_id} name={unit.name} onDone={() => void act(() => satApi.studyLessonDone(unit.skill_id))} />
-      ) : practiceOpen ? (
+      {lessonOpen ? (
         <>
-          <div>
-            <button type="button" onClick={() => setShowLesson(v => !v)} className="rounded border px-3 py-1.5 text-sm">
-              {showLesson ? 'Hide the lesson' : 'Review the lesson'}
-            </button>
-          </div>
-          {showLesson && <LessonStep skillId={unit.skill_id} name={unit.name} readOnly />}
-          <PracticeSession
-            key={unit.skill_id}
-            mode="practice"
-            studySkill={unit.skill_id}
-            onStudyUnit={onUnit}
-            checkReady={unit.stage === 'check'}
-            onStartCheck={() => setLeftPractice(true)}
-          />
+          <p className="max-w-[64ch] text-[15px]">
+            <b>Let&apos;s slow down.</b> A couple of those went wrong, so here is a short lesson on the idea. Then you try again with an easier problem.
+          </p>
+          <LessonStep key={`${unit.skill_id}-${unit.lessons}`} skillId={unit.skill_id} name={unit.name} onDone={() => void act(() => satApi.studyLessonDone(unit.skill_id))} />
         </>
       ) : (
-        <CheckStep key={unit.skill_id} skillId={unit.skill_id} fastTrack={unit.fast_track} onDone={load} />
+        <>
+          {unit.lessons > 0 && (
+            <div>
+              <button type="button" onClick={() => setShowLesson(v => !v)} className="rounded border px-3 py-1.5 text-sm">
+                {showLesson ? 'Hide the lesson' : 'Review the lesson'}
+              </button>
+            </div>
+          )}
+          {showLesson && <LessonStep skillId={unit.skill_id} name={unit.name} readOnly />}
+          <PracticeSession key={unit.skill_id} mode="practice" studySkill={unit.skill_id} onStudyUnit={onUnit} stepLabel={stepLabel} onStep={onStep} />
+        </>
       )}
+      <TipsChat state={state} onState={apply} />
       <ScoreCard prediction={state.prediction} />
       <PlanOutline units={state.units} />
     </div>
