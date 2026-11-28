@@ -20,6 +20,7 @@ import type {
   SkillRow,
   MissedList,
   TimingReport,
+  CoachState,
   Prediction,
   StudyAnswerResult,
   StudyState,
@@ -121,6 +122,9 @@ export const satApi = {
     call<{ ok: boolean }>('/practice/mistake', send('POST', { attempt_id: attemptId, reason })),
   mistakes: () => call<MistakeSummary>('/mistakes'),
   timing: () => call<TimingReport>('/timing'),
+  coach: () => call<CoachState>('/coach'),
+  coachChat: (message: string) => call<CoachState & { reply: string; changes: string[] }>('/coach/chat', send('POST', { message })),
+  coachReset: () => call<CoachState>('/coach/rules/reset', send('POST', {})),
   mix: (choice: MixChoice) => call<MixView>(`/mix?math=${encodeURIComponent(choice.math)}&rw=${encodeURIComponent(choice.rw)}`),
   diagnosticSubmit: (answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
     call<DiagnosticResult>('/diagnostic/submit', send('POST', { answers })),

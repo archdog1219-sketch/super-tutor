@@ -290,3 +290,7 @@ export interface TimingReport {
   right_wrong: { right: number | null; wrong: number | null }
   insights: string[]
 }
+export interface CoachState {
+  log: { role: 'student' | 'tutor'; text: string }[]
+  rules: { right: number; window: number; min_n: number; hard_min: number; summary: string; default: boolean }
+}

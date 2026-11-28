@@ -2,6 +2,7 @@
 
 import React from 'react'
 import type { StudyState } from '../types'
+import Link from 'next/link'
 import { Pips } from '../practice/Pips'
 
 const LEVEL_WORD = { easy: 'an easier', medium: 'a medium', hard: 'a harder' } as const
@@ -34,6 +35,7 @@ export function PlanProgress({ state }: { state: StudyState }) {
             <p className="max-w-[60ch] text-[15px]">
               <b className="font-extrabold">To finish this area:</b>{' '}
               {`get ${unit.practice.needed} of your last ${unit.practice.window} right, mostly on medium and hard questions. `}
+              <Link href="/coach" className="underline">Short on time? Ask your tutor to change this.</Link>{' '}
               {unit.stage === 'learn'
                 ? 'Your tutor wants to go over the idea with you first.'
                 : unit.practice.n === 0
