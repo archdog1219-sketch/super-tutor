@@ -86,7 +86,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
                 {choice.label}
               </span>
               {rowsFromPicture ? (
-                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} maxScale={3} className="!bg-transparent" /></div>
+                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} maxScale={2.2} className="!bg-transparent" /></div>
               ) : (
                 choice.text_latex && <SatMath text={choice.text_latex} className="[&_p]:my-0" />
               )}
