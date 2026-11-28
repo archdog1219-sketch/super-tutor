@@ -19,6 +19,7 @@ KEY = "sk-test-1234567890abcdefghijklmnop"
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(llm_settings, "_path", lambda: tmp_path / "llm.json")
     monkeypatch.setattr(llm_api, "check_claude_code", lambda: ClaudeStatus(True, True, "Signed in to Claude Code."))
+    monkeypatch.setattr(llm_api, "check_subscription", lambda pid: ClaudeStatus(False, False, f"{pid} is not installed."))
     secrets = SecretStore(tmp_path, env={}, keyring_backend=None)
     holder = {"handler": lambda req: httpx.Response(200, json={})}
     app = FastAPI()
@@ -33,7 +34,7 @@ def test_lists_the_launch_providers_with_defaults_and_key_status(env):
     data = client.get("/api/llm").json()
     assert data["provider"] == "claude_code" and data["pin_tier"] is None
     ids = [p["id"] for p in data["providers"]]
-    assert ids == ["claude_code", "anthropic", "openai", "gemini"]
+    assert ids == ["claude_code", "chatgpt_cli", "grok_cli", "anthropic", "openai", "gemini"]
     openai = next(p for p in data["providers"] if p["id"] == "openai")
     assert openai["needs_key"] and openai["key"] == {"set": False, "source": None, "hint": None}
     assert set(openai["models"]) == {"fast", "balanced", "deep"} and openai["label"] and openai["key_help"]
@@ -175,3 +176,15 @@ def test_the_students_own_choice_is_never_overridden_by_detection(env):
     client.put("/api/llm", json={"provider": "gemini"})
     secrets.set("openai", KEY)
     assert client.get("/api/llm").json()["provider"] == "gemini"
+
+
+def test_chatgpt_and_grok_subscriptions_are_choices_with_their_sign_in_status(env, monkeypatch):
+    client, *_ = env
+    monkeypatch.setattr(llm_api, "check_subscription", lambda pid: ClaudeStatus(True, pid == "chatgpt_cli", "Signed in with your ChatGPT account." if pid == "chatgpt_cli" else "Not signed in."))
+    data = client.get("/api/llm").json()
+    chatgpt = next(p for p in data["providers"] if p["id"] == "chatgpt_cli")
+    assert chatgpt["needs_key"] is False and "subscription" in chatgpt["label"] and chatgpt["models"] == {"fast": "default", "balanced": "default", "deep": "default"}
+    assert data["subscriptions"]["chatgpt_cli"]["logged_in"] is True and data["subscriptions"]["grok_cli"]["logged_in"] is False
+    assert "chatgpt_cli" in data["found"] and "grok_cli" not in data["found"]
+    assert client.put("/api/llm", json={"provider": "chatgpt_cli"}).json()["provider"] == "chatgpt_cli"
+    assert client.put("/api/llm/key", json={"provider": "grok_cli", "key": KEY}).status_code == 422     # subscriptions use no key

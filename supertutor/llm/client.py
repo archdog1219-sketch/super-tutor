@@ -77,6 +77,9 @@ async def complete(
             raise LlmUnavailable("not_configured", f"Add your {info.label} key in Settings to use it.")
     if provider == "claude_code":
         done = await providers.call_claude_code(claude_runner or providers.default_runner, model, system, messages, images)
+    elif provider in ("chatgpt_cli", "grok_cli"):
+        call_cli = providers.call_codex_cli if provider == "chatgpt_cli" else providers.call_grok_cli
+        done = await call_cli(claude_runner or providers.default_runner, model, system, messages, images)
     else:
         call = {"anthropic": providers.call_anthropic, "openai": providers.call_openai, "gemini": providers.call_gemini}[provider]
         owned = http is None

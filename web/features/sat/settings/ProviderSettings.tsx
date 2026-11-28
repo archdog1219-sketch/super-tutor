@@ -130,7 +130,7 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
           </div>
         </section>
       ) : (
-        <p className="text-sm" role="status">{view.claude.detail}</p>
+        <p className="text-sm" role="status">{(view.subscriptions?.[current.id] ?? view.claude).detail}</p>
       )}
 
       <section className="space-y-3">

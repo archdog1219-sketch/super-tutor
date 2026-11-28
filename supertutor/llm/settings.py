@@ -27,6 +27,17 @@ PROVIDERS: dict[str, ProviderInfo] = {
         {"fast": "haiku", "balanced": "sonnet", "deep": "opus"},
         "Uses the Claude Code app you are already signed in to. No API key and no extra bill.",
     ),
+    "chatgpt_cli": ProviderInfo(
+        "chatgpt_cli", "ChatGPT (your ChatGPT subscription)", False,
+        {"fast": "default", "balanced": "default", "deep": "default"},
+        "Uses the Codex app signed in with your ChatGPT account (npm i -g @openai/codex, then `codex login`). No API key. "
+        "\"default\" means the model your plan gives you; type a model name to choose another.",
+    ),
+    "grok_cli": ProviderInfo(
+        "grok_cli", "Grok (your Grok subscription)", False,
+        {"fast": "default", "balanced": "default", "deep": "default"},
+        "Uses xAI's Grok app signed in with your Grok account (`grok login`). No API key. It can't read picture questions.",
+    ),
     "anthropic": ProviderInfo(
         "anthropic", "Claude (API key)", True,
         {"fast": "claude-haiku-5-5", "balanced": "claude-sonnet-5-5", "deep": "claude-opus-5-5"},

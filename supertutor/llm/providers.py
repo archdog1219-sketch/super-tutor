@@ -216,3 +216,101 @@ def _completion(data: dict, code: int, err: str, model: str) -> Completion:
     in_tok = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
     used = next(iter(data.get("modelUsage") or {}), model)
     return Completion(_nonempty("Claude", str(data.get("result") or "")), used, in_tok, usage.get("output_tokens"))
+
+
+# ---- ChatGPT and Grok through the student's own subscription (their command-line sign-in) -------------------------------
+# Neither company sells a plain API to subscribers, so these run the vendor's own command-line app, which holds the sign-in.
+# Both are used as a one-shot text model: read-only, no memory, an empty working folder, the prompt not on the command line
+# where other programs can see it (Codex), and the API-key variable removed so the subscription is what is used.
+
+def _classify_subscription(label: str, command: str, login_hint: str, text: str, code: int) -> LlmUnavailable:
+    low = text.lower()
+    if code == 127 or "command not found" in low or "no such file" in low:
+        return LlmUnavailable("not_installed", f"{label} isn't installed on this computer. Install `{command}`, sign in once, or pick another provider in Settings.")
+    if any(w in low for w in ("not logged in", "not signed in", "please log in", "please login", "run codex login", "grok login", "unauthorized", "401")):
+        return LlmUnavailable("not_logged_in", f"{label} isn't signed in. {login_hint} Then try again.")
+    if any(w in low for w in ("usage limit", "rate limit", "quota", "too many requests", "hit your limit")):
+        return LlmUnavailable("usage_limit", f"{label} says you've reached its usage limit. Wait for it to reset, or switch provider in Settings.")
+    return LlmUnavailable("other", f"{label} returned an error. Try again; if it keeps happening, run `{command}` in a terminal to check it works.")
+
+
+def _jsonl(out: str) -> list[dict]:
+    events = []
+    for line in out.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def _prompt_with_system(system: str, messages: list[Message]) -> str:
+    return f"{system}\n\n---\n\n{_flatten(messages)}"
+
+
+async def call_codex_cli(runner: Runner, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
+    """ChatGPT through the Codex CLI (`codex login` with a ChatGPT account)."""
+    workdir = tempfile.mkdtemp(prefix="supertutor-")
+    argv = ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only"]
+    if model and model != "default":
+        argv += ["-m", model]
+    try:
+        for n, png in enumerate(images or []):
+            path = os.path.join(workdir, f"picture-{n}.png")
+            with open(path, "wb") as handle:
+                handle.write(png)
+            argv += ["--image", path]
+        env = {k: v for k, v in os.environ.items() if k not in ("OPENAI_API_KEY", "OPENAI_BASE_URL")}
+        code, out, err = await runner(argv, _prompt_with_system(system, messages), workdir, env)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    events = _jsonl(out)
+    failure = next((e for e in events if e.get("type") in ("turn.failed", "error")), None)
+    if failure is not None or code != 0:
+        detail = str(((failure or {}).get("error") or {}).get("message") or (failure or {}).get("message") or err or out)
+        raise _classify_subscription("ChatGPT (Codex)", "codex", "Run `codex login` in a terminal and sign in with your ChatGPT account.", detail, code)
+    text = ""
+    for e in events:
+        item = e.get("item") or {}
+        if e.get("type") == "item.completed" and item.get("type") == "agent_message" and item.get("text"):
+            text = str(item["text"])
+    if not text.strip():
+        raise LlmUnavailable("other", "ChatGPT (Codex) finished without an answer. Try again.")
+    usage = next((e.get("usage") for e in reversed(events) if e.get("type") == "turn.completed"), None) or {}
+    return Completion(text, model if model != "default" else "chatgpt-subscription", usage.get("input_tokens"), usage.get("output_tokens"))
+
+
+async def call_grok_cli(runner: Runner, model: str, system: str, messages: list[Message], images: list[bytes] | None) -> Completion:
+    """Grok through xAI's Grok CLI (`grok login` with a SuperGrok account)."""
+    if images:
+        raise LlmUnavailable("other", "Grok can't read pictures here. Pick another provider in Settings for questions that are pictures.")
+    argv = ["grok", "--output-format", "streaming-json", "--permission-mode", "dontAsk", "--no-memory", "--verbatim", "--rules", system]
+    if model and model != "default":
+        argv += ["--model", model]
+    argv.append(f"--single={_flatten(messages)}")
+    workdir = tempfile.mkdtemp(prefix="supertutor-")
+    try:
+        env = {k: v for k, v in os.environ.items() if k not in ("XAI_API_KEY", "GROK_API_KEY")}
+        code, out, err = await runner(argv, "", workdir, env)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    events = _jsonl(out)
+    text, fresh, ended, reason, failure = "", True, False, None, None
+    for e in events:
+        kind = e.get("type")
+        if kind == "text" and isinstance(e.get("data"), str):
+            text = e["data"] if fresh else text + e["data"]
+            fresh = False
+        elif kind in ("usage", "tool_call"):
+            fresh = True                      # what came before was a pause, not the answer
+        elif kind == "end":
+            ended, reason = True, e.get("stopReason") or e.get("stop_reason")
+        elif kind == "error":
+            failure = str(e.get("message") or "")
+    if failure is not None or code != 0:
+        raise _classify_subscription("Grok", "grok", "Run `grok login` in a terminal and sign in with your Grok account.", failure or err or out, code)
+    if not ended or reason not in (None, "end_turn") or not text.strip():
+        raise LlmUnavailable("other", "Grok didn't finish its answer. Try again.")
+    return Completion(text, model if model != "default" else "grok-subscription", None, None)
