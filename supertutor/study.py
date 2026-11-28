@@ -299,23 +299,59 @@ def _unit(row) -> Unit:
     )
 
 
-def is_struggling(recent: tuple[bool, ...]) -> bool:
-    """Two misses in a row, or three of the last five."""
+MAX_WINDOW = 10   # how many recent answers are kept for each unit
+
+
+@dataclass(frozen=True)
+class Rules:
+    """What it takes to finish a unit. The student (or the tutor on their behalf) can loosen this to speed a plan up."""
+    right: int = MASTER_RIGHT        # right answers needed...
+    window: int = MASTER_WINDOW      # ...out of the last this many
+    min_n: int = MASTER_MIN_N        # answers before a unit can finish at all
+    hard_min: int = MASTER_HARD_MIN  # of the right ones in the window, at least this many at medium or hard
+
+    def clamped(self) -> "Rules":
+        window = max(3, min(MAX_WINDOW, int(self.window)))
+        right = max(1, min(window, int(self.right)))
+        return Rules(right, window, max(1, min(15, int(self.min_n))), max(0, min(right, int(self.hard_min))))
+
+    def to_dict(self) -> dict:
+        return {"right": self.right, "window": self.window, "min_n": self.min_n, "hard_min": self.hard_min}
+
+    @staticmethod
+    def from_dict(d: dict | None) -> "Rules":
+        d = d or {}
+        base = Rules()
+        try:
+            return Rules(int(d.get("right", base.right)), int(d.get("window", base.window)), int(d.get("min_n", base.min_n)), int(d.get("hard_min", base.hard_min))).clamped()
+        except (TypeError, ValueError):
+            return base
+
+    def describe(self) -> str:
+        return f"{self.right} of your last {self.window} right (at least {self.min_n} answers, {self.hard_min} of them on medium or hard)"
+
+
+DEFAULT_RULES = Rules()
+
+
+def is_struggling(recent: tuple[bool, ...], window: int = MASTER_WINDOW) -> bool:
+    """Two misses in a row, or about three in five of the last answers."""
     if len(recent) >= 2 and not any(recent[-2:]):
         return True
-    return len(recent) >= 4 and recent[-MASTER_WINDOW:].count(False) >= STRUGGLE_WRONG
+    wrong = max(2, round(window * STRUGGLE_WRONG / MASTER_WINDOW))
+    return len(recent) >= 4 and recent[-window:].count(False) >= wrong
 
 
-def mastered(n: int, recent: tuple[bool, ...], levels: tuple[str, ...], allowed: tuple[str, ...] = ()) -> bool:
-    """Four of the last five right, and most of those right ones were not easy questions."""
-    if n < MASTER_MIN_N or len(recent) < MASTER_WINDOW:
+def mastered(n: int, recent: tuple[bool, ...], levels: tuple[str, ...], allowed: tuple[str, ...] = (), rules: Rules = DEFAULT_RULES) -> bool:
+    """Enough of the last few right (4 of 5 unless the rules say otherwise), and most of those right ones were not easy."""
+    if n < rules.min_n or len(recent) < min(rules.window, rules.min_n):
         return False
-    window, lv = recent[-MASTER_WINDOW:], levels[-MASTER_WINDOW:]
-    if sum(window) < MASTER_RIGHT:
+    window, lv = recent[-rules.window:], levels[-rules.window:]
+    if sum(window) < rules.right:
         return False
     if allowed and all(level == "easy" for level in allowed):   # the student asked for easy questions only
         return True
-    return sum(1 for ok, level in zip(window, lv) if ok and level != "easy") >= MASTER_HARD_MIN
+    return sum(1 for ok, level in zip(window, lv) if ok and level != "easy") >= rules.hard_min
 
 
 def clamp_level(level: str, allowed: tuple[str, ...]) -> str:
@@ -451,6 +487,20 @@ class StudyStore:
         with connect(self._path) as conn:
             conn.execute("INSERT OR IGNORE INTO review_done VALUES (?)", (question_id,))
 
+    # how much it takes to finish a unit
+    def rules(self) -> Rules:
+        raw = self._meta("rules")
+        try:
+            return Rules.from_dict(json.loads(raw)) if raw else DEFAULT_RULES
+        except ValueError:
+            return DEFAULT_RULES
+
+    def set_rules(self, rules: Rules) -> Rules:
+        rules = rules.clamped()
+        with connect(self._path) as conn:
+            conn.execute("INSERT OR REPLACE INTO study_meta VALUES ('rules', ?)", (json.dumps(rules.to_dict()),))
+        return rules
+
     # what the student asked for
     def prefs(self) -> Prefs:
         raw = self._meta("prefs")
@@ -480,14 +530,15 @@ class StudyStore:
         cur = self.require_current(skill_id)
         if cur.stage != "practice":
             raise NotAllowed("Practice isn't open for this unit right now. Finish the lesson first.")
-        recent = (*cur.recent, correct)[-MASTER_WINDOW:]
-        levels = (*cur.levels, level if level in LEVELS else "medium")[-MASTER_WINDOW:]
+        rules = self.rules()
+        recent = (*cur.recent, correct)[-MAX_WINDOW:]
+        levels = (*cur.levels, level if level in LEVELS else "medium")[-MAX_WINDOW:]
         n, since = cur.practice_n + 1, cur.since_lesson + 1
         fields: dict[str, Any] = dict(practice_n=n, practice_right=cur.practice_right + int(correct), recent=recent, levels=levels, since_lesson=since)
         allowed = self.prefs().levels
-        if mastered(n, recent, levels, allowed):
+        if mastered(n, recent, levels, allowed, rules):
             return self._update(skill_id, stage="done", **fields)
-        if is_struggling(recent) and cur.lessons < MAX_LESSONS and (cur.lessons == 0 or since >= LESSON_GAP):
+        if is_struggling(recent, rules.window) and cur.lessons < MAX_LESSONS and (cur.lessons == 0 or since >= LESSON_GAP):
             return self._update(skill_id, stage="learn", **fields)
         return self._update(skill_id, level=next_level(fast_track=cur.fast_track, recent=recent, levels=levels, allowed=allowed), **fields)
 
