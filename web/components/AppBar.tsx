@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation'
 const LINKS = [
   { href: '/study', label: 'Study plan' },
   { href: '/practice', label: 'Free practice' },
+  { href: '/coach', label: 'Ask tutor' },
   { href: '/review', label: 'Review misses' },
   { href: '/plan', label: 'Progress' },
   { href: '/bank', label: 'Question bank' },
