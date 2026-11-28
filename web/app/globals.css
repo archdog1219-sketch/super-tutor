@@ -36,7 +36,7 @@
 }
 
 html {
-  font-size: 104%; /* every rem-based size in the app scales with this */
+  font-size: 108%; /* every rem-based size in the app scales with this */
 }
 html,
 body {
