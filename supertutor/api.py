@@ -33,6 +33,7 @@ from supertutor.study import (
     read_tips,
 )
 from supertutor.mistakes import REASONS
+from supertutor.timing import average_seconds_by_skill, timing_report
 from supertutor.style import STYLES
 from supertutor.llm import DeepNotConfirmed, LlmUnavailable
 from supertutor.llm_api import router as llm_router
@@ -749,6 +750,13 @@ def _prediction_view(services: SatServices, *, log: bool = False) -> dict:
     }
 
 
+@router.get("/timing")
+async def timing(services: SatServices = Services):
+    """How long each kind of question takes, against the real test's pace, and where to work on time management."""
+    levels = services.bank.difficulties()
+    return timing_report(services.attempts.all(), SAT_PACK, lambda ref: levels.get(ref))
+
+
 @router.get("/predict")
 async def predict_score(services: SatServices = Services):
     out = _prediction_view(services, log=True)
@@ -815,7 +823,8 @@ async def study_plan(body: StudyPlanBody, services: SatServices = Services):
     if services.study.has_plan() and not body.force:
         return _study_state(services)
     try:
-        built = await build_plan(SAT_PACK, _skill_map(services), services.bank.counts_by_skill(), llm=services.llm, confirmed=body.confirmed)
+        built = await build_plan(SAT_PACK, _skill_map(services), services.bank.counts_by_skill(), llm=services.llm, confirmed=body.confirmed,
+                                 seconds=average_seconds_by_skill(services.attempts.all()))
     except DeepNotConfirmed as exc:
         raise _model_errors(exc) from exc
     if not built.units:

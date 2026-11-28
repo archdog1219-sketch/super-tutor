@@ -3,7 +3,8 @@
 import React, { useRef, useState, type ReactNode } from 'react'
 import { bankImageUrl, bankPartUrl } from '../api'
 import { SatMath } from '../SatMath'
-import { TrimmedImage } from './TrimmedImage'
+import { PICTURE_SCALE, TrimmedImage } from './TrimmedImage'
+import { QuestionTimer } from './QuestionTimer'
 import { useHighlighter } from '../tools/useHighlighter'
 import type { PublicQuestion } from '../types'
 
@@ -23,12 +24,19 @@ interface Props {
 const toolButton = (on: boolean) =>
   `rounded-md border px-3 py-1.5 text-sm ${on ? 'border-[var(--primary,#2563eb)] bg-[var(--primary,#2563eb)]/10 font-medium' : ''}`
 
+/** Pictures are all drawn at one scale. When the question or a long answer would not fit its half of the screen at that scale, the answers go under the question instead of being shrunk. */
+export function needsStack(stemWidth: number | null, choiceWidths: number[]): boolean {
+  return (stemWidth !== null && stemWidth * PICTURE_SCALE > 620) || choiceWidths.some(w => w * PICTURE_SCALE > 430)
+}
+
 export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow }: Props) {
   const [answer, setAnswer] = useState('')
   const [startedAt] = useState(() => Date.now())
   const [highlightOn, setHighlightOn] = useState(false)
   const [eliminateOn, setEliminateOn] = useState(false)
   const [eliminated, setEliminated] = useState<string[]>([])
+  const [stemWidth, setStemWidth] = useState<number | null>(null)
+  const [choiceWidths, setChoiceWidths] = useState<Record<string, number>>({})
   const body = useRef<HTMLDivElement>(null)
   const { clear, supported } = useHighlighter(highlightOn, body)
 
@@ -41,6 +49,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
     setEliminated(prev => (prev.includes(label) ? prev.filter(l => l !== label) : [...prev, label]))
 
   const isImage = Boolean(question.image)
+  const stacked = isImage && needsStack(stemWidth, Object.values(choiceWidths))
   const rowsFromPicture = isImage && Boolean(question.choice_images)
   const passage = question.passage_latex?.trim()
   const stem = <SatMath text={question.stem_latex} className="text-[15px] leading-relaxed" />
@@ -86,9 +95,9 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
                 {choice.label}
               </span>
               {rowsFromPicture ? (
-                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} maxScale={1.4} className="!bg-transparent" /></div>
+                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} onSize={w => setChoiceWidths(p => (p[choice.label] === w ? p : { ...p, [choice.label]: w }))} className="!bg-transparent" /></div>
               ) : (
-                choice.text_latex && <SatMath text={choice.text_latex} className="[&_p]:my-0" />
+                choice.text_latex && <SatMath text={choice.text_latex} className="text-[15px] [&_p]:my-0" />
               )}
               {out && (
                 <span
@@ -190,16 +199,17 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
           </button>
         )}
         {toolbarExtra}
+        <QuestionTimer startedAt={startedAt} running={!disabled} section={question.section === 'rw' ? 'rw' : 'math'} />
       </div>
 
       {/* Like the real test: the question on the left, the answers on the right, a line between. */}
-      <div ref={body} data-testid="split" className={`grid overflow-hidden rounded-lg border bg-[var(--card,transparent)] ${isImage ? 'md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'md:grid-cols-2'}`}>
+      <div ref={body} data-testid="split" className={`grid overflow-hidden rounded-lg border bg-[var(--card,transparent)] ${isImage ? (stacked ? 'grid-cols-1' : 'md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]') : 'md:grid-cols-2'}`}>
         {isImage ? (
           <>
             <div className="p-5">
-              <TrimmedImage src={rowsFromPicture ? bankPartUrl(question.id, 'stem') : bankImageUrl(question.id, 'question')} alt="Question" />
+              <TrimmedImage src={rowsFromPicture ? bankPartUrl(question.id, 'stem') : bankImageUrl(question.id, 'question')} alt="Question" onSize={setStemWidth} />
             </div>
-            <div className="space-y-3 border-t p-5 md:border-l md:border-t-0">
+            <div className={`space-y-3 border-t p-5 ${stacked ? '' : 'md:border-l md:border-t-0'}`}>
               <p className="text-sm font-medium text-[var(--muted-foreground,#6b7280)]">{question.kind === 'mcq' ? 'Choose the best answer' : 'Type your answer'}</p>
               {answerArea}
             </div>
