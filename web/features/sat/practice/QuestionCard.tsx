@@ -43,7 +43,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
   const isImage = Boolean(question.image)
   const rowsFromPicture = isImage && Boolean(question.choice_images)
   const passage = question.passage_latex?.trim()
-  const stem = <SatMath text={question.stem_latex} className="text-base leading-relaxed" />
+  const stem = <SatMath text={question.stem_latex} className="text-[15px] leading-relaxed" />
 
   // One row per answer: the whole row is the click target, and a crossed-out answer is struck through end to end.
   const choices = (
@@ -86,7 +86,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
                 {choice.label}
               </span>
               {rowsFromPicture ? (
-                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} maxScale={1.8} className="!bg-transparent" /></div>
+                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} maxScale={1.4} className="!bg-transparent" /></div>
               ) : (
                 choice.text_latex && <SatMath text={choice.text_latex} className="[&_p]:my-0" />
               )}
@@ -206,7 +206,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
           </>
         ) : (
           <>
-            <div className="space-y-3 p-5">{passage ? <SatMath text={passage} className="text-base leading-relaxed" /> : stem}</div>
+            <div className="space-y-3 p-5">{passage ? <SatMath text={passage} className="text-[15px] leading-relaxed" /> : stem}</div>
             <div className="space-y-4 border-t p-5 md:border-l md:border-t-0">
               {passage && stem}
               {answerArea}
