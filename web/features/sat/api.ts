@@ -19,6 +19,7 @@ import type {
   SatSource,
   SkillRow,
   MissedList,
+  TimingReport,
   Prediction,
   StudyAnswerResult,
   StudyState,
@@ -119,6 +120,7 @@ export const satApi = {
   tagMistake: (attemptId: string, reason: string) =>
     call<{ ok: boolean }>('/practice/mistake', send('POST', { attempt_id: attemptId, reason })),
   mistakes: () => call<MistakeSummary>('/mistakes'),
+  timing: () => call<TimingReport>('/timing'),
   mix: (choice: MixChoice) => call<MixView>(`/mix?math=${encodeURIComponent(choice.math)}&rw=${encodeURIComponent(choice.rw)}`),
   diagnosticSubmit: (answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
     call<DiagnosticResult>('/diagnostic/submit', send('POST', { answers })),

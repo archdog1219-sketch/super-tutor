@@ -85,3 +85,12 @@ it('puts the question on one side and the answers on the other, like the real te
   expect(right.querySelector('input[type="radio"]')).not.toBeNull()
   expect(left.querySelector('input[type="radio"]')).toBeNull()
 })
+
+import { needsStack } from '@/features/sat/practice/QuestionCard'
+
+it('stacks the answers under the question when a long answer would not fit beside it at the common picture scale', () => {
+  expect(needsStack(400, [120, 150, 90, 200])).toBe(false)      // short answers sit beside the question
+  expect(needsStack(400, [120, 150, 90, 420])).toBe(true)       // one long answer: all at the same size, under the question
+  expect(needsStack(700, [100])).toBe(true)                      // a wide question picture
+  expect(needsStack(null, [])).toBe(false)
+})

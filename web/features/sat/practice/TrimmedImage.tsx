@@ -6,7 +6,10 @@ import React, { useEffect, useState } from 'react'
  * A question picture with the blank margin cut off and enlarged to fill its pane, so the text is readable.
  * Falls back to the plain picture wherever a canvas is not available.
  */
-export function TrimmedImage({ src, alt, maxScale = 1.15, className = '' }: { src: string; alt: string; maxScale?: number; className?: string }) {
+/** Every question picture is drawn at this one scale, so a long answer and a short one have the same size of text. */
+export const PICTURE_SCALE = 1.35
+
+export function TrimmedImage({ src, alt, scale = PICTURE_SCALE, className = '', onSize }: { src: string; alt: string; scale?: number; className?: string; onSize?: (width: number) => void }) {
   const [cut, setCut] = useState<{ url: string; w: number; h: number } | null>(null)
 
   useEffect(() => {
@@ -45,7 +48,10 @@ export function TrimmedImage({ src, alt, maxScale = 1.15, className = '' }: { sr
         g.fillStyle = '#fff'
         g.fillRect(0, 0, cw, ch)
         g.drawImage(img, x0, y0, cw, ch, 0, 0, cw, ch)
-        if (live) setCut({ url: out.toDataURL('image/png'), w: cw, h: ch })
+        if (live) {
+          setCut({ url: out.toDataURL('image/png'), w: cw, h: ch })
+          onSize?.(cw)
+        }
       } catch {
         /* keep the plain picture */
       }
@@ -63,7 +69,7 @@ export function TrimmedImage({ src, alt, maxScale = 1.15, className = '' }: { sr
       alt={alt}
       data-original={src}
       className={`rounded-md bg-white ${className}`}
-      style={cut ? { width: `min(100%, ${Math.round(cut.w * maxScale)}px)`, height: 'auto' } : { maxWidth: '100%' }}
+      style={cut ? { width: `min(100%, ${Math.round(cut.w * scale)}px)`, height: 'auto' } : { maxWidth: '100%' }}
     />
   )
 }

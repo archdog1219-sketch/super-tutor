@@ -267,3 +267,24 @@ export interface MissedList {
   reviewed: number
   total: number
 }
+export interface TimeRow {
+  id: string
+  name: string
+  section: 'math' | 'rw'
+  n: number
+  avg: number
+  pace: number
+  ratio: number
+}
+export interface TimingReport {
+  n: number
+  avg: number | null
+  pace: { math: number; rw: number }
+  sections: { section: 'math' | 'rw'; name: string; n: number; avg: number; pace: number; ratio: number }[]
+  domains: TimeRow[]
+  skills: TimeRow[]
+  slowest: TimeRow[]
+  difficulty: { level: string; n: number; avg: number }[]
+  right_wrong: { right: number | null; wrong: number | null }
+  insights: string[]
+}

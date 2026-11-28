@@ -127,7 +127,9 @@ def order_skills(pack: ExamPack, skill_map: dict[str, SkillState], bank_counts: 
 
 SYSTEM = (
     "You are an SAT study planner building a one-skill-at-a-time course for a student. You get each skill's id, the "
-    "student's accuracy and number of answers so far, and how many questions are available. Decide the order to study "
+    "student's accuracy and number of answers so far, how many questions are available, and sometimes avg_seconds (how long "
+    "they take per question; the real test allows about 60 s in math and 71 s in reading and writing). Skills they are slow on "
+    "deserve earlier attention for time management. Decide the order to study "
     "ALL the skills: usually the skills that will raise their score most come first, strong skills last, and related "
     "skills close together. Reply with ONLY JSON: "
     '{"summary": "2-3 sentences to the student about the shape of their plan and why", '
@@ -141,10 +143,11 @@ class _AiPlan(BaseModel):
     order: list[dict[str, Any]] = []
 
 
-def _compact(pack: ExamPack, skill_map: dict[str, SkillState], bank_counts: dict[str, int]) -> str:
+def _compact(pack: ExamPack, skill_map: dict[str, SkillState], bank_counts: dict[str, int], seconds: dict[str, float] | None = None) -> str:
     names = {s.id: s.name for s in pack.skills()}
     rows = [
-        {"skill_id": sid, "name": names[sid], "accuracy": round(skill_map[sid].accuracy, 2), "answers": skill_map[sid].n}
+        {"skill_id": sid, "name": names[sid], "accuracy": round(skill_map[sid].accuracy, 2), "answers": skill_map[sid].n,
+         **({"avg_seconds": seconds[sid]} if seconds and sid in seconds else {})}
         for sid in names if bank_counts.get(sid, 0) > 0
     ]
     return json.dumps({"skills": rows}, separators=(",", ":"))
@@ -158,12 +161,13 @@ def _code_summary(units: list[PlanUnit]) -> str:
 
 
 async def build_plan(
-    pack: ExamPack, skill_map: dict[str, SkillState], bank_counts: dict[str, int], *, llm: Callable, confirmed: bool
+    pack: ExamPack, skill_map: dict[str, SkillState], bank_counts: dict[str, int], *, llm: Callable, confirmed: bool,
+    seconds: dict[str, float] | None = None,
 ) -> BuiltPlan:
     ai: dict | None = None
     summary = ""
     try:
-        done = await llm(Task.PLAN, SYSTEM, [{"role": "user", "content": _compact(pack, skill_map, bank_counts)}], confirmed=confirmed)
+        done = await llm(Task.PLAN, SYSTEM, [{"role": "user", "content": _compact(pack, skill_map, bank_counts, seconds)}], confirmed=confirmed)
         blob = outer_json_object(done.text)
         parsed = _AiPlan.model_validate(json.loads(blob)) if blob else None
         if parsed and parsed.order:
