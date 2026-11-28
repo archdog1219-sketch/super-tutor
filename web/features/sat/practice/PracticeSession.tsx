@@ -31,15 +31,15 @@ interface Props {
   studySkill?: string
   /** Study plan: hears the unit's new state after every answer. */
   onStudyUnit?: (unit: StudyUnit) => void
-  /** Study plan: the mastery check is open, so the next button starts it instead of another question. */
-  checkReady?: boolean
-  onStartCheck?: () => void
+  /** Study plan: the tutor has a next step (a lesson, or the next unit), so the next button takes it instead of asking another question. */
+  stepLabel?: string
+  onStep?: () => void
   /** Called after each saved answer so the mastery bar can refresh. */
   onAnswered?: () => void
   onFinish?: () => void
 }
 
-export function PracticeSession({ mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, checkReady, onStartCheck, onAnswered, onFinish }: Props) {
+export function PracticeSession({ mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, stepLabel, onStep, onAnswered, onFinish }: Props) {
   const [question, setQuestion] = useState<PublicQuestion | null>(null)
   const [queue, setQueue] = useState<PublicQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -142,7 +142,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
   }
 
   const advance = () => {
-    if (checkReady && onStartCheck) return onStartCheck()
+    if (stepLabel && onStep) return onStep()
     if (mode === 'practice') return void loadNext()
     const next = index + 1
     if (next >= queue.length) return onFinish?.()
@@ -251,7 +251,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
             onClick={advance}
             className="rounded-md bg-[var(--primary,#2563eb)] px-4 py-2 text-sm font-medium text-white"
           >
-            {checkReady ? 'Start the mastery check' : lastDiagnostic ? 'Finish' : 'Next question'}
+            {stepLabel ?? (lastDiagnostic ? 'Finish' : 'Next question')}
           </button>
         </div>
       )}

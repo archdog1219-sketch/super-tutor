@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { SatApiError, satApi } from '../api'
 import { SatMath } from '../SatMath'
 
-/** The tutor's short lesson on this unit's skill. `onDone` is the way into guided practice. */
+/** The tutor's short lesson on this skill, shown when you struggle. `onDone` is the way back to practice. */
 export function LessonStep({ skillId, name, onDone, readOnly = false }: { skillId: string; name: string; onDone?: () => void; readOnly?: boolean }) {
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -52,7 +52,7 @@ export function LessonStep({ skillId, name, onDone, readOnly = false }: { skillI
           onClick={() => void finish()}
           className="rounded bg-[var(--primary)] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
-          Start guided practice
+          Back to practice
         </button>
       )}
     </section>

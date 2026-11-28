@@ -18,8 +18,7 @@ import type {
   Tier,
   SatSource,
   SkillRow,
-  CheckResult,
-  CheckStart,
+  MissedList,
   Prediction,
   StudyAnswerResult,
   StudyState,
@@ -133,9 +132,10 @@ export const satApi = {
     call<PublicQuestion>('/study/next', send('POST', { exclude: [], ...body })),
   studyAnswer: (body: { skill_id: string; question_id: string; answer: string; time_seconds?: number }) =>
     call<StudyAnswerResult>('/study/answer', send('POST', body)),
-  studyCheckStart: (skillId: string) => call<CheckStart>('/study/check/start', send('POST', { skill_id: skillId })),
-  studyCheckSubmit: (skillId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
-    call<CheckResult>('/study/check/submit', send('POST', { skill_id: skillId, answers })),
+  studyTips: (message: string) => call<StudyState>('/study/tips', send('POST', { message })),
+  studyTipsClear: () => call<StudyState>('/study/tips/clear', send('POST', {})),
+  reviewMissed: () => call<MissedList>('/review/missed'),
+  reviewDone: (questionId: string) => call<{ ok: boolean }>('/review/done', send('POST', { question_id: questionId })),
   studyDefer: (skillId: string) => call<StudyState>('/study/defer', send('POST', { skill_id: skillId })),
   predict: () => call<Prediction>('/predict'),
   usage: () => call<UsageTotals>('/usage'),

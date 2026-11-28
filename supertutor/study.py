@@ -1,9 +1,9 @@
-"""The study plan: a fixed, tutor-made path through every skill, one unit at a time.
+"""The study plan: a tutor-made path through the areas you need to work on, one skill at a time.
 
-Each unit is one skill and always goes in the same order: a short lesson, guided practice with the tutor, then a
-mastery check. Passing the check finishes the unit and unlocks the next. The student does not pick units and cannot
-skip one. The only way out is the tutor noticing they are stuck (two failed checks), which sets the unit aside to the
-end of the plan so they can come back to it fresh.
+Each unit starts with a problem, not a lesson. The tutor picks the questions and their difficulty from the question bank
+and steers by how you are doing: a right answer steps up, a wrong one steps down, and every answer shows the right
+answer (a wrong one is walked through). A short lesson appears only when you struggle (two misses in a row, or three of
+the last five). Four of your last five right, with most of them at medium or hard, finishes the unit and opens the next.
 
 The order comes from a model that reads the student's results (see ``build_plan``); if it is unreachable the order is
 made in code from the same numbers, so the plan always exists. Everything after that is plain rules, no model.
@@ -26,17 +26,19 @@ from supertutor.pack import ExamPack
 from supertutor.skillmap import SkillState
 
 MIN_ATTEMPTS_FOR_PLAN = 20   # a plan built on fewer answers would be a guess
-PRACTICE_MIN = 6             # guided questions before the check can open
-PRACTICE_RECENT = 5
-PRACTICE_RECENT_RIGHT = 3    # of the last five
-PRACTICE_CAP = 12            # the check opens regardless, so nobody is stuck in practice forever
-CHECK_N = 5
-CHECK_PASS = 4
-STUCK_AFTER_FAILS = 2
+MASTER_WINDOW = 5            # the answers that count toward finishing a unit
+MASTER_RIGHT = 4             # right out of the window
+MASTER_MIN_N = 5             # answers before a unit can finish
+MASTER_HARD_MIN = 3          # of the right answers in the window, at least this many at medium or hard
+STRUGGLE_WRONG = 3           # wrong out of the last five, or two wrong in a row, means a lesson
+MAX_LESSONS = 2              # lessons per unit; a third time round the tutor offers to set the unit aside
+LESSON_GAP = 4               # answers needed after a lesson before another can be triggered
+STUCK_AFTER = 16             # answers on one unit without finishing it
 STRONG_ACCURACY = 0.85       # already good at it...
-STRONG_MIN_ANSWERS = 6       # ...on enough evidence to trust: such a skill goes straight to a check
+STRONG_MIN_ANSWERS = 6       # ...on enough evidence to trust: such a skill starts on harder questions
+LEVELS = ("easy", "medium", "hard")
 
-Stage = str  # "learn" | "practice" | "check" | "done"
+Stage = str  # "practice" | "learn" (a lesson, because you struggled) | "done"
 
 
 class NotAllowed(Exception):
@@ -60,13 +62,17 @@ class Unit:
     practice_n: int
     practice_right: int
     recent: tuple[bool, ...]
-    check_fails: int
-    best_check: int | None
+    levels: tuple[str, ...]
+    level: str            # the difficulty of the next question
+    lessons: int
+    since_lesson: int
     defers: int
 
     @property
     def stuck(self) -> bool:
-        return self.stage != "done" and self.check_fails >= STUCK_AFTER_FAILS
+        if self.stage == "done":
+            return False
+        return self.practice_n >= STUCK_AFTER or (self.lessons >= MAX_LESSONS and is_struggling(self.recent))
 
 
 @dataclass(frozen=True)
@@ -83,7 +89,7 @@ def _reason(state: SkillState, fast: bool) -> str:
         return "No answers yet, so we start by finding where you are."
     pct = round(state.accuracy * 100)
     if fast:
-        return f"You already get {pct}% of these right. One check to confirm it."
+        return f"You already get {pct}% of these right. We start on harder questions to confirm it."
     if state.accuracy < 0.5:
         return f"You got {pct}% right so far. This is where you can gain the most."
     return f"You got {pct}% right so far. Worth tightening up."
@@ -170,22 +176,165 @@ async def build_plan(
     return BuiltPlan(summary or _code_summary(units), units, ai is not None)
 
 
+# ---- tips from the student ----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Prefs:
+    """What the student told the tutor about how to study: only some difficulties, one section, a shorter plan."""
+    levels: tuple[str, ...] = ()
+    section: str | None = None
+    areas: tuple[str, ...] = ()
+    max_units: int | None = None
+
+    def to_dict(self) -> dict:
+        return {"levels": list(self.levels), "section": self.section, "areas": list(self.areas), "max_units": self.max_units}
+
+    @staticmethod
+    def from_dict(d: dict | None) -> "Prefs":
+        d = d or {}
+        levels = tuple(x for x in LEVELS if x in (d.get("levels") or []))
+        section = d.get("section") if d.get("section") in ("math", "rw") else None
+        mu = d.get("max_units")
+        return Prefs(levels, section, tuple(a for a in (d.get("areas") or []) if isinstance(a, str)),
+                     mu if isinstance(mu, int) and 1 <= mu <= 60 else None)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.levels or self.section or self.areas or self.max_units)
+
+    def describe(self) -> str:
+        bits = []
+        if self.levels:
+            bits.append(" and ".join(self.levels) + " questions only")
+        if self.section:
+            bits.append("math only" if self.section == "math" else "reading and writing only")
+        if self.areas:
+            bits.append(f"{len(self.areas)} chosen area{'s' if len(self.areas) != 1 else ''}")
+        if self.max_units:
+            bits.append(f"at most {self.max_units} units")
+        return ", ".join(bits) or "no special instructions"
+
+
+def apply_prefs(units: list[PlanUnit], pack: ExamPack, prefs: Prefs) -> list[PlanUnit]:
+    """Narrow a plan to what the student asked for. Never returns an empty plan if the filter would remove everything."""
+    domain_of = {s.id: d for d in pack.domains for s in d.skills}
+    kept = [
+        u for u in units
+        if (not prefs.section or domain_of[u.skill_id].section == prefs.section)
+        and (not prefs.areas or domain_of[u.skill_id].id in prefs.areas)
+    ]
+    kept = kept or ([] if (prefs.section or prefs.areas) else units)
+    return kept[: prefs.max_units] if prefs.max_units else kept
+
+
+TIPS_SYSTEM = (
+    "You are an SAT tutor. The student is telling you how they want to study. Turn it into settings and answer them "
+    "in one or two friendly sentences. Reply with ONLY JSON: "
+    '{"reply": "what you will do, to the student", "difficulty": [], "section": null, "areas": [], "max_units": null, "reset": false}. '
+    '"difficulty" is a list from easy, medium, hard (empty means all). "section" is "math", "rw" or null. '
+    '"areas" is a list of area ids from the given list (empty means all). "max_units" is the most skills to cover (a '
+    "short plan when they are short on time, for example 6) or null. Only include what they asked for. "
+    '"reset": true if they want to go back to the normal full plan.'
+)
+
+_WORDS = {"easy": ("easy",), "medium": ("medium", "moderate"), "hard": ("hard", "difficult", "challenging")}
+
+
+def keyword_tips(message: str) -> dict:
+    """The same settings read straight from the words, for when the tutor model cannot be reached."""
+    t = message.lower()
+    out: dict[str, Any] = {"reset": any(w in t for w in ("reset", "start over", "normal plan", "full plan", "everything again"))}
+    out["difficulty"] = [lv for lv, words in _WORDS.items() if any(w in t for w in words)]
+    out["section"] = "math" if "math" in t and not any(w in t for w in ("reading", "writing", "english", "grammar")) else (
+        "rw" if any(w in t for w in ("reading", "writing", "english", "grammar", "verbal")) and "math" not in t else None)
+    out["max_units"] = 6 if any(w in t for w in ("quick", "fast", "soon", "tomorrow", "tonight", "this week", "coming up", "short on time", "little time", "cram", "rush")) else None
+    return out
+
+
+def merge_prefs(old: Prefs, parsed: dict) -> Prefs:
+    if parsed.get("reset"):
+        return Prefs()
+    new = Prefs.from_dict({"levels": parsed.get("difficulty"), "section": parsed.get("section"), "areas": parsed.get("areas"), "max_units": parsed.get("max_units")})
+    return Prefs(new.levels or old.levels, new.section or old.section, new.areas or old.areas, new.max_units or old.max_units)
+
+
+async def read_tips(message: str, pack: ExamPack, old: Prefs, *, llm: Callable) -> tuple[Prefs, str]:
+    """Understand what the student asked. Returns the new settings and the tutor's reply."""
+    areas = [{"id": d.id, "name": d.name, "section": d.section} for d in pack.domains]
+    prompt = json.dumps({"areas": areas, "current": old.to_dict(), "student": message[:600]}, separators=(",", ":"))
+    parsed: dict | None = None
+    try:
+        done = await llm(Task.TIPS, TIPS_SYSTEM, [{"role": "user", "content": prompt}], confirmed=False)
+        blob = outer_json_object(done.text)
+        data = json.loads(blob) if blob else None
+        if isinstance(data, dict) and any(k in data for k in ("difficulty", "section", "areas", "max_units", "reset")):
+            parsed = data
+    except (LlmUnavailable, ValueError):
+        parsed = None
+    reply = ""
+    if parsed is None:
+        parsed = keyword_tips(message)
+    elif isinstance(parsed.get("reply"), str):
+        reply = parsed["reply"].strip()
+    prefs = merge_prefs(old, parsed)
+    if not reply:
+        reply = "Back to your normal, full plan." if prefs.empty else f"Got it: {prefs.describe()}. I've rebuilt your plan to match."
+    return prefs, reply
+
+
 # ---- the store -------------------------------------------------------------------
 
-_COLUMNS = "skill_id, position, reason, stage, fast_track, practice_n, practice_right, recent, check_fails, best_check, defers"
+_COLUMNS = "skill_id, position, reason, stage, fast_track, practice_n, practice_right, recent, levels, level, lessons, since_lesson, defers"
 
 
 def _unit(row) -> Unit:
     return Unit(
         row["skill_id"], row["position"], row["reason"], row["stage"], bool(row["fast_track"]), row["practice_n"],
-        row["practice_right"], tuple(c == "1" for c in row["recent"]), row["check_fails"], row["best_check"], row["defers"],
+        row["practice_right"], tuple(c == "1" for c in row["recent"]), tuple(x for x in row["levels"].split(",") if x),
+        row["level"], row["lessons"], row["since_lesson"], row["defers"],
     )
 
 
-def practice_ready(practice_n: int, recent: tuple[bool, ...]) -> bool:
-    if practice_n >= PRACTICE_CAP:
+def is_struggling(recent: tuple[bool, ...]) -> bool:
+    """Two misses in a row, or three of the last five."""
+    if len(recent) >= 2 and not any(recent[-2:]):
         return True
-    return practice_n >= PRACTICE_MIN and sum(recent[-PRACTICE_RECENT:]) >= PRACTICE_RECENT_RIGHT
+    return len(recent) >= 4 and recent[-MASTER_WINDOW:].count(False) >= STRUGGLE_WRONG
+
+
+def mastered(n: int, recent: tuple[bool, ...], levels: tuple[str, ...], allowed: tuple[str, ...] = ()) -> bool:
+    """Four of the last five right, and most of those right ones were not easy questions."""
+    if n < MASTER_MIN_N or len(recent) < MASTER_WINDOW:
+        return False
+    window, lv = recent[-MASTER_WINDOW:], levels[-MASTER_WINDOW:]
+    if sum(window) < MASTER_RIGHT:
+        return False
+    if allowed and all(level == "easy" for level in allowed):   # the student asked for easy questions only
+        return True
+    return sum(1 for ok, level in zip(window, lv) if ok and level != "easy") >= MASTER_HARD_MIN
+
+
+def clamp_level(level: str, allowed: tuple[str, ...]) -> str:
+    """The nearest difficulty the student allows (the harder one on a tie)."""
+    if not allowed or level in allowed:
+        return level
+    i = LEVELS.index(level)
+    return min(allowed, key=lambda a: (abs(LEVELS.index(a) - i), -LEVELS.index(a)))
+
+
+def next_level(*, fast_track: bool, recent: tuple[bool, ...], levels: tuple[str, ...], after_lesson: str | None = None, allowed: tuple[str, ...] = ()) -> str:
+    """The tutor's choice of difficulty: up after two right in a row, down after a miss, otherwise the same."""
+    if after_lesson:   # just taught: come back one step easier
+        return clamp_level(LEVELS[max(0, LEVELS.index(after_lesson) - 1)], allowed)
+    if not recent:
+        return clamp_level("hard" if fast_track else "medium", allowed)
+    here = levels[-1] if levels and levels[-1] in LEVELS else "medium"
+    i = LEVELS.index(here)
+    if not recent[-1]:
+        i -= 1
+    elif len(recent) >= 2 and recent[-2]:
+        i += 1
+    return clamp_level(LEVELS[max(0, min(len(LEVELS) - 1, i))], allowed)
 
 
 class StudyStore:
@@ -199,17 +348,22 @@ class StudyStore:
                     practice_right INTEGER NOT NULL DEFAULT 0, recent TEXT NOT NULL DEFAULT '',
                     check_fails INTEGER NOT NULL DEFAULT 0, best_check INTEGER, defers INTEGER NOT NULL DEFAULT 0)"""
             )
+            have = {r["name"] for r in conn.execute("PRAGMA table_info(study_units)")}
+            for col, ddl in (("levels", "TEXT NOT NULL DEFAULT ''"), ("level", "TEXT NOT NULL DEFAULT 'medium'"),
+                             ("lessons", "INTEGER NOT NULL DEFAULT 0"), ("since_lesson", "INTEGER NOT NULL DEFAULT 0")):
+                if col not in have:
+                    conn.execute(f"ALTER TABLE study_units ADD COLUMN {col} {ddl}")
+            conn.execute("CREATE TABLE IF NOT EXISTS review_done (question_id TEXT PRIMARY KEY)")
             conn.execute("CREATE TABLE IF NOT EXISTS study_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS study_checks (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, skill_id TEXT NOT NULL, at REAL NOT NULL,
-                    correct INTEGER NOT NULL, n INTEGER NOT NULL, passed INTEGER NOT NULL, review TEXT)"""
-            )
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS score_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, total INTEGER NOT NULL,
                     rw INTEGER NOT NULL, math INTEGER NOT NULL, n_used INTEGER NOT NULL)"""
             )
+            if not conn.execute("SELECT 1 FROM study_meta WHERE key='v2'").fetchone():
+                # Plans from the lesson-first version: those units now start on a problem.
+                conn.execute("UPDATE study_units SET stage='practice' WHERE stage IN ('learn','check')")
+                conn.execute("INSERT INTO study_meta VALUES ('v2','1')")
 
     # plan
     def has_plan(self) -> bool:
@@ -218,23 +372,22 @@ class StudyStore:
 
     def save_plan(self, units: list[PlanUnit], *, summary: str, ai: bool) -> None:
         """Store a plan. Units already finished stay finished when a plan is rebuilt."""
+        allowed = self.prefs().levels
         with connect(self._path) as conn:
-            finished = {
-                r["skill_id"]: (r["best_check"], r["defers"])
-                for r in conn.execute("SELECT skill_id, best_check, defers FROM study_units WHERE stage='done'")
-            }
+            finished = {r["skill_id"]: r["defers"] for r in conn.execute("SELECT skill_id, defers FROM study_units WHERE stage='done'")}
             conn.execute("DELETE FROM study_units")
             for position, u in enumerate(units):
                 if u.skill_id in finished:
-                    best, defers = finished[u.skill_id]
+                    defers = finished[u.skill_id]
                     conn.execute(
-                        f"INSERT INTO study_units ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        (u.skill_id, position, u.reason, "done", int(u.fast_track), 0, 0, "", 0, best, defers),
+                        f"INSERT INTO study_units ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (u.skill_id, position, u.reason, "done", int(u.fast_track), 0, 0, "", "", "medium", 0, 0, defers),
                     )
                 else:
                     conn.execute(
-                        f"INSERT INTO study_units ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        (u.skill_id, position, u.reason, "check" if u.fast_track else "learn", int(u.fast_track), 0, 0, "", 0, None, 0),
+                        f"INSERT INTO study_units ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (u.skill_id, position, u.reason, "practice", int(u.fast_track), 0, 0, "", "",
+                         next_level(fast_track=u.fast_track, recent=(), levels=(), allowed=allowed), 0, 0, 0),
                     )
             conn.execute("INSERT OR REPLACE INTO study_meta VALUES ('summary', ?)", (summary,))
             conn.execute("INSERT OR REPLACE INTO study_meta VALUES ('ai', ?)", ("1" if ai else "0",))
@@ -276,6 +429,8 @@ class StudyStore:
     def _update(self, skill_id: str, **fields: Any) -> Unit:
         if "recent" in fields:
             fields["recent"] = "".join("1" if c else "0" for c in fields["recent"])
+        if "levels" in fields:
+            fields["levels"] = ",".join(fields["levels"])
         sets = ", ".join(f"{k}=?" for k in fields)
         with connect(self._path) as conn:
             conn.execute(f"UPDATE study_units SET {sets} WHERE skill_id=?", (*fields.values(), skill_id))
@@ -283,36 +438,65 @@ class StudyStore:
         assert unit is not None
         return unit
 
-    # the three steps
-    def finish_lesson(self, skill_id: str) -> Unit:
-        cur = self.require_current(skill_id)
-        if cur.stage != "learn":
-            raise NotAllowed("You're already past the lesson.")
-        return self._update(skill_id, stage="practice")
+    # questions from the diagnostic the student has walked through
+    def reviewed(self) -> set[str]:
+        with connect(self._path) as conn:
+            return {r["question_id"] for r in conn.execute("SELECT question_id FROM review_done")}
 
-    def record_practice(self, skill_id: str, correct: bool) -> Unit:
+    def mark_reviewed(self, question_id: str) -> None:
+        with connect(self._path) as conn:
+            conn.execute("INSERT OR IGNORE INTO review_done VALUES (?)", (question_id,))
+
+    # what the student asked for
+    def prefs(self) -> Prefs:
+        raw = self._meta("prefs")
+        try:
+            return Prefs.from_dict(json.loads(raw)) if raw else Prefs()
+        except ValueError:
+            return Prefs()
+
+    def set_prefs(self, prefs: Prefs) -> None:
+        with connect(self._path) as conn:
+            conn.execute("INSERT OR REPLACE INTO study_meta VALUES ('prefs', ?)", (json.dumps(prefs.to_dict()),))
+
+    def tips_log(self) -> list[dict]:
+        try:
+            return json.loads(self._meta("tips_log") or "[]")
+        except ValueError:
+            return []
+
+    def add_tip_exchange(self, said: str, reply: str) -> None:
+        log = (self.tips_log() + [{"role": "student", "text": said}, {"role": "tutor", "text": reply}])[-20:]
+        with connect(self._path) as conn:
+            conn.execute("INSERT OR REPLACE INTO study_meta VALUES ('tips_log', ?)", (json.dumps(log),))
+
+    # working a unit
+    def record_practice(self, skill_id: str, correct: bool, level: str | None = None) -> Unit:
+        """Count one answer. This is also where the tutor decides: finished, needs a lesson, or the next difficulty."""
         cur = self.require_current(skill_id)
         if cur.stage != "practice":
-            raise NotAllowed("Guided practice isn't open for this unit right now.")
-        recent = (*cur.recent, correct)[-PRACTICE_RECENT:]
-        n = cur.practice_n + 1
-        return self._update(
-            skill_id, practice_n=n, practice_right=cur.practice_right + int(correct), recent=recent,
-            stage="check" if practice_ready(n, recent) else "practice",
-        )
+            raise NotAllowed("Practice isn't open for this unit right now. Finish the lesson first.")
+        recent = (*cur.recent, correct)[-MASTER_WINDOW:]
+        levels = (*cur.levels, level if level in LEVELS else "medium")[-MASTER_WINDOW:]
+        n, since = cur.practice_n + 1, cur.since_lesson + 1
+        fields: dict[str, Any] = dict(practice_n=n, practice_right=cur.practice_right + int(correct), recent=recent, levels=levels, since_lesson=since)
+        allowed = self.prefs().levels
+        if mastered(n, recent, levels, allowed):
+            return self._update(skill_id, stage="done", **fields)
+        if is_struggling(recent) and cur.lessons < MAX_LESSONS and (cur.lessons == 0 or since >= LESSON_GAP):
+            return self._update(skill_id, stage="learn", **fields)
+        return self._update(skill_id, level=next_level(fast_track=cur.fast_track, recent=recent, levels=levels, allowed=allowed), **fields)
 
-    def record_check(self, skill_id: str, *, correct: int, n: int, passed: bool, review: str | None = None) -> Unit:
+    def finish_lesson(self, skill_id: str) -> Unit:
+        """The lesson is read: back to problems, one step easier, with a clean slate for the struggle rule."""
         cur = self.require_current(skill_id)
-        if cur.stage != "check":
-            raise NotAllowed("The mastery check isn't open for this unit yet.")
-        with connect(self._path) as conn:
-            conn.execute("INSERT INTO study_checks (skill_id, at, correct, n, passed, review) VALUES (?,?,?,?,?,?)",
-                         (skill_id, time.time(), correct, n, int(passed), review))
-        if passed:
-            return self._update(skill_id, stage="done", best_check=max(correct, cur.best_check or 0))
-        if cur.fast_track:   # they were not as strong as their numbers said: teach it properly
-            return self._update(skill_id, stage="learn", fast_track=0, check_fails=cur.check_fails + 1)
-        return self._update(skill_id, stage="practice", check_fails=cur.check_fails + 1, practice_n=0, practice_right=0, recent=())
+        if cur.stage != "learn":
+            raise NotAllowed("There's no lesson to finish right now.")
+        here = cur.levels[-1] if cur.levels else "medium"
+        return self._update(
+            skill_id, stage="practice", lessons=cur.lessons + 1, since_lesson=0, recent=(), levels=(),
+            level=next_level(fast_track=False, recent=(), levels=(), after_lesson=here, allowed=self.prefs().levels),
+        )
 
     def defer(self, skill_id: str) -> Unit:
         """Set a stuck unit aside to the end of the plan. Anything else is refused: no skipping."""
@@ -324,13 +508,9 @@ class StudyStore:
             for position, sid in enumerate(rest):
                 conn.execute("UPDATE study_units SET position=? WHERE skill_id=?", (position, sid))
         return self._update(
-            skill_id, stage="practice", check_fails=0, practice_n=0, practice_right=0, recent=(), defers=cur.defers + 1,
+            skill_id, stage="practice", practice_n=0, practice_right=0, recent=(), levels=(), level=clamp_level("easy", self.prefs().levels), lessons=0,
+            since_lesson=0, defers=cur.defers + 1,
         )
-
-    def checks(self, skill_id: str) -> list[dict]:
-        with connect(self._path) as conn:
-            rows = conn.execute("SELECT at, correct, n, passed, review FROM study_checks WHERE skill_id=? ORDER BY id", (skill_id,))
-            return [{"at": r["at"], "correct": r["correct"], "n": r["n"], "passed": bool(r["passed"]), "review": r["review"]} for r in rows]
 
     # predicted score over time
     def log_score(self, total: int, rw: int, math: int, *, n_used: int) -> None:

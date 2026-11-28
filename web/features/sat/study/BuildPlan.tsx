@@ -29,13 +29,12 @@ export function BuildPlan({ state, onBuilt }: { state: StudyState; onBuilt: (nex
       <div className="space-y-2">
         <h1 className="text-xl font-semibold">Your study plan</h1>
         <p className="text-[15px]">
-          Your tutor reads your results and builds a course: one skill at a time, weakest first. Each unit is a short lesson,
-          guided practice with the tutor, then a mastery check. Pass the check to unlock the next unit.
+          Your tutor reads your results and lists the areas you need to work on, weakest first. Then it gives you practice problems from your question banks in those areas, picking the path and the difficulty as you go.
         </p>
         <p className="text-[15px]">
-          Your tutor sets the order and you follow it. You can&apos;t skip ahead, but if you get stuck on a unit your tutor
-          will let you set it aside and come back to it.
+          Every problem shows you the right answer afterwards, and a wrong one is walked through step by step. You start with a problem, not a lesson. If you struggle, your tutor stops to teach the idea.
         </p>
+        <p className="text-[15px]">You can also tell your tutor how you want to study, for example that you have a test soon and only want hard problems.</p>
       </div>
       {error && (
         <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm">

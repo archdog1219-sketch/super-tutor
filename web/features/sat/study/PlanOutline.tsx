@@ -3,11 +3,11 @@
 import React from 'react'
 import type { StudyOutlineItem } from '../types'
 
-/** Every unit in the plan, in order. Read-only: your tutor decides what is next. */
+/** Every area in the plan, in order. Read-only: your tutor decides what is next. */
 export function PlanOutline({ units }: { units: StudyOutlineItem[] }) {
   return (
     <details className="rounded border bg-[var(--card)] px-5 py-3">
-      <summary className="cursor-pointer text-sm font-semibold">Your whole plan, in order</summary>
+      <summary className="cursor-pointer text-sm font-semibold">The areas in your plan</summary>
       <ol className="m-0 mt-3 list-none space-y-1.5 p-0">
         {units.map((u, i) => (
           <li
