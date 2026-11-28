@@ -10,6 +10,7 @@ from typing import Any
 
 from supertutor import llm as sat_llm
 from supertutor.attempts import AttemptStore
+from supertutor.coach import CoachStore
 from supertutor.bank import BankStore
 from supertutor.db import sat_db_path
 from supertutor.explain import ExplanationService
@@ -36,6 +37,7 @@ class SatServices:
     mistakes: MistakeStore
     study: StudyStore
     lessons: LessonService
+    coach: CoachStore
 
 
 def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
@@ -57,4 +59,5 @@ def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
         mistakes=MistakeStore(db_path, SAT_PACK),
         study=StudyStore(db_path),
         lessons=LessonService(db_path, llm=llm),
+        coach=CoachStore(db_path),
     )

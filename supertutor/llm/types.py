@@ -23,6 +23,7 @@ class Task(StrEnum):
     LESSON = "lesson"
     REVIEW = "review"
     TIPS = "tips"
+    COACH = "coach"
 
 
 #: Which model tier each job needs. Small and frequent jobs use the fast tier so a student's quota or bill lasts.
@@ -34,6 +35,7 @@ TASK_TIERS: dict[Task, Tier] = {
     Task.LESSON: "balanced",
     Task.REVIEW: "balanced",
     Task.TIPS: "fast",
+    Task.COACH: "balanced",
     Task.DIAGRAM: "balanced",
     Task.IMPORT_VISION: "balanced",
     Task.PLAN: "deep",

@@ -28,6 +28,7 @@ _FAKE_REPLIES: dict[Task, str] = {
     Task.PLAN: json.dumps({"summary": "Start with circles.", "focus": [
         {"skill_id": "circles", "reason": "Placeholder plan used in tests", "target_questions": 5}]}),
     Task.TIPS: json.dumps({"reply": "Got it.", "difficulty": ["hard"], "section": None, "areas": [], "max_units": None, "reset": False}),
+    Task.COACH: json.dumps({"reply": "Here is what your numbers show.", "actions": []}),
     Task.PDF_PARSE: json.dumps([_FAKE_QUESTION]),
     Task.IMPORT_VISION: json.dumps([_FAKE_QUESTION]),
 }

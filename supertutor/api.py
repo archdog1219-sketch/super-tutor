@@ -29,10 +29,11 @@ from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, cour
 from supertutor.predict import predict
 from supertutor.quiz import build_quiz, pass_mark
 from supertutor.study import (
-    LEVELS, MASTER_RIGHT, MASTER_WINDOW, MIN_ATTEMPTS_FOR_PLAN, NotAllowed, Prefs, Unit, apply_prefs, build_plan, order_skills,
+    LEVELS, MIN_ATTEMPTS_FOR_PLAN, DEFAULT_RULES, NotAllowed, Prefs, Rules, Unit, apply_prefs, build_plan, order_skills,
     read_tips,
 )
 from supertutor.mistakes import REASONS
+from supertutor.coach import Coach
 from supertutor.timing import average_seconds_by_skill, timing_report
 from supertutor.style import STYLES
 from supertutor.llm import DeepNotConfirmed, LlmUnavailable
@@ -684,6 +685,7 @@ class ExplainBody(BaseModel):
 @router.post("/practice/explain")
 async def practice_explain(body: ExplainBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
+    services.coach.record_ask("explain", q.id, q.skill_id)
     try:
         picture = services.bank.get_image(q.id, "question") if q.question_image else None
         out = await services.explanations.explain(
@@ -718,6 +720,7 @@ class ChatBody(BaseModel):
 @router.post("/practice/chat")
 async def practice_chat(body: ChatBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
+    services.coach.record_ask("question_chat", q.id, q.skill_id, body.message)
     try:
         picture = services.bank.get_image(q.id, "question") if q.question_image else None
         out = await services.explanations.chat(
@@ -757,6 +760,40 @@ async def timing(services: SatServices = Services):
     return timing_report(services.attempts.all(), SAT_PACK, lambda ref: levels.get(ref))
 
 
+class CoachBody(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("message")
+    @classmethod
+    def _not_blank(cls, v):
+        if not v.strip():
+            raise ValueError("blank")
+        return v.strip()
+
+
+def _coach_state(services: SatServices) -> dict:
+    rules = services.study.rules()
+    return {"log": services.coach.log(), "rules": {**rules.to_dict(), "summary": rules.describe(), "default": rules == DEFAULT_RULES}}
+
+
+@router.get("/coach")
+async def coach_state(services: SatServices = Services):
+    return _coach_state(services)
+
+
+@router.post("/coach/chat")
+async def coach_chat(body: CoachBody, services: SatServices = Services):
+    """Talk to the tutor about your progress. It sees your real stats and can change how the study plan works."""
+    out = await Coach(services).chat(body.message)
+    return {**out, **_coach_state(services)}
+
+
+@router.post("/coach/rules/reset")
+async def coach_rules_reset(services: SatServices = Services):
+    services.study.set_rules(DEFAULT_RULES)
+    return _coach_state(services)
+
+
 @router.get("/predict")
 async def predict_score(services: SatServices = Services):
     out = _prediction_view(services, log=True)
@@ -764,13 +801,14 @@ async def predict_score(services: SatServices = Services):
     return out
 
 
-def _unit_view(unit: Unit) -> dict:
+def _unit_view(unit: Unit, rules: "Rules | None" = None) -> dict:
+    rules = rules or DEFAULT_RULES
     skill = SAT_PACK.skill(unit.skill_id)
     return {
         "skill_id": unit.skill_id, "name": skill.name, "domain": _domain_name(unit.skill_id), "section": _section(unit.skill_id),
         "reason": unit.reason, "stage": unit.stage, "fast_track": unit.fast_track, "defers": unit.defers,
         "practice": {"n": unit.practice_n, "right": unit.practice_right, "recent": list(unit.recent), "levels": list(unit.levels),
-                     "window": MASTER_WINDOW, "needed": MASTER_RIGHT, "next_level": unit.level},
+                     "window": rules.window, "needed": rules.right, "next_level": unit.level},
         "lessons": unit.lessons, "stuck": unit.stuck, "can_defer": unit.stuck,
     }
 
@@ -789,7 +827,7 @@ def _study_state(services: SatServices) -> dict:
         "has_plan": bool(units), "summary": services.study.summary(), "ai": services.study.built_with_ai(),
         "done": done, "total": len(units), "percent": round(100 * done / len(units)) if units else 0,
         "finished": bool(units) and current is None,
-        "current": _unit_view(current) if current else None,
+        "current": _unit_view(current, services.study.rules()) if current else None,
         "units": [
             {"skill_id": u.skill_id, "name": SAT_PACK.skill(u.skill_id).name, "domain": _domain_name(u.skill_id),
              "section": _section(u.skill_id), "reason": u.reason, "fast_track": u.fast_track, "defers": u.defers,
@@ -797,6 +835,7 @@ def _study_state(services: SatServices) -> dict:
             for u in units
         ],
         "tips": {"prefs": _prefs_view(services.study.prefs()), "log": services.study.tips_log()},
+        "rules": {**services.study.rules().to_dict(), "summary": services.study.rules().describe(), "default": services.study.rules() == DEFAULT_RULES},
         "prediction": _prediction_view(services),
     }
 
@@ -919,7 +958,7 @@ async def study_answer(body: StudyAnswerBody, services: SatServices = Services):
     after = services.study.record_practice(unit.skill_id, correct, services.bank.difficulties().get(q.id))
     return {
         "attempt_id": attempt.dedupe_key, "correct": correct, "correct_answer": q.key,
-        "rationale_text": q.rationale_text, "rationale_image": q.rationale_image, "unit": _unit_view(after),
+        "rationale_text": q.rationale_text, "rationale_image": q.rationale_image, "unit": _unit_view(after, services.study.rules()),
     }
 
 
