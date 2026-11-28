@@ -3,6 +3,7 @@
 import React, { useRef, useState, type ReactNode } from 'react'
 import { bankImageUrl, bankPartUrl } from '../api'
 import { SatMath } from '../SatMath'
+import { TrimmedImage } from './TrimmedImage'
 import { useHighlighter } from '../tools/useHighlighter'
 import type { PublicQuestion } from '../types'
 
@@ -47,7 +48,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
   // One row per answer: the whole row is the click target, and a crossed-out answer is struck through end to end.
   const choices = (
     <fieldset
-      className={isImage && !rowsFromPicture ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'space-y-2'}
+      className={isImage && !rowsFromPicture ? 'grid grid-cols-2 gap-2' : 'space-y-2'}
       disabled={disabled}
     >
       <legend className="sr-only">Answer choices</legend>
@@ -85,12 +86,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
                 {choice.label}
               </span>
               {rowsFromPicture ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={bankPartUrl(question.id, part)}
-                  alt={`Choice ${choice.label}`}
-                  className="max-w-full"
-                />
+                <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} maxScale={3} className="!bg-transparent" /></div>
               ) : (
                 choice.text_latex && <SatMath text={choice.text_latex} className="[&_p]:my-0" />
               )}
@@ -196,27 +192,28 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         {toolbarExtra}
       </div>
 
-      {isImage ? (
-        <div ref={body} className="space-y-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={rowsFromPicture ? bankPartUrl(question.id, 'stem') : bankImageUrl(question.id, 'question')}
-            alt="Question"
-            className="max-w-full rounded-md border bg-white"
-          />
-          <div className={rowsFromPicture ? 'max-w-3xl' : 'max-w-xl'}>{answerArea}</div>
-        </div>
-      ) : (
-        <div ref={body} className="grid gap-6 md:grid-cols-2 md:divide-x md:[&>*:last-child]:pl-6">
-          <div className="space-y-3">
-            {passage ? <SatMath text={passage} className="text-base leading-relaxed" /> : stem}
-          </div>
-          <div className="space-y-4">
-            {passage && stem}
-            {answerArea}
-          </div>
-        </div>
-      )}
+      {/* Like the real test: the question on the left, the answers on the right, a line between. */}
+      <div ref={body} data-testid="split" className={`grid overflow-hidden rounded-lg border bg-[var(--card,transparent)] ${isImage ? 'md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'md:grid-cols-2'}`}>
+        {isImage ? (
+          <>
+            <div className="p-5">
+              <TrimmedImage src={rowsFromPicture ? bankPartUrl(question.id, 'stem') : bankImageUrl(question.id, 'question')} alt="Question" />
+            </div>
+            <div className="space-y-3 border-t p-5 md:border-l md:border-t-0">
+              <p className="text-sm font-medium text-[var(--muted-foreground,#6b7280)]">{question.kind === 'mcq' ? 'Choose the best answer' : 'Type your answer'}</p>
+              {answerArea}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="space-y-3 p-5">{passage ? <SatMath text={passage} className="text-base leading-relaxed" /> : stem}</div>
+            <div className="space-y-4 border-t p-5 md:border-l md:border-t-0">
+              {passage && stem}
+              {answerArea}
+            </div>
+          </>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
