@@ -74,3 +74,14 @@ it('falls back to the whole picture with letter tiles when it cannot be split', 
   expect(screen.queryByAltText('Choice A')).toBeNull()
   expect(screen.getAllByRole('radio')).toHaveLength(4)
 })
+
+it('puts the question on one side and the answers on the other, like the real test', () => {
+  const q = { id: 'x1', skill_id: 'circles', kind: 'mcq', difficulty: 'easy', stem_latex: 'What is $x$?', image: true, choice_images: true, choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: '' })) } as never
+  render(<QuestionCard question={q} onSubmit={() => undefined} />)
+  const split = screen.getByTestId('split')
+  expect(split.className).toContain('md:grid-cols-')
+  const [left, right] = Array.from(split.children) as HTMLElement[]
+  expect(left.querySelector('img[alt="Question"]')).not.toBeNull()
+  expect(right.querySelector('input[type="radio"]')).not.toBeNull()
+  expect(left.querySelector('input[type="radio"]')).toBeNull()
+})
