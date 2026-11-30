@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field
 
 from supertutor import paths
 from supertutor.llm import client as llm_client
+from supertutor.llm import helper as helper_mod
 from supertutor.llm.secrets import ENV_NAMES, InvalidKey, SecretStore, redact
-from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for, save_settings, settings_exist
+from supertutor.llm.settings import PROVIDERS, HelperConfig, LlmSettings, load_settings, model_for, save_settings, settings_exist
 from supertutor.llm.status import check_claude_code, check_subscription
 from supertutor.llm.types import TIERS, DeepNotConfirmed, LlmUnavailable, Task
 
@@ -58,6 +59,7 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
         "recommended": found[0] if found else None,
         "provider": settings.provider,
         "pin_tier": settings.pin_tier,
+        "helper": {"base_url": settings.helper.base_url, "model": settings.helper.model, "key": secrets.status("helper")} if settings.helper else None,
         "providers": [
             {
                 "id": info.id, "label": info.label, "needs_key": info.needs_key, "key_help": info.key_help,
@@ -88,6 +90,8 @@ class SettingsBody(BaseModel):
     models: dict[str, dict[str, str]] | None = None
     pin_tier: str | None = None
     clear_pin: bool = False
+    helper: HelperConfig | None = None
+    clear_helper: bool = False
 
 
 @router.put("")
@@ -103,6 +107,11 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
         settings.pin_tier = body.pin_tier  # type: ignore[assignment]
     if body.clear_pin:
         settings.pin_tier = None
+    if body.helper is not None:
+        settings.helper = HelperConfig(base_url=body.helper.base_url.strip(), model=body.helper.model.strip())
+    if body.clear_helper:
+        settings.helper = None
+        secrets.delete("helper")
     for provider, tiers in (body.models or {}).items():
         if provider not in PROVIDERS:
             raise _error(422, "unknown_provider", "That AI service isn't one of the choices.")
@@ -139,6 +148,34 @@ async def delete_key(provider: str, secrets: SecretStore = Depends(get_secrets))
         raise _error(422, "no_key_needed", "That choice doesn't use an API key.")
     secrets.delete(provider)
     return secrets.status(provider)
+
+
+@router.get("/helper/presets")
+async def helper_presets():
+    return {"presets": helper_mod.PRESETS}
+
+
+@router.get("/plan-status")
+async def plan_status():
+    """Is the student's AI plan out, and is a free helper standing in?"""
+    return {"limit_active": helper_mod.limit_active(), "seconds_left": helper_mod.seconds_left(), "helper_set": load_settings().helper is not None}
+
+
+class HelperTestBody(BaseModel):
+    base_url: str
+    model: str
+
+
+@router.post("/helper/test")
+async def helper_test(body: HelperTestBody, secrets: SecretStore = Depends(get_secrets), http: httpx.AsyncClient = Depends(get_http)):
+    """One tiny request to find out whether the helper works. Saves nothing."""
+    try:
+        done = await helper_mod.call_helper(http, body.base_url, body.model, secrets.get("helper") or "", "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}])
+    except helper_mod.HelperError as exc:
+        raise _error(502, "helper_failed", str(exc)) from exc
+    finally:
+        await http.aclose()
+    return {"ok": True, "model": done.model}
 
 
 class TestBody(BaseModel):

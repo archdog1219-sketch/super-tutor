@@ -141,7 +141,21 @@ export interface ProviderInfo {
   models: Record<Tier, string>
   key: KeyStatus
 }
+export interface HelperPreset {
+  id: string
+  label: string
+  base_url: string
+  model: string
+  needs_key: boolean
+  help: string
+}
+export interface HelperView {
+  base_url: string
+  model: string
+  key: { set: boolean; source: string | null; hint: string | null }
+}
 export interface LlmView {
+  helper?: HelperView | null
   /** What is already on this computer: a signed-in Claude Code, and any saved API keys. */
   found: ProviderId[]
   recommended: ProviderId | null

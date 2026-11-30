@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from supertutor.llm import helper as helper_mod
 from supertutor.llm import providers
 from supertutor.llm.secrets import SecretStore
 from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for
@@ -43,7 +44,7 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
-async def complete(
+async def _complete_main(
     task: Task,
     system: str,
     messages: list[dict[str, Any]],
@@ -66,6 +67,8 @@ async def complete(
         _log(usage, task, done)
         return done
 
+    if (settings.helper and task in helper_mod.HELPER_TASKS and not images) and (done := await _via_helper(settings, secrets, http, task, system, messages, usage)):
+        return done
     provider = settings.provider
     info = PROVIDERS[provider]
     model = model_for(settings, tier)
@@ -101,3 +104,55 @@ def _log(usage: Any, task: Task, done: Completion) -> None:
 
         usage = UsageLog(paths.db_path())
     usage.add(task.value, done.model, done.input_tokens or 0, done.output_tokens or 0)
+
+
+async def _via_helper(settings: LlmSettings, secrets: SecretStore | None, http: httpx.AsyncClient | None, task: Task, system: str, messages: list[dict[str, Any]], usage: Any) -> Completion | None:
+    """Ask the helper model. None means it could not answer, so the caller should use the main model."""
+    cfg = settings.helper
+    if not cfg or not cfg.base_url.strip() or not cfg.model.strip():
+        return None
+    from supertutor import paths
+
+    key = (secrets or SecretStore(paths.data_dir())).get("helper") or ""
+    owned = http is None
+    client = http or httpx.AsyncClient(timeout=45)
+    try:
+        done = await helper_mod.call_helper(client, cfg.base_url, cfg.model, key, system, messages)
+    except helper_mod.HelperError:
+        return None
+    finally:
+        if owned:
+            await client.aclose()
+    done.model = "helper:" + done.model
+    done.input_tokens = done.input_tokens or _estimate_tokens(system + "".join(str(m["content"]) for m in messages))
+    done.output_tokens = done.output_tokens or _estimate_tokens(done.text)
+    _log(usage, task, done)
+    return done
+
+
+async def complete(
+    task: Task,
+    system: str,
+    messages: list[dict[str, Any]],
+    *,
+    images: list[bytes] | None = None,
+    confirmed: bool = False,
+    settings: LlmSettings | None = None,
+    secrets: SecretStore | None = None,
+    usage: Any = None,
+    http: httpx.AsyncClient | None = None,
+    claude_runner: providers.Runner | None = None,
+) -> Completion:
+    """Ask the AI. When the student's plan has run out and a helper is set up, the helper answers instead."""
+    settings = settings or load_settings()
+    can_fall_back = bool(settings.helper and not images and os.environ.get("SUPERTUTOR_FAKE_LLM") != "1")
+    if can_fall_back and helper_mod.limit_active() and (done := await _via_helper(settings, secrets, http, task, system, messages, usage)):
+        return done
+    try:
+        return await _complete_main(task, system, messages, images=images, confirmed=confirmed, settings=settings, secrets=secrets, usage=usage, http=http, claude_runner=claude_runner)
+    except LlmUnavailable as exc:
+        if can_fall_back and exc.reason in ("usage_limit", "rate_limited"):
+            helper_mod.mark_limit()
+            if done := await _via_helper(settings, secrets, http, task, system, messages, usage):
+                return done
+        raise

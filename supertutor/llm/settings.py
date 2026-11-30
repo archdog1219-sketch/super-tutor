@@ -57,7 +57,15 @@ PROVIDERS: dict[str, ProviderInfo] = {
 DEFAULT_PROVIDER = "claude_code"
 
 
+class HelperConfig(BaseModel):
+    """A free or local OpenAI-compatible model for quick jobs. Its key is kept in the secret store, never here."""
+
+    base_url: str
+    model: str
+
+
 class LlmSettings(BaseModel):
+    helper: HelperConfig | None = None
     provider: str = DEFAULT_PROVIDER
     #: Per-provider overrides of the default model for a tier.
     models: dict[str, dict[str, str]] = {}
