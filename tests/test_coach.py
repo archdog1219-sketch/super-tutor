@@ -153,3 +153,20 @@ def test_the_chat_needs_a_message_and_a_clear_button_restores_the_default_rules(
     services.study.set_rules(Rules(2, 3, 2, 0))
     got = client.post("/api/coach/rules/reset").json()
     assert got["rules"]["default"] is True and services.study.rules() == DEFAULT_RULES
+
+
+def test_the_exact_request_math_plan_hard_geometry_and_the_questions_that_take_longest_is_carried_out(env):
+    client, services, _ = env
+    from supertutor.pack import SAT_PACK as pack
+
+    services.bank.add_many([q(f"{sk.id}-q", sk.id) for d in pack.domains for sk in d.skills])
+    snap = snapshot(services)
+    ids = {a["id"]: a for a in snap["areas"]}
+    assert "geometry-and-trigonometry" in ids and any(s["id"] == "circles" for s in ids["geometry-and-trigonometry"]["skills"])   # the tutor can see the ids
+    services.attempts.add_many([att("right-triangles-and-trigonometry", True, seconds=209) for _ in range(3)] + [att("area-and-volume", True, seconds=137) for _ in range(3)] + [att("circles", True, seconds=60) for _ in range(3)])
+    done = apply_actions(services, [{"type": "set_prefs", "section": "math", "areas": ["geometry-and-trigonometry"], "difficulty": ["hard"], "slow_first": True}])
+    assert done and "longest first" in done[0]
+    prefs = services.study.prefs()
+    assert prefs.section == "math" and prefs.areas == ("geometry-and-trigonometry",) and prefs.levels == ("hard",) and prefs.slow_first
+    plan = [u.skill_id for u in services.study.units()]
+    assert plan[:3] == ["right-triangles-and-trigonometry", "area-and-volume", "circles"] and set(plan) <= {"right-triangles-and-trigonometry", "area-and-volume", "circles", "lines-angles-and-triangles"}

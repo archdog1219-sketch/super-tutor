@@ -100,6 +100,7 @@ def snapshot(services) -> dict[str, Any]:
     asks = [{"skill": _skill_name(sid), "times": n} for sid, n in services.coach.asked_about()]
     mine = [m["text"] for m in services.coach.log(40) if m["role"] == "student"][-6:]
     return {
+        "areas": [{"id": d.id, "name": d.name, "section": d.section, "skills": [{"id": sk.id, "name": sk.name} for sk in d.skills]} for d in SAT_PACK.domains],
         "answers": total, "accuracy": round(right / total, 2) if total else None,
         "weakest": weakest, "strongest": strongest, "recent_misses": misses, "why_you_miss": tagged.get("by_reason", {}),
         "pace": {"avg_seconds": timing["avg"], "test_allows": {k: round(v) for k, v in timing["pace"].items()}, "slowest": [{"skill": r["name"], "avg_seconds": r["avg"]} for r in timing["slowest"]]},
@@ -125,7 +126,8 @@ def _int(value: Any) -> int | None:
 
 
 def _rebuild(services, prefs: Prefs) -> int:
-    units = apply_prefs(order_skills(SAT_PACK, _skill_map(services), services.bank.counts_by_skill(), None), SAT_PACK, prefs)
+    units = apply_prefs(order_skills(SAT_PACK, _skill_map(services), services.bank.counts_by_skill(), None), SAT_PACK, prefs,
+                        average_seconds_by_skill(services.attempts.all()))
     if units:
         services.study.save_plan(units, summary=f"Built for you: {prefs.describe()}." if not prefs.empty else "", ai=False)
     return len(units)
@@ -152,7 +154,10 @@ def apply_actions(services, actions: list[Any]) -> list[str]:
                 changes.append(f"Study plan rule: finish an area with {new.describe()} (was {old.describe()}).")
         elif kind == "set_prefs":
             old = services.study.prefs()
-            prefs = merge_prefs(old, {"difficulty": action.get("difficulty"), "section": action.get("section"), "areas": action.get("areas"), "max_units": _int(action.get("max_units"))})
+            prefs = merge_prefs(old, {
+                "difficulty": action.get("difficulty"), "section": action.get("section"), "areas": action.get("areas"), "skills": action.get("skills"),
+                "slow_first": action.get("slow_first") is True, "slow_only": action.get("slow_only") is True, "max_units": _int(action.get("max_units")),
+            })
             if prefs == old:
                 continue
             if _rebuild(services, prefs):
@@ -215,7 +220,12 @@ COACH_SYSTEM = (
     '{"type":"set_rules","right":int,"window":int,"min_n":int,"hard_min":int} (finish a unit when `right` of the last `window` '
     "answers are right after at least `min_n` answers, `hard_min` of them medium or hard; normal is 4 of 5, 5 answers, 3; for a "
     'student short on time suggest 3 of 4, 3 answers, 2); {"type":"set_prefs","difficulty":["easy"|"medium"|"hard"],"section":"math"|"rw"|null,'
-    '"areas":[domain ids],"max_units":int}; {"type":"reset_plan"}. Reply with ONLY JSON: {"reply": "...", "actions": [...]}.'
+    '"areas":[area ids],"skills":[skill ids],"slow_first":bool,"slow_only":bool,"max_units":int}; {"type":"reset_plan"}. '
+    'The data lists every area and skill with its id under "areas": use those exact ids ("geometry-and-trigonometry" is an area; "circles" is a skill). '
+    '"slow_first" puts the kinds of question that take the student longest first and "slow_only" keeps only the kinds that take longer than the test '
+    "allows; use them when they ask for time-consuming questions. A request can combine several (for example: section math, areas geometry, "
+    'difficulty hard, slow_first true). Do everything the student asked in ONE set_prefs action, and say plainly in the reply what you did. '
+    'Reply with ONLY JSON: {"reply": "...", "actions": [...]}.'
 )
 
 

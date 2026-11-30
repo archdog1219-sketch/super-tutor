@@ -926,7 +926,7 @@ async def study_plan(body: StudyPlanBody, services: SatServices = Services):
         raise _model_errors(exc) from exc
     if not built.units:
         raise _error(404, "bank_empty", "No questions yet. Add some in the Question bank.")
-    units = apply_prefs(built.units, SAT_PACK, services.study.prefs())
+    units = apply_prefs(built.units, SAT_PACK, services.study.prefs(), average_seconds_by_skill(services.attempts.all()))
     if not units:
         raise _error(404, "bank_empty", "Nothing in the question bank matches your instructions. Clear them and try again.")
     services.study.save_plan(units, summary=built.summary, ai=built.ai)
@@ -1033,7 +1033,7 @@ async def study_tips(body: TipsBody, services: SatServices = Services):
         raise _error(409, "not_enough_data", "Your tutor needs a few results first. Take the diagnostic or add results from a practice test.")
     prefs, reply = await read_tips(body.message.strip(), SAT_PACK, services.study.prefs(), llm=services.llm)
     skill_map, counts = _skill_map(services), services.bank.counts_by_skill()
-    units = apply_prefs(order_skills(SAT_PACK, skill_map, counts, None), SAT_PACK, prefs)
+    units = apply_prefs(order_skills(SAT_PACK, skill_map, counts, None), SAT_PACK, prefs, average_seconds_by_skill(services.attempts.all()))
     if not units:
         reply = "I couldn't find any questions in the bank that match that, so your plan stays as it was."
     else:
