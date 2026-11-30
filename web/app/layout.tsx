@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Public_Sans, Source_Serif_4 } from 'next/font/google'
 import { AppBar } from '@/components/AppBar'
+import { PlanBanner } from '@/features/sat/PlanBanner'
 import { Mascot } from '@/components/Mascot'
 import './globals.css'
 
@@ -17,7 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <AppBar />
         <Mascot />
         <main className="paper min-h-[calc(100vh-52px)]">
-          <div className="mx-auto w-full max-w-[78rem] space-y-5 px-4 py-6 sm:px-8">{children}</div>
+          <div className="mx-auto w-full max-w-[78rem] space-y-5 px-4 py-6 sm:px-8"><PlanBanner />{children}</div>
         </main>
       </body>
     </html>

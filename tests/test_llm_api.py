@@ -188,3 +188,39 @@ def test_chatgpt_and_grok_subscriptions_are_choices_with_their_sign_in_status(en
     assert "chatgpt_cli" in data["found"] and "grok_cli" not in data["found"]
     assert client.put("/api/llm", json={"provider": "chatgpt_cli"}).json()["provider"] == "chatgpt_cli"
     assert client.put("/api/llm/key", json={"provider": "grok_cli", "key": KEY}).status_code == 422     # subscriptions use no key
+
+
+# ---- helper model --------------------------------------------------------------------------------------------
+
+def test_helper_is_saved_with_its_key_kept_out_of_the_settings_and_the_page(env):
+    client, secrets, _ = env
+    r = client.put("/api/llm", json={"helper": {"base_url": "http://localhost:11434/v1", "model": "gemma3:4b"}})
+    assert r.json()["helper"]["model"] == "gemma3:4b"
+    assert client.put("/api/llm/key", json={"provider": "helper", "key": KEY}).status_code == 200
+    got = client.get("/api/llm").json()["helper"]
+    assert got["key"]["set"] is True and KEY not in json.dumps(client.get("/api/llm").json())
+    assert KEY not in llm_settings._path().read_text()
+    client.put("/api/llm", json={"clear_helper": True})
+    assert client.get("/api/llm").json()["helper"] is None and secrets.get("helper") is None
+
+
+def test_helper_presets_and_connection_test(env):
+    client, _, holder = env
+    assert {"ollama", "gemini", "groq", "nvidia"} <= {p["id"] for p in client.get("/api/llm/helper/presets").json()["presets"]}
+    holder["handler"] = lambda req: httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}], "model": "gemma3"})
+    assert client.post("/api/llm/helper/test", json={"base_url": "http://x/v1", "model": "m"}).json() == {"ok": True, "model": "gemma3"}
+    holder["handler"] = lambda req: httpx.Response(500, text="down")
+    r = client.post("/api/llm/helper/test", json={"base_url": "http://x/v1", "model": "m"})
+    assert r.status_code == 502 and "error" in r.json()["detail"]["hint"]
+
+
+def test_plan_status_reports_a_limit(env):
+    from supertutor.llm import helper
+
+    client, *_ = env
+    helper.clear()
+    assert client.get("/api/llm/plan-status").json()["limit_active"] is False
+    helper.mark_limit()
+    got = client.get("/api/llm/plan-status").json()
+    helper.clear()
+    assert got["limit_active"] is True and got["seconds_left"] > 0

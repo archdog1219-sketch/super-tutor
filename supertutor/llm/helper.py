@@ -1,0 +1,88 @@
+"""A free or local helper model for the quick jobs, and the stand-in when the student's plan runs out.
+
+Any OpenAI-compatible server works: Ollama on this computer, a free Gemini, Groq or NVIDIA key, or OpenRouter. Hints, short
+explanations and tips go to the helper first; when the main plan reports a usage limit, everything text-only goes to it for a
+while. If the helper itself fails, the main model answers (or the original error is shown), so the student is never worse off.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import httpx
+
+from supertutor.llm.secrets import redact
+from supertutor.llm.types import Completion, LlmUnavailable, Task
+
+#: Short, frequent jobs a small model does well.
+HELPER_TASKS = frozenset({Task.HINT, Task.EXPLAIN, Task.TIPS})
+
+PRESETS: list[dict[str, Any]] = [
+    {"id": "ollama", "label": "Ollama, on this computer (free, private, works offline)", "base_url": "http://localhost:11434/v1", "model": "gemma3:4b", "needs_key": False,
+     "help": "Install Ollama (ollama.com), then run: ollama pull gemma3:4b"},
+    {"id": "gemini", "label": "Google Gemini (free key)", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.5-flash-lite", "needs_key": True,
+     "help": "Get a free key at aistudio.google.com. The free tier has daily limits."},
+    {"id": "groq", "label": "Groq (free tier, very fast)", "base_url": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b", "needs_key": True,
+     "help": "Get a free key at console.groq.com. The free tier has per-minute and daily limits, and the model list changes."},
+    {"id": "nvidia", "label": "NVIDIA NIM (free tier, includes Kimi and other open models)", "base_url": "https://integrate.api.nvidia.com/v1", "model": "moonshotai/kimi-k2-instruct", "needs_key": True,
+     "help": "Get a free key at build.nvidia.com. Check the model list there, since names change."},
+    {"id": "openrouter", "label": "OpenRouter (some free models)", "base_url": "https://openrouter.ai/api/v1", "model": "", "needs_key": True,
+     "help": "Get a key at openrouter.ai and pick a model whose name ends in :free."},
+    {"id": "custom", "label": "Another OpenAI-compatible server", "base_url": "", "model": "", "needs_key": False, "help": "Any server that speaks the OpenAI chat API."},
+]
+
+COOLDOWN_SECONDS = 20 * 60
+_limit_until = 0.0
+_MARKERS = ("usage limit", "rate limit", "hit your limit", "reached its limit", "reached your limit", "quota", "too many requests", "credit balance", "out of credits", "limit reached")
+
+
+def looks_like_usage_limit(text: str) -> bool:
+    low = (text or "").lower()
+    return any(m in low for m in _MARKERS)
+
+
+def mark_limit(now: float | None = None) -> None:
+    global _limit_until
+    _limit_until = (now if now is not None else time.monotonic()) + COOLDOWN_SECONDS
+
+
+def limit_active(now: float | None = None) -> bool:
+    return (now if now is not None else time.monotonic()) < _limit_until
+
+
+def seconds_left(now: float | None = None) -> int:
+    return max(0, int(_limit_until - (now if now is not None else time.monotonic())))
+
+
+def clear() -> None:
+    global _limit_until
+    _limit_until = 0.0
+
+
+class HelperError(Exception):
+    """The helper could not answer. The message never contains the key."""
+
+
+async def call_helper(client: httpx.AsyncClient, base_url: str, model: str, key: str, system: str, messages: list[dict[str, Any]]) -> Completion:
+    url = base_url.rstrip("/") + "/chat/completions"
+    headers = {"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})}
+    payload = {"model": model, "messages": [{"role": "system", "content": system}, *[{"role": m["role"], "content": str(m["content"])} for m in messages]], "stream": False}
+    try:
+        response = await client.post(url, headers=headers, json=payload)
+    except httpx.HTTPError as exc:
+        raise HelperError("The helper model could not be reached.") from exc
+    if response.status_code >= 400:
+        raise HelperError(redact(f"The helper model answered with an error (HTTP {response.status_code}).", key))
+    try:
+        data = response.json()
+        text = str(data["choices"][0]["message"]["content"] or "").strip()
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise HelperError("The helper model sent a reply the app couldn't read.") from None
+    if not text:
+        raise HelperError("The helper model sent an empty reply.")
+    usage = data.get("usage") or {}
+    return Completion(text, str(data.get("model") or model), usage.get("prompt_tokens"), usage.get("completion_tokens"))
+
+
+__all__ = ["HELPER_TASKS", "PRESETS", "HelperError", "LlmUnavailable", "call_helper", "clear", "limit_active", "looks_like_usage_limit", "mark_limit", "seconds_left"]

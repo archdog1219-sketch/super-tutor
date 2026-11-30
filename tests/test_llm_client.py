@@ -164,3 +164,79 @@ async def test_chatgpt_and_grok_subscriptions_go_through_the_runner(tmp_path, pr
 
     out = await complete(Task.TUTOR_CHAT, "s", [{"role": "user", "content": "x"}], settings=LlmSettings(provider=provider), secrets=secrets(tmp_path), claude_runner=runner, usage=Usage())
     assert out.text.startswith("from ") and calls[0][0] == first_arg
+
+
+# ---- helper model and the plan running out -------------------------------------------------------------------
+
+import httpx as _httpx
+from supertutor.llm import helper as _helper
+from supertutor.llm.settings import HelperConfig as _HelperConfig, LlmSettings as _LlmSettings
+from supertutor.llm.types import LlmUnavailable as _Unavailable, Task as _Task
+
+
+def _helper_http(text="helper says hi", status=200):
+    return _httpx.AsyncClient(transport=_httpx.MockTransport(lambda r: _httpx.Response(status, json={"choices": [{"message": {"content": text}}], "model": "gemma3", "usage": {"prompt_tokens": 4, "completion_tokens": 3}})))
+
+
+class _Log:
+    def add(self, *a):
+        pass
+
+
+async def _plan_runs_out(*a, **k):
+    raise _Unavailable("usage_limit", "limit")
+
+
+@pytest.mark.asyncio
+async def test_quick_jobs_go_to_the_helper_and_hard_ones_do_not(monkeypatch):
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
+    _helper.clear()
+    settings = _LlmSettings(provider="claude_code", helper=_HelperConfig(base_url="http://x/v1", model="gemma3"))
+    from supertutor.llm import providers
+
+    async def plan(*a, **k):
+        from supertutor.llm.types import Completion
+
+        return Completion("from the plan", "haiku", 1, 1)
+
+    monkeypatch.setattr(providers, "call_claude_code", plan)
+    quick = await complete(_Task.HINT, "s", [{"role": "user", "content": "hi"}], settings=settings, http=_helper_http(), usage=_Log())
+    assert quick.text == "helper says hi" and quick.model == "helper:gemma3"
+    hard = await complete(_Task.COACH, "s", [{"role": "user", "content": "hi"}], settings=settings, http=_helper_http(), usage=_Log())
+    assert hard.text == "from the plan"
+
+
+@pytest.mark.asyncio
+async def test_when_the_plan_runs_out_the_helper_takes_over_and_stays_until_the_cooldown_ends(monkeypatch):
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
+    _helper.clear()
+    settings = _LlmSettings(provider="claude_code", helper=_HelperConfig(base_url="http://x/v1", model="gemma3"))
+    from supertutor.llm import providers
+
+    calls = []
+
+    async def plan(*a, **k):
+        calls.append(1)
+        raise _Unavailable("usage_limit", "limit")
+
+    monkeypatch.setattr(providers, "call_claude_code", plan)
+    out = await complete(_Task.COACH, "s", [{"role": "user", "content": "hi"}], settings=settings, http=_helper_http("study on"), usage=_Log())
+    assert out.text == "study on" and _helper.limit_active() and len(calls) == 1
+    again = await complete(_Task.COACH, "s", [{"role": "user", "content": "hi"}], settings=settings, http=_helper_http("still on"), usage=_Log())
+    assert again.text == "still on" and len(calls) == 1
+    _helper.clear()
+
+
+@pytest.mark.asyncio
+async def test_no_helper_means_the_limit_error_is_shown_and_pictures_never_go_to_it(monkeypatch):
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
+    _helper.clear()
+    from supertutor.llm import providers
+
+    monkeypatch.setattr(providers, "call_claude_code", _plan_runs_out)
+    with pytest.raises(_Unavailable):
+        await complete(_Task.COACH, "s", [{"role": "user", "content": "hi"}], settings=_LlmSettings(provider="claude_code"), usage=_Log())
+    with_helper = _LlmSettings(provider="claude_code", helper=_HelperConfig(base_url="http://x/v1", model="gemma3"))
+    with pytest.raises(_Unavailable):
+        await complete(_Task.IMPORT_VISION, "s", [{"role": "user", "content": "hi"}], images=[b"x"], settings=with_helper, http=_helper_http(), usage=_Log())
+    _helper.clear()
