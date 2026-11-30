@@ -143,7 +143,30 @@ async def complete(
     http: httpx.AsyncClient | None = None,
     claude_runner: providers.Runner | None = None,
 ) -> Completion:
-    """Ask the AI. When the student's plan has run out and a helper is set up, the helper answers instead."""
+    """Ask the AI. When the student's plan has run out and a helper is set up, the helper answers instead.
+
+    Nothing personal ever reaches the student: the prompt forbids it, and every reply is scrubbed of emails, home folders, keys and phone numbers."""
+    from supertutor.privacy import PRIVACY_RULE, scrub
+
+    system = f"{system}\n\n{PRIVACY_RULE}"
+    done = await _complete_with_fallback(task, system, messages, images=images, confirmed=confirmed, settings=settings, secrets=secrets, usage=usage, http=http, claude_runner=claude_runner)
+    done.text = scrub(done.text)
+    return done
+
+
+async def _complete_with_fallback(
+    task: Task,
+    system: str,
+    messages: list[dict[str, Any]],
+    *,
+    images: list[bytes] | None = None,
+    confirmed: bool = False,
+    settings: LlmSettings | None = None,
+    secrets: SecretStore | None = None,
+    usage: Any = None,
+    http: httpx.AsyncClient | None = None,
+    claude_runner: providers.Runner | None = None,
+) -> Completion:
     settings = settings or load_settings()
     can_fall_back = bool(settings.helper and not images and os.environ.get("SUPERTUTOR_FAKE_LLM") != "1")
     if can_fall_back and helper_mod.limit_active() and (done := await _via_helper(settings, secrets, http, task, system, messages, usage)):

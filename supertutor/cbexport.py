@@ -180,6 +180,80 @@ def split_passage(body: str, tops: list[float | None]) -> tuple[str | None, str]
     return "\n\n".join(paras[:-1]), paras[-1]
 
 
+# ---- underlined text ----------------------------------------------------------------------------------------------
+#
+# Many reading questions refer to "the underlined sentence" or "the underlined claim". The PDF draws the underline as a thin line under the
+# words, so the text layer alone loses it and the question cannot be answered. We find those lines, work out which characters sit on them, and
+# mark the run with sentinel characters that are turned into <u>...</u> once the text has been parsed.
+
+U_START, U_END = "\ue000", "\ue001"
+_SENTINELS = re.compile("[\ue000\ue001]")
+
+
+def _thin_lines(page: pdfium.PdfPage) -> list[tuple[float, float, float, float]]:
+    """Every thin horizontal stroke on the page as (left, bottom, right, top)."""
+    out = []
+    try:
+        for obj in page.get_objects():
+            if obj.type != pdfium_c.FPDF_PAGEOBJ_PATH:
+                continue
+            left, bottom, right, top = obj.get_bounds()
+            if top - bottom < 2.5 and right - left > 3:
+                out.append((left, bottom, right, top))
+    except Exception:  # noqa: BLE001 - a page whose drawing cannot be read simply has no underlines
+        return []
+    return out
+
+
+def _mark_underlines(page: "_Page") -> str:
+    """The page's text with each underlined run wrapped in sentinels. Only the question and its choices are marked, not the header table."""
+    raw, tp = page.raw, page.textpage
+    lines = _thin_lines(page.page)
+    if not lines:
+        return raw
+    first = re.search(r"\nQuestion\r?\n", raw)
+    start = first.end() if first else 0
+    last = re.search(r"\n(?:Correct Answer:|Rationale)", raw[start:])
+    stop = start + last.start() if last else len(raw)
+    mask = [False] * len(raw)
+    for i in range(start, stop):
+        if not raw[i].strip():
+            continue
+        try:
+            left, bottom, right, _top = tp.get_charbox(i)
+        except pdfium.PdfiumError:
+            continue
+        mid = (left + right) / 2
+        for l, b, r, t in lines:
+            if l - 0.6 <= mid <= r + 0.6 and bottom - 4 <= b and t <= bottom + 2.6:
+                mask[i] = True
+                break
+    for i in range(start + 1, stop - 1):  # a space between two underlined words is underlined too
+        if raw[i] == " " and mask[i - 1] and mask[i + 1]:
+            mask[i] = True
+    if not any(mask):
+        return raw
+    out: list[str] = []
+    open_run = False
+    for i, ch in enumerate(raw):
+        if open_run and (not mask[i] or ch in "\r\n"):
+            out.append(U_END)
+            open_run = False
+        if mask[i] and not open_run:
+            out.append(U_START)
+            open_run = True
+        out.append(ch)
+    if open_run:
+        out.append(U_END)
+    return "".join(out)
+
+
+def _underlined(text: str) -> str:
+    """Turn the sentinels into <u> tags, joining runs that were split by a line break."""
+    text = re.sub("\ue001(\\s*)\ue000", r"\1", text)
+    return text.replace(U_START, "<u>").replace(U_END, "</u>")
+
+
 # ---- page geometry and images ----------------------------------------------------------------------------------
 
 
@@ -319,19 +393,20 @@ def _build(fields: Fields, pages: list[_Page], source: str) -> tuple[BankQuestio
         tops: list[float | None] = []
         body_lines = [ln for ln in fields.body.split("\n") if ln.strip()]
         # Find each body line's vertical position on the first page so paragraphs can be told apart.
-        base = raw.find(body_lines[0]) if body_lines else -1
+        base = raw.find(_SENTINELS.sub("", body_lines[0])) if body_lines else -1
         cursor = max(base, 0)
         for line in body_lines:
+            line = _SENTINELS.sub("", line)
             at = raw.find(line, cursor)
             tops.append(pages[0].textpage.get_charbox(at, loose=True)[3] if at >= 0 else None)
             cursor = at + len(line) if at >= 0 else cursor
         passage_text, stem_text = split_passage(fields.body, tops)
-        passage = _md(passage_text) if passage_text else None
-        stem = _md(stem_text)
+        passage = _underlined(_md(passage_text)) if passage_text else None
+        stem = _underlined(_md(stem_text))
         if kind == "mcq":
             if sorted(fields.choices) != list("ABCD"):
                 raise ValueError("expected four answer choices")
-            choices = [Choice(label=c, text_latex=_md(fields.choices[c])) for c in "ABCD"]
+            choices = [Choice(label=c, text_latex=_underlined(_md(fields.choices[c]))) for c in "ABCD"]
     rationale_text, rationale_img = None, False
     if image_mode:
         data = _stack(_pieces(pages, r"\n(Rationale)\r?\n", None))
@@ -374,7 +449,7 @@ def import_cb_export(
                 return
             result.records += 1
             try:
-                fields = parse_fields("\n".join(p.raw for p in record))
+                fields = parse_fields("\n".join(_mark_underlines(p) for p in record))
                 question, images = _build(fields, record, source)
                 pending.append((question, images))
                 result.questions.append(question)

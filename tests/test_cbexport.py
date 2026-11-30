@@ -89,3 +89,47 @@ def test_a_picture_only_continuation_page_does_not_break_the_import(tmp_path):
     tp = page.get_textpage()
     top, bottom = _content_bounds(_Page(0, page, tp, tp.get_text_range()))
     assert (top, bottom) == (page.get_height(), 0.0)
+
+
+# ---- underlined text ---------------------------------------------------------------------------------------------
+
+def _pdf_with_text_and_optional_line(path, line=None):
+    stream = "BT /F1 12 Tf 72 700 Td (The author wrote that cats nap. Read the underlined claim here.) Tj ET"
+    if line:
+        left, bottom, right = line
+        stream += f" {left:.2f} {bottom:.2f} {right - left:.2f} 0.7 re f"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+    return path
+
+
+def test_a_line_drawn_under_words_marks_exactly_those_words_as_underlined(tmp_path):
+    import pypdfium2 as pdfium
+
+    from supertutor.cbexport import _Page, _mark_underlines, _underlined
+
+    plain = pdfium.PdfDocument(str(_pdf_with_text_and_optional_line(tmp_path / "a.pdf")))
+    tp = plain[0].get_textpage()
+    raw = tp.get_text_range()
+    at = raw.index("underlined claim")
+    left, bottom = tp.get_charbox(at)[0], tp.get_charbox(at)[1]
+    right = tp.get_charbox(at + len("underlined claim") - 1)[2]
+    lined = pdfium.PdfDocument(str(_pdf_with_text_and_optional_line(tmp_path / "b.pdf", (left, bottom - 1.5, right))))
+    page = lined[0]
+    marked = _underlined(_mark_underlines(_Page(0, page, page.get_textpage(), page.get_textpage().get_text_range())))
+    assert marked == "The author wrote that cats nap. Read the <u>underlined claim</u> here."
+    nothing = plain[0]
+    assert _underlined(_mark_underlines(_Page(0, nothing, nothing.get_textpage(), nothing.get_textpage().get_text_range()))) == raw
