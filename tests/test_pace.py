@@ -13,7 +13,7 @@ def test_every_kind_of_question_has_its_own_varied_tips():
 
 def test_par_scales_with_difficulty_and_section():
     assert par_seconds("math", "easy") < par_seconds("math", "medium") < par_seconds("math", "hard")
-    assert par_seconds("rw", "medium") > par_seconds("math", "medium")
+    assert 95 <= par_seconds("math", "medium") <= 96 and 70 <= par_seconds("rw", "medium") <= 72
 
 
 def kw(**over):
@@ -22,18 +22,18 @@ def kw(**over):
 
 
 def test_on_time_gets_a_note_and_no_tip():
-    t = question_timing(**kw(seconds=45))
+    t = question_timing(**kw(seconds=70))
     assert t["verdict"] == "on_time" and t["tip"] is None and "On time" in t["message"]
 
 
 def test_too_long_names_the_overrun_and_gives_a_tip_for_this_kind_of_question():
-    t = question_timing(**kw(seconds=90))
+    t = question_timing(**kw(seconds=125))
     assert t["verdict"] == "over" and "Too long" in t["message"] and t["tip"] in TIPS["percentages"]
-    assert question_timing(**kw(seconds=130))["verdict"] == "way_over"
+    assert question_timing(**kw(seconds=160))["verdict"] == "way_over"
 
 
 def test_tips_rotate_with_repeated_slowness_instead_of_repeating():
-    seen = {question_timing(**kw(seconds=90, prior_slow_on_skill=i))["tip"] for i in range(3)}
+    seen = {question_timing(**kw(seconds=125, prior_slow_on_skill=i))["tip"] for i in range(3)}
     assert seen == set(TIPS["percentages"])
 
 
@@ -44,4 +44,4 @@ def test_a_fast_wrong_answer_is_called_rushing_and_no_time_means_no_note():
 
 
 def test_an_unknown_skill_still_gets_a_general_tip():
-    assert question_timing(**kw(seconds=100, skill_id="nope"))["tip"]
+    assert question_timing(**kw(seconds=200, skill_id="nope"))["tip"]

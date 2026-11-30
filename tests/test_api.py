@@ -596,3 +596,20 @@ def test_notes_questions_show_their_notes_as_bullets_like_the_real_test(env):
     services.bank.add_many([q])
     got = client.post("/api/practice/next", json={"skill_ids": ["rhetorical-synthesis"], "exclude": []}).json()
     assert got["passage_latex"].split("\n\n", 1)[1].splitlines() == ["- Miguel Luciano is an artist.", "- One sculpture is Double Phantom (2017).", "- It uses two bicycles."]
+
+
+def test_the_test_day_plan_comes_from_practice_data_and_the_tutor_can_write_it_up(env):
+    client, services, holder = env
+    plan = client.get("/api/gameplan").json()
+    assert plan["ready"] is False
+    assert client.post("/api/gameplan/explain").status_code == 409
+    from supertutor.attempts import Attempt
+
+    rows = []
+    for skill, secs, ok in [("boundaries", 40, True)] * 8 + [("words-in-context", 120, False)] * 4:
+        rows.append(Attempt(skill_id=skill, correct=ok, occurred_at=len(rows) + 1.0, source="practice", question_ref=f"r{len(rows)}", time_seconds=secs))
+    services.attempts.add_many(rows)
+    plan = client.get("/api/gameplan").json()
+    assert plan["ready"] is True and plan["rw"]["order"][0]["name"] == "Standard English Conventions"
+    holder["llm"] = FakeLLM("Start with the grammar questions around 16 to 22.")
+    assert client.post("/api/gameplan/explain").json()["text"].startswith("Start with the grammar")

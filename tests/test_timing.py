@@ -23,7 +23,7 @@ def levels(_ref):
 
 
 def test_the_pace_matches_the_real_test():
-    assert PACE["math"] == 60 and 70 <= PACE["rw"] <= 72       # 35 questions in 35 minutes; 27 in 32
+    assert 95 <= PACE["math"] <= 96 and 70 <= PACE["rw"] <= 72       # 44 questions in 70 minutes; 54 in 64
 
 
 def test_no_times_means_an_empty_report_with_a_hint():
@@ -51,7 +51,7 @@ def test_a_forgotten_tab_does_not_wreck_the_average():
 
 def test_the_slowest_kinds_are_ranked_against_their_own_sections_pace_and_need_enough_answers():
     rows = [att("circles", 100)] * 0
-    rows += [att("circles", 90) for _ in range(MIN_N)]                    # 1.5x the math pace
+    rows += [att("circles", 150) for _ in range(MIN_N)]                   # about 1.57x the math pace
     rows += [att("words-in-context", 90) for _ in range(MIN_N)]           # only about 1.27x the reading pace
     rows += [att("percentages", 300)]                                      # very slow but only one answer: not enough to judge
     r = timing_report(rows, SAT_PACK, levels)

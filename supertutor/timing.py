@@ -12,8 +12,8 @@ from typing import Callable
 from supertutor.attempts import Attempt
 from supertutor.pack import ExamPack
 
-#: Seconds per question the digital SAT allows: math is 35 questions in 35 minutes, reading and writing 27 in 32.
-PACE = {"math": 60.0, "rw": 32 * 60 / 27}
+#: Seconds per question the digital SAT allows: math is 44 questions in 70 minutes (two 35-minute modules of 22), reading and writing 54 in 64 (two 32-minute modules of 27).
+PACE = {"math": 70 * 60 / 44, "rw": 64 * 60 / 54}
 OUTLIER_CAP = 300     # a tab left open must not count as a ten minute question
 MIN_N = 3             # answers before a kind of question is judged
 SLOW_RATIO = 1.15     # this far over the pace is worth working on
