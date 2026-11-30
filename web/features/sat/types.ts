@@ -42,6 +42,8 @@ export interface PublicQuestion {
   choice_images?: boolean
   skill_name?: string
   domain_name?: string
+  /** The student flagged this question to come back to. */
+  flagged?: boolean
   choices: Choice[] | null
 }
 export interface BankQuestion extends PublicQuestion {

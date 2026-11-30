@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useRef, useState, type ReactNode } from 'react'
-import { bankImageUrl, bankPartUrl } from '../api'
+import { bankImageUrl, bankPartUrl, satApi } from '../api'
+import { usePersistedToggle } from '../tools/usePersistedToggle'
 import { SatMath } from '../SatMath'
 import { PICTURE_SCALE, TrimmedImage } from './TrimmedImage'
 import { QuestionTimer } from './QuestionTimer'
@@ -32,8 +33,15 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
 export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow }: Props) {
   const [answer, setAnswer] = useState('')
   const [startedAt] = useState(() => Date.now())
-  const [highlightOn, setHighlightOn] = useState(false)
-  const [eliminateOn, setEliminateOn] = useState(false)
+  // Like the real test's toolbar, a tool you turn on stays on for the next question.
+  const [highlightOn, setHighlightOn] = usePersistedToggle('sat-tool-highlight')
+  const [eliminateOn, setEliminateOn] = usePersistedToggle('sat-tool-eliminate')
+  const [flagged, setFlagged] = useState(Boolean(question.flagged))
+  const toggleFlag = () => {
+    const next = !flagged
+    setFlagged(next)
+    void Promise.resolve(satApi.setFlag(question.id, next)).catch(() => setFlagged(!next))
+  }
   const [eliminated, setEliminated] = useState<string[]>([])
   const [stemWidth, setStemWidth] = useState<number | null>(null)
   const [choiceWidths, setChoiceWidths] = useState<Record<string, number>>({})
@@ -198,6 +206,9 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
             Eliminate answers
           </button>
         )}
+        <button type="button" aria-pressed={flagged} onClick={toggleFlag} className={toolButton(flagged)}>
+          {flagged ? 'Flagged' : 'Flag for later'}
+        </button>
         {toolbarExtra}
         <QuestionTimer startedAt={startedAt} running={!disabled} section={question.section === 'rw' ? 'rw' : 'math'} />
       </div>

@@ -550,3 +550,17 @@ def test_the_roadmap_lists_each_skills_recent_answers(env):
     first = alg["items"][0]
     assert first["recent"] == [True, False, True] and first["recent_n"] == 3
     assert alg["items"][-1]["recent"] == []        # quiz boxes have none
+
+
+def test_a_flagged_question_is_marked_listed_and_can_be_unflagged(env):
+    client, services, _ = env
+    services.bank.add_many([question("a"), question("b")])
+    assert client.post("/api/practice/next", json={"skill_ids": ["linear-functions"], "exclude": ["b"]}).json()["flagged"] is False
+    assert client.post("/api/flags", json={"question_id": "a"}).json() == {"flagged": True}
+    nxt = client.post("/api/practice/next", json={"skill_ids": ["linear-functions"], "exclude": ["b"]}).json()
+    assert nxt["id"] == "a" and nxt["flagged"] is True
+    listed = client.get("/api/flags").json()["items"]
+    assert [i["question"]["id"] for i in listed] == ["a"] and listed[0]["correct_answer"] and "key" not in listed[0]["question"]
+    client.post("/api/flags", json={"question_id": "a", "flagged": False})
+    assert client.get("/api/flags").json()["items"] == []
+    assert client.post("/api/flags", json={"question_id": "nope"}).status_code == 404

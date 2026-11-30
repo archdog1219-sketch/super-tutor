@@ -141,6 +141,8 @@ export const satApi = {
     call<StudyAnswerResult>('/study/answer', send('POST', body)),
   studyTips: (message: string) => call<StudyState>('/study/tips', send('POST', { message })),
   studyTipsClear: () => call<StudyState>('/study/tips/clear', send('POST', {})),
+  setFlag: (question_id: string, flagged: boolean) => call<{ flagged: boolean }>('/flags', send('POST', { question_id, flagged })),
+  flags: () => call<{ items: { question: PublicQuestion; correct_answer: string; skill_name: string }[] }>('/flags'),
   reviewMissed: () => call<MissedList>('/review/missed'),
   reviewDone: (questionId: string) => call<{ ok: boolean }>('/review/done', send('POST', { question_id: questionId })),
   studyDefer: (skillId: string) => call<StudyState>('/study/defer', send('POST', { skill_id: skillId })),

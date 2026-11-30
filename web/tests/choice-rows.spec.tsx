@@ -57,6 +57,7 @@ it('crosses a whole answer out, picture or text, and brings it back', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore choice B' }))
     expect(screen.queryByTestId('strike-B')).toBeNull()
     unmount()
+    window.localStorage.clear() // the eliminate tool is remembered between questions on purpose
   }
 })
 
