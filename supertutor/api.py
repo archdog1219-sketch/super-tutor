@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from supertutor import profile as sat_profile
 from supertutor.attempts import Attempt
 from supertutor.bank import BankQuestion
+from supertutor.notes import bulletize_notes
 from supertutor.bankimport import parse_bank_pdf
 from supertutor.bankjobs import ImportJob, ImportJobs
 from supertutor.cbexport import is_cb_export
@@ -122,7 +123,7 @@ def _has_choice_images(services: SatServices, q: BankQuestion) -> bool:
 def _public(q: BankQuestion, services: SatServices) -> PublicQuestion:
     return PublicQuestion(
         id=q.id, skill_id=q.skill_id, kind=q.kind, difficulty=q.difficulty, stem_latex=q.stem_latex,
-        passage_latex=q.passage_latex,
+        passage_latex=bulletize_notes(q.passage_latex) if q.skill_id == "rhetorical-synthesis" else q.passage_latex,
         section=_section(q.skill_id),
         image=q.question_image,
         choice_images=_has_choice_images(services, q),
@@ -641,11 +642,13 @@ def _require_question(services: SatServices, qid: str) -> BankQuestion:
 async def practice_answer(body: AnswerBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
     correct = grade(q, body.answer)
+    note = _timing_note(services, q, correct, body.time_seconds)
     attempt = Attempt(skill_id=q.skill_id, correct=correct, occurred_at=time.time(), source="practice",
                       question_ref=q.id, student_answer=body.answer, correct_answer=q.key,
                       time_seconds=body.time_seconds)
     services.attempts.add_many([attempt])
     return {
+        "timing": note,
         "attempt_id": attempt.dedupe_key,
         "correct": correct, "correct_answer": q.key,
         "rationale_text": q.rationale_text, "rationale_image": q.rationale_image,
@@ -955,11 +958,13 @@ async def study_answer(body: StudyAnswerBody, services: SatServices = Services):
     if unit.stage != "practice":
         raise _error(409, "not_allowed", "Guided practice isn't open for this unit right now.")
     correct = grade(q, body.answer)
+    note = _timing_note(services, q, correct, body.time_seconds)
     attempt = Attempt(skill_id=q.skill_id, correct=correct, occurred_at=time.time(), source="study", question_ref=q.id,
                       student_answer=body.answer, correct_answer=q.key, time_seconds=body.time_seconds)
     services.attempts.add_many([attempt])
     after = services.study.record_practice(unit.skill_id, correct, services.bank.difficulties().get(q.id))
     return {
+        "timing": note,
         "attempt_id": attempt.dedupe_key, "correct": correct, "correct_answer": q.key,
         "rationale_text": q.rationale_text, "rationale_image": q.rationale_image, "unit": _unit_view(after, services.study.rules()),
     }
@@ -1016,6 +1021,48 @@ async def review_missed(services: SatServices = Services):
             "skill_name": SAT_PACK.skill(q.skill_id).name, "reviewed": ref in reviewed,
         })
     return {"items": items, "reviewed": sum(1 for i in items if i["reviewed"]), "total": len(items)}
+
+
+def _timing_note(services: SatServices, q: BankQuestion, correct: bool, seconds: float | None) -> dict | None:
+    """On time or too long for this kind of question, and a tip for it when it ran over. Counted before this answer is saved."""
+    from supertutor.pace import par_seconds, question_timing
+
+    section = _section(q.skill_id)
+    par = par_seconds(section, q.difficulty)
+    slow_before = sum(1 for a in services.attempts.all() if a.skill_id == q.skill_id and a.time_seconds and a.time_seconds > par)
+    return question_timing(seconds=seconds, section=section, difficulty=q.difficulty, skill_id=q.skill_id, correct=correct, prior_slow_on_skill=slow_before)
+
+
+# ---- picking up exactly where the student left off ---------------------------
+
+class ResumeBody(BaseModel):
+    scope: str = Field(min_length=1, max_length=120)
+    question_id: str = Field(min_length=1, max_length=200)
+    state: dict = {}
+
+
+@router.put("/resume")
+async def resume_save(body: ResumeBody, services: SatServices = Services):
+    try:
+        services.resume.save(body.scope, body.question_id, body.state)
+    except ValueError as exc:
+        raise _error(413, "state_too_large", "That is too much to save.") from exc
+    return {"ok": True}
+
+
+@router.get("/resume")
+async def resume_get(scope: str = Query(min_length=1, max_length=120), services: SatServices = Services):
+    saved = services.resume.get(scope)
+    q = services.bank.get(saved[0]) if saved else None
+    if not saved or q is None:
+        return {"question": None, "state": {}}
+    return {"question": _public(q, services).model_dump(), "state": saved[1]}
+
+
+@router.delete("/resume")
+async def resume_clear(scope: str = Query(min_length=1, max_length=120), services: SatServices = Services):
+    services.resume.clear(scope)
+    return {"ok": True}
 
 
 class FlagBody(BaseModel):

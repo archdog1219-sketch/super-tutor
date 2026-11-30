@@ -1,13 +1,13 @@
 'use client'
 
-import React, { useRef, useState, type ReactNode } from 'react'
+import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { bankImageUrl, bankPartUrl, satApi } from '../api'
 import { usePersistedToggle } from '../tools/usePersistedToggle'
 import { SatMath } from '../SatMath'
 import { PICTURE_SCALE, TrimmedImage } from './TrimmedImage'
 import { QuestionTimer } from './QuestionTimer'
 import { useHighlighter } from '../tools/useHighlighter'
-import type { PublicQuestion } from '../types'
+import type { PublicQuestion, ResumeState } from '../types'
 
 interface Props {
   question: PublicQuestion
@@ -20,6 +20,10 @@ interface Props {
   submitLabel?: string
   /** Shows an "I don't know" button next to Submit; receives the seconds spent. */
   onDontKnow?: (seconds: number) => void
+  /** Where the student had got to on this question when the app was last closed. */
+  initial?: ResumeState
+  /** Called as the student works (answer picked, answers crossed out, seconds spent) so it can be saved. */
+  onDraft?: (draft: ResumeState) => void
 }
 
 const toolButton = (on: boolean) =>
@@ -30,9 +34,10 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
   return (stemWidth !== null && stemWidth * PICTURE_SCALE > 620) || choiceWidths.some(w => w * PICTURE_SCALE > 430)
 }
 
-export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow }: Props) {
-  const [answer, setAnswer] = useState('')
-  const [startedAt] = useState(() => Date.now())
+export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft }: Props) {
+  const [answer, setAnswer] = useState(initial?.answer ?? '')
+  // A question picked up again keeps the seconds already spent on it, not the time the app was closed.
+  const [startedAt] = useState(() => Date.now() - (initial?.elapsed ?? 0) * 1000)
   // Like the real test's toolbar, a tool you turn on stays on for the next question.
   const [highlightOn, setHighlightOn] = usePersistedToggle('sat-tool-highlight')
   const [eliminateOn, setEliminateOn] = usePersistedToggle('sat-tool-eliminate')
@@ -42,11 +47,26 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
     setFlagged(next)
     void Promise.resolve(satApi.setFlag(question.id, next)).catch(() => setFlagged(!next))
   }
-  const [eliminated, setEliminated] = useState<string[]>([])
+  const [eliminated, setEliminated] = useState<string[]>(initial?.eliminated ?? [])
   const [stemWidth, setStemWidth] = useState<number | null>(null)
   const [choiceWidths, setChoiceWidths] = useState<Record<string, number>>({})
   const body = useRef<HTMLDivElement>(null)
   const { clear, supported } = useHighlighter(highlightOn, body)
+
+  // Save the work in progress a moment after each change, and the clock every few seconds, so a crash loses almost nothing.
+  const draftRef = useRef({ answer, eliminated })
+  draftRef.current = { answer, eliminated }
+  useEffect(() => {
+    if (!onDraft || disabled) return
+    const send = () => onDraft({ ...draftRef.current, elapsed: Math.round((Date.now() - startedAt) / 1000) })
+    const soon = setTimeout(send, 300)
+    return () => clearTimeout(soon)
+  }, [answer, eliminated, onDraft, disabled, startedAt])
+  useEffect(() => {
+    if (!onDraft || disabled) return
+    const id = setInterval(() => onDraft({ ...draftRef.current, elapsed: Math.round((Date.now() - startedAt) / 1000) }), 5000)
+    return () => clearInterval(id)
+  }, [onDraft, disabled, startedAt])
 
   const submit = () => {
     const trimmed = answer.trim()
