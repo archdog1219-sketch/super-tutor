@@ -14,6 +14,7 @@ from supertutor.coach import CoachStore
 from supertutor.bank import BankStore
 from supertutor.db import sat_db_path
 from supertutor.explain import ExplanationService
+from supertutor.resume import ResumeStore
 from supertutor.flags import FlagStore
 from supertutor.lesson import LessonService
 from supertutor.mastery import MasteryStore
@@ -40,6 +41,7 @@ class SatServices:
     lessons: LessonService
     coach: CoachStore
     flags: FlagStore
+    resume: ResumeStore
 
 
 def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
@@ -63,4 +65,5 @@ def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
         lessons=LessonService(db_path, llm=llm),
         coach=CoachStore(db_path),
         flags=FlagStore(db_path),
+        resume=ResumeStore(db_path),
     )

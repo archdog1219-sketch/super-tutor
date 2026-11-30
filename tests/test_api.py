@@ -564,3 +564,35 @@ def test_a_flagged_question_is_marked_listed_and_can_be_unflagged(env):
     client.post("/api/flags", json={"question_id": "a", "flagged": False})
     assert client.get("/api/flags").json()["items"] == []
     assert client.post("/api/flags", json={"question_id": "nope"}).status_code == 404
+
+
+def test_the_exact_question_and_what_was_done_on_it_can_be_picked_up_again(env):
+    client, services, _ = env
+    services.bank.add_many([question("a")])
+    assert client.get("/api/resume", params={"scope": "practice"}).json() == {"question": None, "state": {}}
+    state = {"answer": "B", "eliminated": ["A"], "elapsed": 37}
+    assert client.put("/api/resume", json={"scope": "practice", "question_id": "a", "state": state}).status_code == 200
+    got = client.get("/api/resume", params={"scope": "practice"}).json()
+    assert got["question"]["id"] == "a" and "key" not in got["question"] and got["state"] == state
+    client.delete("/api/resume", params={"scope": "practice"})
+    assert client.get("/api/resume", params={"scope": "practice"}).json()["question"] is None
+    assert client.put("/api/resume", json={"scope": "p", "question_id": "a", "state": {"b": "x" * 50000}}).status_code == 413
+
+
+def test_every_answer_says_whether_it_was_on_time_and_tips_a_slow_one(env):
+    client, services, _ = env
+    services.bank.add_many([question("a"), question("b")])
+    fast = client.post("/api/practice/answer", json={"question_id": "a", "answer": "A", "time_seconds": 20}).json()["timing"]
+    assert fast["verdict"] in ("on_time", "rushed")
+    slow = client.post("/api/practice/answer", json={"question_id": "b", "answer": "A", "time_seconds": 200}).json()["timing"]
+    assert slow["verdict"] == "way_over" and slow["tip"] and "Too long" in slow["message"]
+    assert client.post("/api/practice/answer", json={"question_id": "a", "answer": "A"}).json()["timing"] is None
+
+
+def test_notes_questions_show_their_notes_as_bullets_like_the_real_test(env):
+    client, services, _ = env
+    q = question("n1", "rhetorical-synthesis")
+    q.passage_latex = "While researching a topic, a student has taken the following notes:\n\nMiguel Luciano is an artist. One sculpture is Double Phantom (2017). It uses two bicycles."
+    services.bank.add_many([q])
+    got = client.post("/api/practice/next", json={"skill_ids": ["rhetorical-synthesis"], "exclude": []}).json()
+    assert got["passage_latex"].split("\n\n", 1)[1].splitlines() == ["- Miguel Luciano is an artist.", "- One sculpture is Double Phantom (2017).", "- It uses two bicycles."]

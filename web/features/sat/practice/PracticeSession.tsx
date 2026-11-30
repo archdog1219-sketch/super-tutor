@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, satApi } from '../api'
-import type { AnswerResult, Explanation, MixChoice, PracticeTrack, PublicQuestion, StudyUnit } from '../types'
+import type { ResumeState, AnswerResult, Explanation, MixChoice, PracticeTrack, PublicQuestion, StudyUnit } from '../types'
 import { emitMascot } from '@/lib/mascot'
 import { DeepConfirm } from '../DeepConfirm'
 import { ExplanationChat } from './ExplanationChat'
@@ -51,6 +51,16 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
   const [error, setError] = useState<SatApiError | Error | null>(null)
   const [refOpen, setRefOpen] = useState(false)
   const seen = useRef<string[]>([])
+  // Where this screen saves its place: the exact question and what was done on it.
+  const scope = studySkill ? `study:${studySkill}` : mode === 'diagnostic' ? 'diagnostic' : 'practice'
+  const [draft, setDraft] = useState<ResumeState | undefined>(undefined)
+  const triedResume = useRef(false)
+  const save = useCallback(
+    (questionId: string, state: ResumeState) => {
+      void Promise.resolve(satApi.resumeSave?.(scope, questionId, state)).catch(() => undefined)
+    },
+    [scope]
+  )
   const turn = useRef(0)
   const resultRef = useRef<HTMLDivElement>(null)
 
@@ -74,32 +84,63 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
       if (studySkill) {
         const planned = await satApi.studyNext({ skill_id: studySkill, exclude: seen.current })
         seen.current.push(planned.id)
+        setDraft(undefined)
+        save(planned.id, {})
         return setQuestion(planned)
       }
       const next = await satApi.next({ skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
       seen.current.push(next.id)
+      setDraft(undefined)
+      save(next.id, {})
       setQuestion(next)
     } catch (e) {
       setQuestion(null)
       setError(e as Error)
     }
-  }, [skillIds, domainId, track, mix, sections, studySkill])
+  }, [skillIds, domainId, track, mix, sections, studySkill, save])
 
   useEffect(() => {
-    if (mode === 'practice') {
-      void loadNext()
-      return
-    }
+    // The first time this screen opens, put the student back on the exact question they left (if the app was closed mid-question).
+    const saved = triedResume.current ? Promise.resolve(null) : Promise.resolve(satApi.resumeGet?.(scope)).catch(() => null)
+    triedResume.current = true
+    void saved.then(back => {
+      if (mode === 'practice') {
+        if (back?.question) {
+          seen.current.push(back.question.id)
+          setDraft(back.state)
+          if (back.state?.result) {
+            setResult(back.state.result)
+            setAnswer(back.state.answer ?? null)
+          }
+          setQuestion(back.question)
+          return
+        }
+        void loadNext()
+        return
+      }
+      loadDiagnostic(back)
+    })
+    function loadDiagnostic(back: { question: PublicQuestion | null; state: ResumeState } | null) {
     satApi
       .diagnostic()
       .then(({ questions }) => {
         setQueue(questions)
-        setQuestion(questions[0] ?? null)
+        const at = back?.question ? questions.findIndex(q => q.id === back.question!.id) : -1
+        if (at >= 0) {
+          setIndex(at)
+          setDraft(back!.state)
+          if (back!.state?.result) {
+            setResult(back!.state.result)
+            setAnswer(back!.state.answer ?? null)
+          }
+        }
+        setQuestion(questions[at >= 0 ? at : 0] ?? null)
         if (!questions.length)
           setError(new SatApiError('bank_empty', 'No diagnostic questions yet.', 404))
       })
       .catch(e => setError(e as Error))
-  }, [mode, loadNext])
+    }
+  }, [mode, loadNext, scope])
 
   const submit = async (value: string, seconds: number) => {
     if (!question) return
@@ -111,6 +152,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
         : await satApi.answer({ question_id: question.id, answer: value, time_seconds: seconds })
       setResult(res)
       setAnswer(value)
+      save(question.id, { answer: value, result: res, index })
       emitMascot(res.correct ? 'correct' : 'wrong')
       if ('unit' in res) onStudyUnit?.(res.unit as StudyUnit)
       onAnswered?.()
@@ -147,6 +189,8 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
     const next = index + 1
     if (next >= queue.length) return onFinish?.()
     reset()
+    setDraft(undefined)
+    save(queue[next].id, { index: next })
     setIndex(next)
     setQuestion(queue[next])
   }
@@ -181,6 +225,8 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
           disabled={busy || result !== null}
           onSubmit={submit}
           onDontKnow={seconds => void submit(DONT_KNOW, seconds)}
+          initial={draft}
+          onDraft={state => save(question.id, state)}
           toolbarExtra={
             question.section !== 'rw' && (
               <button
@@ -209,6 +255,15 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
             {result.correct ? 'Correct' : answer === DONT_KNOW ? "Let's learn this one" : 'Wrong'}
           </p>
           <p>Correct answer: {result.correct_answer}</p>
+          {result.timing && (
+            <div
+              data-testid="timing-note"
+              className={`rounded-md border px-3 py-2 text-sm ${result.timing.verdict === 'on_time' ? 'border-green-600/40 bg-green-600/10' : result.timing.verdict === 'rushed' ? 'border-amber-500/40 bg-amber-500/10' : 'border-red-500/40 bg-red-500/10'}`}
+            >
+              <p className="font-medium">{result.timing.message}</p>
+              {result.timing.tip && <p className="mt-1">{`To be faster on this kind of question: ${result.timing.tip}`}</p>}
+            </div>
+          )}
           {!result.correct && result.attempt_id && mode === 'practice' && (
             <MistakeReason attemptId={result.attempt_id} />
           )}

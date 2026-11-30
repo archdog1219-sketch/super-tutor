@@ -76,7 +76,23 @@ export interface SkillRow {
   confidence: number
   n: number
 }
+export interface TimingNote {
+  seconds: number
+  par: number
+  verdict: 'on_time' | 'over' | 'way_over' | 'rushed'
+  message: string
+  tip: string | null
+}
+/** What a screen needs to put a question back exactly as it was left. */
+export interface ResumeState {
+  answer?: string
+  eliminated?: string[]
+  elapsed?: number
+  result?: AnswerResult
+  index?: number
+}
 export interface AnswerResult {
+  timing?: TimingNote | null
   attempt_id?: string
   correct: boolean
   correct_answer: string
