@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 import asyncio
+import json
 import random
 import shutil
 import tempfile
@@ -38,6 +39,7 @@ from supertutor.coach import Coach
 from supertutor.timing import average_seconds_by_skill, timing_report
 from supertutor.style import STYLES
 from supertutor.llm import DeepNotConfirmed, LlmUnavailable
+from supertutor.llm.types import Task
 from supertutor.llm_api import router as llm_router
 from supertutor.pack import SAT_PACK
 from supertutor.services import SatServices, build_services
@@ -780,6 +782,38 @@ class CoachBody(BaseModel):
 def _coach_state(services: SatServices) -> dict:
     rules = services.study.rules()
     return {"log": services.coach.log(), "rules": {**rules.to_dict(), "summary": rules.describe(), "default": rules == DEFAULT_RULES}}
+
+
+# ---- test day game plan -------------------------------------------------------
+
+GAMEPLAN_SYSTEM = (
+    "You are the student's SAT tutor writing their test day game plan. You are given exact numbers from their own practice: for each kind of question, "
+    "accuracy and average seconds, the order the question types appear in the test, and what the plan already recommends. Turn it into a short, friendly "
+    "plan (under 250 words) in plain language: what to do first in each section and why, what to leave for last and where it sits (use the question "
+    "numbers given), and the one time rule for moving on. Use ONLY the numbers given; never invent figures or question positions. No preamble."
+)
+
+
+@router.get("/gameplan")
+async def gameplan(services: SatServices = Services):
+    from supertutor.gameplan import build_gameplan
+
+    return build_gameplan(services.attempts.all(), SAT_PACK)
+
+
+@router.post("/gameplan/explain")
+async def gameplan_explain(services: SatServices = Services):
+    """The tutor puts the game plan into words. If no model is available the exact plan above is still the answer."""
+    from supertutor.gameplan import build_gameplan
+
+    plan = build_gameplan(services.attempts.all(), SAT_PACK)
+    if not plan["ready"]:
+        raise _error(409, "not_enough_data", plan["message"])
+    try:
+        done = await services.llm(Task.COACH, GAMEPLAN_SYSTEM, [{"role": "user", "content": "My plan data:\n" + json.dumps(plan, separators=(",", ":"))}], confirmed=False)
+    except LlmUnavailable as exc:
+        raise _model_errors(exc) from exc
+    return {"text": done.text.strip()}
 
 
 @router.get("/coach")

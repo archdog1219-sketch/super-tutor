@@ -76,6 +76,30 @@ export interface SkillRow {
   confidence: number
   n: number
 }
+export interface GameplanStep {
+  step: number
+  name: string
+  questions: string
+  why: string
+}
+export interface GameplanArea {
+  id: string
+  name: string
+  questions?: string
+  n: number
+  judged: boolean
+  accuracy: number | null
+  avg: number | null
+  summary: string
+}
+export interface Gameplan {
+  ready: boolean
+  answers_used: number
+  message: string | null
+  budget: Record<'rw' | 'math', { minutes: number; questions: number; per_question: number }>
+  rw: { order: GameplanStep[]; areas: GameplanArea[]; leave_for_last: string[]; notes: string[]; move_on_at: number }
+  math: { kinds: GameplanArea[]; grab: string[]; park: string[]; notes: string[]; move_on_at: number }
+}
 export interface TimingNote {
   seconds: number
   par: number

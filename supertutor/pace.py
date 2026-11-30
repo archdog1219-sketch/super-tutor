@@ -1,6 +1,6 @@
 """After every question: was it answered within the time the real test allows, and, if not, how to be quicker on this kind of question.
 
-The par time is the test's pace for the section (math 60 s, reading and writing about 71 s) scaled by the question's difficulty. The tips are
+The par time is the test's pace for the section (math about 95 s, reading and writing about 71 s) scaled by the question's difficulty. The tips are
 written for each kind of question and rotate, so the same advice is not repeated every time. Nothing here calls a model.
 """
 
