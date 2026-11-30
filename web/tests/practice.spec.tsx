@@ -149,7 +149,7 @@ it('offers a calculator and reference sheet on math questions', async () => {
   render(<PracticeSession mode="practice" />)
   await screen.findByText(/option A/)
   fireEvent.click(screen.getByRole('button', { name: 'Reference' }))
-  expect(await screen.findByRole('dialog', { name: 'Reference sheet' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Reference' })).toBeInTheDocument()
   for (const name of ['Circle', 'Rectangle', 'Triangle', 'Pythagorean theorem', '30-60-90 and 45-45-90 triangles', 'Rectangular solid', 'Cylinder', 'Sphere', 'Cone', 'Pyramid'])
     expect(screen.getByRole('img', { name })).toBeInTheDocument()
   expect(screen.getByText(/degrees of arc in a circle is/)).toBeInTheDocument()
