@@ -240,3 +240,14 @@ async def test_no_helper_means_the_limit_error_is_shown_and_pictures_never_go_to
     with pytest.raises(_Unavailable):
         await complete(_Task.IMPORT_VISION, "s", [{"role": "user", "content": "hi"}], images=[b"x"], settings=with_helper, http=_helper_http(), usage=_Log())
     _helper.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url,key", [("file:///etc/passwd", ""), ("ftp://x/v1", ""), ("not a url", ""), ("http://example.com/v1", "sk-secret-1234567890")])
+async def test_unsafe_helper_addresses_are_refused_before_any_request(url, key):
+    def never(req):
+        raise AssertionError("no request should be made")
+
+    c = httpx.AsyncClient(transport=httpx.MockTransport(never))
+    with pytest.raises(_helper.HelperError):
+        await _helper.call_helper(c, url, "m", key, "s", [{"role": "user", "content": "hi"}])
