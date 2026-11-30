@@ -88,6 +88,8 @@ class PublicQuestion(BaseModel):
     section: str = "math"
     #: True when the question is a picture (equations and figures); fetch it from ``/bank/image/{id}/question``.
     image: bool = False
+    #: True when a graph or table picture goes with the text (fetch it from ``/bank/image/{id}/figure``).
+    figure: bool = False
     #: True when the picture can be shown as a stem plus four clickable answer rows
     #: (``/bank/image/{id}/question/{stem|A|B|C|D}``); otherwise show the whole picture.
     choice_images: bool = False
@@ -146,6 +148,7 @@ def _public(q: BankQuestion, services: SatServices) -> PublicQuestion:
         passage_latex=passage,
         section=_section(q.skill_id),
         image=q.question_image,
+        figure=q.figure_image,
         choice_images=_has_choice_images(services, q),
         skill_name=SAT_PACK.skill(q.skill_id).name,
         domain_name=_domain_name(q.skill_id),
@@ -347,7 +350,7 @@ async def bank_question_part(question_id: str, part: Literal["stem", "A", "B", "
 
 
 @router.get("/bank/image/{question_id}/{kind}")
-async def bank_image(question_id: str, kind: Literal["question", "rationale"], services: SatServices = Services):
+async def bank_image(question_id: str, kind: Literal["question", "rationale", "figure"], services: SatServices = Services):
     png = services.bank.get_image(question_id, kind)
     if png is None:
         raise _error(404, "image_not_found", "That picture is not in the bank.")
@@ -713,7 +716,7 @@ async def practice_explain(body: ExplainBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
     services.coach.record_ask("explain", q.id, q.skill_id)
     try:
-        picture = services.bank.get_image(q.id, "question") if q.question_image else None
+        picture = services.bank.get_image(q.id, "question" if q.question_image else "figure") if (q.question_image or q.figure_image) else None
         out = await services.explanations.explain(
             q, body.answer, deep=body.deep, confirmed=body.confirmed, images=[picture] if picture else None,
             style=sat_profile.load_profile().tutor_style,
@@ -748,7 +751,7 @@ async def practice_chat(body: ChatBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
     services.coach.record_ask("question_chat", q.id, q.skill_id, body.message)
     try:
-        picture = services.bank.get_image(q.id, "question") if q.question_image else None
+        picture = services.bank.get_image(q.id, "question" if q.question_image else "figure") if (q.question_image or q.figure_image) else None
         out = await services.explanations.chat(
             q, body.answer, body.explanation, [t.model_dump() for t in body.history], body.message,
             images=[picture] if picture else None, style=sat_profile.load_profile().tutor_style,

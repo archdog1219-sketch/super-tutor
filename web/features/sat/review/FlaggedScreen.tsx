@@ -45,6 +45,10 @@ export function FlaggedScreen() {
               <img src={bankImageUrl(q.id, 'question')} alt="The question" className="max-w-full" />
             ) : (
               <div className="space-y-2">
+                {q.figure && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={bankImageUrl(q.id, 'figure')} alt="Graph or table for this question" className="max-w-full rounded bg-white" />
+                )}
                 {q.passage_latex && <SatMath text={q.passage_latex} className="text-sm" />}
                 <SatMath text={q.stem_latex} className="text-[15px]" />
                 <ul className="space-y-1 text-sm">

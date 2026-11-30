@@ -38,6 +38,10 @@ function MissedCard({ item, onNext, last }: { item: MissedItemData; onNext: () =
         <img src={bankImageUrl(question.id, 'question')} alt="The question" className="max-w-full" />
       ) : (
         <div className="space-y-2">
+          {question.figure && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={bankImageUrl(question.id, 'figure')} alt="Graph or table for this question" className="max-w-full rounded bg-white" />
+          )}
           {question.passage_latex && <SatMath text={question.passage_latex} className="text-sm" />}
           <SatMath text={question.stem_latex} className="text-[15px]" />
           <ul className="space-y-1 text-sm">
