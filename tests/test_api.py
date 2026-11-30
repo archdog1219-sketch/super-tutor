@@ -613,3 +613,26 @@ def test_the_test_day_plan_comes_from_practice_data_and_the_tutor_can_write_it_u
     assert plan["ready"] is True and plan["rw"]["order"][0]["name"] == "Standard English Conventions"
     holder["llm"] = FakeLLM("Start with the grammar questions around 16 to 22.")
     assert client.post("/api/gameplan/explain").json()["text"].startswith("Start with the grammar")
+
+
+def test_a_reading_question_shows_its_passage_on_the_left_and_the_instruction_apart(env):
+    client, services, _ = env
+    q = question("r1", "words-in-context")
+    q.stem_latex = "Octopuses were once thought to be solitary. New work shows they ______ with others. Which choice completes the text with the most logical and precise word or phrase?"
+    q.passage_latex = None
+    services.bank.add_many([q])
+    got = client.post("/api/practice/next", json={"skill_ids": ["words-in-context"], "exclude": []}).json()
+    assert got["stem_latex"] == "Which choice completes the text with the most logical and precise word or phrase?"
+    assert got["passage_latex"].startswith("Octopuses were once") and "Which choice" not in got["passage_latex"]
+
+
+def test_a_book_excerpt_is_shown_as_description_then_a_break_then_the_excerpt(env):
+    client, services, _ = env
+    q = question("r2", "text-structure-and-purpose")
+    q.passage_latex = None
+    q.stem_latex = ("The following text is from H.D.’s 1916 poem “Mid-Day.” In the poem, the speaker is on a path in an outdoor setting. "
+                    "A slight wind shakes the seed-pods— my thoughts are spent as the black seeds. Which choice best describes the function of the underlined portion?")
+    services.bank.add_many([q])
+    got = client.post("/api/practice/next", json={"skill_ids": ["text-structure-and-purpose"], "exclude": []}).json()
+    desc, excerpt = got["passage_latex"].split("\n\n")
+    assert desc.endswith("outdoor setting.") and excerpt.startswith("A slight wind") and got["stem_latex"].startswith("Which choice best")

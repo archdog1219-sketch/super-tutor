@@ -19,6 +19,7 @@ from supertutor import profile as sat_profile
 from supertutor.attempts import Attempt
 from supertutor.bank import BankQuestion
 from supertutor.notes import bulletize_notes
+from supertutor.structure import label_texts, separate_excerpt, split_instruction
 from supertutor.bankimport import parse_bank_pdf
 from supertutor.bankjobs import ImportJob, ImportJobs
 from supertutor.cbexport import is_cb_export
@@ -122,10 +123,27 @@ def _has_choice_images(services: SatServices, q: BankQuestion) -> bool:
     return _SPLIT_CACHE[key]
 
 
+def _layout(q: BankQuestion) -> tuple[str, str | None]:
+    """(question instruction, passage) laid out like the real test: the passage on the left, the instruction right above the choices."""
+    stem, passage = q.stem_latex, q.passage_latex
+    if _section(q.skill_id) != "rw" or q.question_image:
+        return stem, passage
+    if passage is None:
+        body, instruction = split_instruction(stem)
+        if instruction:
+            stem, passage = instruction, body
+    if passage:
+        if q.skill_id == "rhetorical-synthesis":
+            passage = bulletize_notes(passage)
+        passage = label_texts(separate_excerpt(passage))
+    return stem, passage
+
+
 def _public(q: BankQuestion, services: SatServices) -> PublicQuestion:
+    stem, passage = _layout(q)
     return PublicQuestion(
-        id=q.id, skill_id=q.skill_id, kind=q.kind, difficulty=q.difficulty, stem_latex=q.stem_latex,
-        passage_latex=bulletize_notes(q.passage_latex) if q.skill_id == "rhetorical-synthesis" else q.passage_latex,
+        id=q.id, skill_id=q.skill_id, kind=q.kind, difficulty=q.difficulty, stem_latex=stem,
+        passage_latex=passage,
         section=_section(q.skill_id),
         image=q.question_image,
         choice_images=_has_choice_images(services, q),
