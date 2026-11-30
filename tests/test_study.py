@@ -290,3 +290,20 @@ def test_score_log_only_adds_a_row_when_the_evidence_changed(store):
     store.log_score(1200, 600, 600, n_used=50)
     store.log_score(1250, 620, 630, n_used=60)
     assert [row["total"] for row in store.score_history()] == [1200, 1250]
+
+
+def test_asking_for_math_after_a_reading_area_replaces_it_instead_of_matching_nothing():
+    reading_area = study.merge_prefs(study.Prefs(), {"areas": ["craft-and-structure"], "difficulty": ["hard"]})
+    assert reading_area.areas == ("craft-and-structure",) and reading_area.levels == ("hard",)
+    math = study.merge_prefs(reading_area, {"section": "math"})
+    assert math.section == "math" and math.areas == () and math.levels == ("hard",)   # difficulty is kept: they did not change it
+    both = study.merge_prefs(study.Prefs(section="math", areas=("algebra",)), {"section": "math"})
+    assert both.areas == ("algebra",)   # an earlier area that fits the new section stays
+    swapped = study.merge_prefs(study.Prefs(section="math"), {"areas": ["standard-english-conventions"]})
+    assert swapped.section is None and swapped.areas == ("standard-english-conventions",)
+
+
+def test_area_names_the_tutor_made_up_are_ignored_and_a_difficulty_only_change_keeps_the_rest():
+    assert study.merge_prefs(study.Prefs(), {"areas": ["math", "everything"]}).areas == ()
+    keep = study.merge_prefs(study.Prefs(section="rw", areas=("transitions",)), {"difficulty": ["easy"]})
+    assert keep.section == "rw" and keep.levels == ("easy",) and keep.areas == ()   # "transitions" is a skill, not an area, so it never applied

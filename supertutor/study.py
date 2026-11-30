@@ -256,10 +256,24 @@ def keyword_tips(message: str) -> dict:
 
 
 def merge_prefs(old: Prefs, parsed: dict) -> Prefs:
+    """Fold the student's newest instruction into what they asked before.
+
+    A new choice of section or of areas replaces the old one instead of piling on top of it: asking for math after having asked for one reading
+    area used to leave "math" and "that reading area" together, which matches nothing, and the tutor said it found no questions.
+    """
+    from supertutor.pack import SAT_PACK
+
     if parsed.get("reset"):
         return Prefs()
+    section_of = {d.id: d.section for d in SAT_PACK.domains}
     new = Prefs.from_dict({"levels": parsed.get("difficulty"), "section": parsed.get("section"), "areas": parsed.get("areas"), "max_units": parsed.get("max_units")})
-    return Prefs(new.levels or old.levels, new.section or old.section, new.areas or old.areas, new.max_units or old.max_units)
+    new_areas = tuple(a for a in new.areas if a in section_of)  # ignore area names the tutor made up
+    if new.section or new_areas:
+        section = new.section
+        areas = new_areas or tuple(a for a in old.areas if section_of.get(a) == section)  # keep earlier areas only if they fit the new section
+    else:
+        section, areas = old.section, tuple(a for a in old.areas if a in section_of)
+    return Prefs(new.levels or old.levels, section, areas, new.max_units or old.max_units)
 
 
 async def read_tips(message: str, pack: ExamPack, old: Prefs, *, llm: Callable) -> tuple[Prefs, str]:
