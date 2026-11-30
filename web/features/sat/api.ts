@@ -69,7 +69,7 @@ const send = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-export const bankImageUrl = (questionId: string, kind: 'question' | 'rationale') =>
+export const bankImageUrl = (questionId: string, kind: 'question' | 'rationale' | 'figure') =>
   `/api/bank/image/${encodeURIComponent(questionId)}/${kind}`
 
 export const bankPartUrl = (questionId: string, part: 'stem' | 'A' | 'B' | 'C' | 'D') =>

@@ -133,3 +133,70 @@ def test_a_line_drawn_under_words_marks_exactly_those_words_as_underlined(tmp_pa
     assert marked == "The author wrote that cats nap. Read the <u>underlined claim</u> here."
     nothing = plain[0]
     assert _underlined(_mark_underlines(_Page(0, nothing, nothing.get_textpage(), nothing.get_textpage().get_text_range()))) == raw
+
+
+# ---- a graph beside real text ------------------------------------------------------------------------------------
+
+def _cb_page_with_graph(path, with_graph=True):
+    rows = [  # (y, x, text)
+        (760, 36, "Question ID: abc12345"), (740, 36, "Assessment Test Domain Skill Difficulty"),
+        (725, 36, "SAT Reading and Writing Information and Ideas Command of Evidence Easy"),
+        (700, 36, "Question"),
+        (672, 215, "Pueblo areas in square miles"),
+        (480, 36, "A student compares two nations. The area of Taos Pueblo is 156.2 square miles."),
+        (462, 36, "Which choice most effectively uses data from the table?"),
+        (430, 36, "Answer"), (414, 36, "A. 47.3 square miles."), (398, 36, "B. 32.4 square miles."),
+        (382, 36, "C. 77.1 square miles."), (366, 36, "D. 595.7 square miles."),
+        (340, 36, "Correct Answer: B"), (320, 36, "Rationale"), (304, 36, "Choice B is the correct answer because 32.4 is the area of Nambe Pueblo."),
+    ]
+    text = " ".join(f"BT /F1 11 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET" for y, x, t in rows)
+    graph = ""
+    if with_graph:   # a table: nine ruled boxes
+        for r in range(3):
+            for c in range(3):
+                graph += f" {150 + c * 100} {560 + r * 30} 100 30 re S"
+    stream = text + graph
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+    return path
+
+
+def test_a_reading_question_with_a_graph_keeps_real_text_and_only_the_graph_as_a_picture(tmp_path):
+    from supertutor.bank import BankStore
+    from supertutor.cbexport import import_cb_export
+    from supertutor.pack import SAT_PACK
+
+    store = BankStore(tmp_path / "b.db", SAT_PACK)
+    result = import_cb_export(_cb_page_with_graph(tmp_path / "g.pdf"), store)
+    assert result.problems == [] and len(result.questions) == 1
+    q = result.questions[0]
+    assert q.figure_image is True and q.question_image is False
+    text = (q.passage_latex or "") + " " + q.stem_latex   # the page has no paragraph gap, so the display splits the instruction off later
+    assert "Taos Pueblo is 156.2" in text and text.rstrip().endswith("uses data from the table?")
+    assert [c.text_latex for c in q.choices] == ["47.3 square miles.", "32.4 square miles.", "77.1 square miles.", "595.7 square miles."]
+    figure = store.get_image(q.id, "figure")
+    assert figure and figure[:4] == b"\x89PNG" and store.get_image(q.id, "question") is None
+    assert "Pueblo areas" not in text   # the graph's own title is part of the picture, not the text
+
+
+def test_without_a_graph_it_stays_a_plain_text_question(tmp_path):
+    from supertutor.bank import BankStore
+    from supertutor.cbexport import import_cb_export
+    from supertutor.pack import SAT_PACK
+
+    store = BankStore(tmp_path / "b.db", SAT_PACK)
+    q = import_cb_export(_cb_page_with_graph(tmp_path / "n.pdf", with_graph=False), store).questions[0]
+    assert q.figure_image is False and q.question_image is False and "Pueblo areas" in ((q.passage_latex or "") + q.stem_latex)

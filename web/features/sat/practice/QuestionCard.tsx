@@ -247,7 +247,13 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
           </>
         ) : (
           <>
-            <div className="space-y-3 p-5">{passage ? <SatMath text={passage} className="text-[15px] leading-relaxed" /> : stem}</div>
+            <div className="space-y-3 p-5">
+              {question.figure && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={bankImageUrl(question.id, 'figure')} alt="Graph or table for this question" className="mx-auto max-w-full rounded bg-white" data-testid="figure" />
+              )}
+              {passage ? <SatMath text={passage} className="text-[15px] leading-relaxed" /> : stem}
+            </div>
             <div className="space-y-4 border-t p-5 md:border-l md:border-t-0">
               {passage && stem}
               {answerArea}

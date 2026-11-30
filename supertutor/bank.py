@@ -32,6 +32,8 @@ class BankQuestion(BaseModel):
     rationale_text: str | None = None
     #: When true the question itself is an image (equations and figures are not text); see ``BankStore.get_image``.
     question_image: bool = False
+    #: A graph or table kept as a picture beside text that is real, highlightable words (``bank_images`` kind ``figure``).
+    figure_image: bool = False
     rationale_image: bool = False
 
 

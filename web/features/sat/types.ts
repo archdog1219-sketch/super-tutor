@@ -38,6 +38,8 @@ export interface PublicQuestion {
   section?: 'rw' | 'math'
   /** The question is a picture (equations and figures); see `bankImageUrl`. */
   image?: boolean
+  /** A graph or table picture goes with the (real, highlightable) text; see `bankImageUrl(id, 'figure')`. */
+  figure?: boolean
   /** The picture can be shown as a stem plus four answer rows (`bankPartUrl`). */
   choice_images?: boolean
   skill_name?: string
