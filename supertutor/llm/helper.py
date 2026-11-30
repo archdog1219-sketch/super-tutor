@@ -64,8 +64,20 @@ class HelperError(Exception):
     """The helper could not answer. The message never contains the key."""
 
 
+def _check_url(base_url: str, key: str) -> None:
+    """Only web addresses, and never send a key over plain http to another computer."""
+    from urllib.parse import urlparse
+
+    parts = urlparse(base_url.strip())
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise HelperError("The helper's server address must start with http:// or https://.")
+    if key and parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise HelperError("A key is only sent over https, or to a server on this computer.")
+
+
 async def call_helper(client: httpx.AsyncClient, base_url: str, model: str, key: str, system: str, messages: list[dict[str, Any]]) -> Completion:
-    url = base_url.rstrip("/") + "/chat/completions"
+    _check_url(base_url, key)
+    url = base_url.strip().rstrip("/") + "/chat/completions"
     headers = {"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})}
     payload = {"model": model, "messages": [{"role": "system", "content": system}, *[{"role": m["role"], "content": str(m["content"])} for m in messages]], "stream": False}
     try:
