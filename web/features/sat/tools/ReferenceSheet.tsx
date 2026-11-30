@@ -2,6 +2,7 @@
 
 import React, { type ReactNode } from 'react'
 import { SatMath } from '../SatMath'
+import { FloatingPanel } from './FloatingPanel'
 
 /**
  * The reference sheet shown with every math question on the digital SAT: ten figures with their formulas, then
@@ -188,18 +189,13 @@ export function ReferenceSheet({ onClose }: { onClose: () => void }) {
       <SatMath text={f.tex} className="text-sm [&_p]:my-0" />
     </li>
   )
+  // A floating window, not a pop-up: it stays open beside the question while you work, can be dragged and resized, and never blocks the page.
   return (
-    <div role="dialog" aria-modal="true" aria-label="Reference sheet" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="max-h-[90vh] w-full max-w-4xl space-y-4 overflow-y-auto rounded-lg border bg-[var(--background,#fff)] p-5 shadow-xl">
-        <div className="flex items-center justify-between border-b pb-3">
-          <h2 className="text-lg font-semibold">Reference</h2>
-          <button type="button" onClick={onClose} className="rounded-md border px-3 py-1 text-sm">
-            Close
-          </button>
-        </div>
-        <ul aria-label="Formulas" className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-5 p-0 sm:grid-cols-4">
+    <FloatingPanel title="Reference" onClose={onClose} storageKey="sat-reference-sheet">
+      <div className="space-y-4">
+        <ul aria-label="Formulas" className="m-0 grid list-none gap-x-4 gap-y-5 p-0" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(7.5rem, 1fr))' }}>
           {normal.slice(0, 4).map(cell)}
-          <li className="col-span-2 flex flex-col items-center gap-1 text-center sm:col-span-4">
+          <li className="flex flex-col items-center gap-1 text-center" style={{ gridColumn: '1 / -1' }}>
             <SpecialTriangles />
             <SatMath
               text="$30^\circ$-$60^\circ$-$90^\circ$ sides $x,\ x\sqrt{3},\ 2x$ $\quad$ $45^\circ$-$45^\circ$-$90^\circ$ sides $s,\ s,\ s\sqrt{2}$"
@@ -215,8 +211,8 @@ export function ReferenceSheet({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-[var(--muted-foreground,#6b7280)]">Length, area and volume formulas as printed on the digital SAT reference sheet.</p>
+        <p className="text-xs text-[var(--muted-foreground,#6b7280)]">Length, area and volume formulas as printed on the digital SAT reference sheet. Drag the title bar to move it; drag the corner to resize it.</p>
       </div>
-    </div>
+    </FloatingPanel>
   )
 }
