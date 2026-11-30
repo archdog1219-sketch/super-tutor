@@ -89,6 +89,8 @@ class PublicQuestion(BaseModel):
     choice_images: bool = False
     skill_name: str = ""
     domain_name: str = ""
+    #: The student flagged this question to come back to.
+    flagged: bool = False
     choices: list[dict] | None
 
 
@@ -126,6 +128,7 @@ def _public(q: BankQuestion, services: SatServices) -> PublicQuestion:
         choice_images=_has_choice_images(services, q),
         skill_name=SAT_PACK.skill(q.skill_id).name,
         domain_name=_domain_name(q.skill_id),
+        flagged=services.flags.is_flagged(q.id),
         choices=[c.model_dump() for c in q.choices] if q.choices else None,
     )
 
@@ -1013,6 +1016,31 @@ async def review_missed(services: SatServices = Services):
             "skill_name": SAT_PACK.skill(q.skill_id).name, "reviewed": ref in reviewed,
         })
     return {"items": items, "reviewed": sum(1 for i in items if i["reviewed"]), "total": len(items)}
+
+
+class FlagBody(BaseModel):
+    question_id: str
+    flagged: bool = True
+
+
+@router.post("/flags")
+async def set_flag(body: FlagBody, services: SatServices = Services):
+    if services.bank.get(body.question_id) is None:
+        raise _error(404, "unknown_question", "That question isn't in your bank.")
+    services.flags.set(body.question_id, body.flagged)
+    return {"flagged": body.flagged}
+
+
+@router.get("/flags")
+async def list_flags(services: SatServices = Services):
+    """Flagged questions, newest first, with the answer so they can be checked."""
+    items = []
+    for ref in services.flags.ids():
+        q = services.bank.get(ref)
+        if q is None:
+            continue
+        items.append({"question": _public(q, services).model_dump(), "correct_answer": q.key, "skill_name": SAT_PACK.skill(q.skill_id).name})
+    return {"items": items}
 
 
 class ReviewDone(BaseModel):

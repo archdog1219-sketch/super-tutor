@@ -9,6 +9,7 @@ const LINKS = [
   { href: '/practice', label: 'Free practice' },
   { href: '/coach', label: 'Ask tutor' },
   { href: '/review', label: 'Review misses' },
+  { href: '/flagged', label: 'Flagged' },
   { href: '/plan', label: 'Progress' },
   { href: '/bank', label: 'Question bank' },
   { href: '/import', label: 'Add results' },

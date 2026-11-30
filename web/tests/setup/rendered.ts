@@ -97,6 +97,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear(); // remembered settings (highlight, eliminate) must not leak between tests
   localStorage.clear();
   sessionStorage.clear();
   vi.restoreAllMocks();
