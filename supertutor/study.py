@@ -189,9 +189,16 @@ class Prefs:
     section: str | None = None
     areas: tuple[str, ...] = ()
     max_units: int | None = None
+    #: Specific kinds of question (skill ids), narrower than an area.
+    skills: tuple[str, ...] = ()
+    #: Study the kinds of question that take the student longest first.
+    slow_first: bool = False
+    #: Only the kinds of question that take longer than the test allows.
+    slow_only: bool = False
 
     def to_dict(self) -> dict:
-        return {"levels": list(self.levels), "section": self.section, "areas": list(self.areas), "max_units": self.max_units}
+        return {"levels": list(self.levels), "section": self.section, "areas": list(self.areas), "max_units": self.max_units,
+                "skills": list(self.skills), "slow_first": self.slow_first, "slow_only": self.slow_only}
 
     @staticmethod
     def from_dict(d: dict | None) -> "Prefs":
@@ -200,11 +207,12 @@ class Prefs:
         section = d.get("section") if d.get("section") in ("math", "rw") else None
         mu = d.get("max_units")
         return Prefs(levels, section, tuple(a for a in (d.get("areas") or []) if isinstance(a, str)),
-                     mu if isinstance(mu, int) and 1 <= mu <= 60 else None)
+                     mu if isinstance(mu, int) and 1 <= mu <= 60 else None,
+                     tuple(a for a in (d.get("skills") or []) if isinstance(a, str)), bool(d.get("slow_first")), bool(d.get("slow_only")))
 
     @property
     def empty(self) -> bool:
-        return not (self.levels or self.section or self.areas or self.max_units)
+        return not (self.levels or self.section or self.areas or self.max_units or self.skills or self.slow_first or self.slow_only)
 
     def describe(self) -> str:
         bits = []
@@ -214,30 +222,50 @@ class Prefs:
             bits.append("math only" if self.section == "math" else "reading and writing only")
         if self.areas:
             bits.append(f"{len(self.areas)} chosen area{'s' if len(self.areas) != 1 else ''}")
+        if self.skills:
+            bits.append(f"{len(self.skills)} chosen kind{'s' if len(self.skills) != 1 else ''} of question")
+        if self.slow_only:
+            bits.append("only the kinds that take you longer than the test allows")
+        elif self.slow_first:
+            bits.append("the kinds that take you longest first")
         if self.max_units:
             bits.append(f"at most {self.max_units} units")
         return ", ".join(bits) or "no special instructions"
 
 
-def apply_prefs(units: list[PlanUnit], pack: ExamPack, prefs: Prefs) -> list[PlanUnit]:
-    """Narrow a plan to what the student asked for. Never returns an empty plan if the filter would remove everything."""
+def apply_prefs(units: list[PlanUnit], pack: ExamPack, prefs: Prefs, avg_seconds: dict[str, float] | None = None) -> list[PlanUnit]:
+    """Narrow and reorder a plan to what the student asked for. ``avg_seconds`` is how long they take on each kind of question
+    (only kinds with enough timed answers appear), used for "the ones that take me longest"."""
+    from supertutor.timing import PACE
+
     domain_of = {s.id: d for d in pack.domains for s in d.skills}
     kept = [
         u for u in units
         if (not prefs.section or domain_of[u.skill_id].section == prefs.section)
         and (not prefs.areas or domain_of[u.skill_id].id in prefs.areas)
+        and (not prefs.skills or u.skill_id in prefs.skills)
     ]
-    kept = kept or ([] if (prefs.section or prefs.areas) else units)
+    wanted = bool(prefs.section or prefs.areas or prefs.skills)
+    seconds = avg_seconds or {}
+    if prefs.slow_only and kept:
+        slow = [u for u in kept if seconds.get(u.skill_id, 0) >= PACE[domain_of[u.skill_id].section]]
+        kept = slow or kept   # nothing is timed as slow yet: keep them all, longest first
+    if (prefs.slow_first or prefs.slow_only) and kept:
+        kept = sorted(kept, key=lambda u: -seconds.get(u.skill_id, 0))   # stable: untimed kinds keep their order, after the timed ones
+    kept = kept or ([] if wanted else units)
     return kept[: prefs.max_units] if prefs.max_units else kept
 
 
 TIPS_SYSTEM = (
     "You are an SAT tutor. The student is telling you how they want to study. Turn it into settings and answer them "
     "in one or two friendly sentences. Reply with ONLY JSON: "
-    '{"reply": "what you will do, to the student", "difficulty": [], "section": null, "areas": [], "max_units": null, "reset": false}. '
+    '{"reply": "what you will do, to the student", "difficulty": [], "section": null, "areas": [], "skills": [], "slow_first": false, '
+    '"slow_only": false, "max_units": null, "reset": false}. '
     '"difficulty" is a list from easy, medium, hard (empty means all). "section" is "math", "rw" or null. '
-    '"areas" is a list of area ids from the given list (empty means all). "max_units" is the most skills to cover (a '
-    "short plan when they are short on time, for example 6) or null. Only include what they asked for. "
+    '"areas" is a list of area ids from the given list (empty means all). "skills" is a list of skill ids from the given list, for when '
+    'they name specific kinds of question. "slow_first" is true when they want the kinds of question that take them longest (the time-consuming '
+    'ones) first; "slow_only" is true when they want only those. "max_units" is the most skills to cover (a short plan when they are short on '
+    "time, for example 6) or null. Only include what they asked for; a request can combine several of these. "
     '"reset": true if they want to go back to the normal full plan.'
 )
 
@@ -251,6 +279,17 @@ def keyword_tips(message: str) -> dict:
     out["difficulty"] = [lv for lv, words in _WORDS.items() if any(w in t for w in words)]
     out["section"] = "math" if "math" in t and not any(w in t for w in ("reading", "writing", "english", "grammar")) else (
         "rw" if any(w in t for w in ("reading", "writing", "english", "grammar", "verbal")) and "math" not in t else None)
+    areas = []
+    for words, area in (
+        (("geometry", "trig", "triangle", "circle"), "geometry-and-trigonometry"), (("algebra", "linear"), "algebra"),
+        (("advanced math", "quadratic", "nonlinear", "exponential"), "advanced-math"), (("data analysis", "statistics", "probability", "percent", "problem solving"), "problem-solving-and-data-analysis"),
+        (("craft and structure", "vocabulary", "words in context"), "craft-and-structure"), (("information and ideas", "inference", "evidence"), "information-and-ideas"),
+        (("conventions", "grammar", "punctuation"), "standard-english-conventions"), (("expression of ideas", "transition", "synthesis"), "expression-of-ideas"),
+    ):
+        if any(w in t for w in words):
+            areas.append(area)
+    out["areas"] = areas
+    out["slow_first"] = any(w in t for w in ("time consuming", "time-consuming", "take me the longest", "takes me the longest", "take the longest", "slowest", "take too long", "takes too long", "longest to"))
     out["max_units"] = 6 if any(w in t for w in ("quick", "fast", "soon", "tomorrow", "tonight", "this week", "coming up", "short on time", "little time", "cram", "rush")) else None
     return out
 
@@ -258,27 +297,39 @@ def keyword_tips(message: str) -> dict:
 def merge_prefs(old: Prefs, parsed: dict) -> Prefs:
     """Fold the student's newest instruction into what they asked before.
 
-    A new choice of section or of areas replaces the old one instead of piling on top of it: asking for math after having asked for one reading
-    area used to leave "math" and "that reading area" together, which matches nothing, and the tutor said it found no questions.
+    A new choice of section, areas or kinds of question replaces the old one instead of piling on top of it: asking for math after having asked for
+    one reading area used to leave "math" and "that reading area" together, which matches nothing, and the tutor said it found no questions.
     """
     from supertutor.pack import SAT_PACK
 
     if parsed.get("reset"):
         return Prefs()
     section_of = {d.id: d.section for d in SAT_PACK.domains}
-    new = Prefs.from_dict({"levels": parsed.get("difficulty"), "section": parsed.get("section"), "areas": parsed.get("areas"), "max_units": parsed.get("max_units")})
-    new_areas = tuple(a for a in new.areas if a in section_of)  # ignore area names the tutor made up
-    if new.section or new_areas:
+    skill_section = {sk.id: d.section for d in SAT_PACK.domains for sk in d.skills}
+    skill_area = {sk.id: d.id for d in SAT_PACK.domains for sk in d.skills}
+    new = Prefs.from_dict({"levels": parsed.get("difficulty"), "section": parsed.get("section"), "areas": parsed.get("areas"), "max_units": parsed.get("max_units"),
+                           "skills": parsed.get("skills"), "slow_first": parsed.get("slow_first"), "slow_only": parsed.get("slow_only")})
+    new_areas = tuple(a for a in new.areas if a in section_of)      # ignore names the tutor made up
+    new_skills = tuple(k for k in new.skills if k in skill_section)
+    if new_skills:
+        sections = {skill_section[k] for k in new_skills}
+        section = next(iter(sections)) if len(sections) == 1 else None
+        areas = tuple(sorted({skill_area[k] for k in new_skills}))
+        skills = new_skills
+    elif new.section or new_areas:
         section = new.section
-        areas = new_areas or tuple(a for a in old.areas if section_of.get(a) == section)  # keep earlier areas only if they fit the new section
+        areas = new_areas or tuple(a for a in old.areas if section_of.get(a) == section)   # keep earlier areas only if they fit the new section
+        skills = ()
     else:
-        section, areas = old.section, tuple(a for a in old.areas if a in section_of)
-    return Prefs(new.levels or old.levels, section, areas, new.max_units or old.max_units)
+        section, areas, skills = old.section, tuple(a for a in old.areas if a in section_of), tuple(k for k in old.skills if k in skill_section)
+    slow_only = new.slow_only or old.slow_only      # a "do not" is a reset or a fresh instruction: only a "yes" turns these on
+    slow_first = new.slow_first or new.slow_only or old.slow_first
+    return Prefs(new.levels or old.levels, section, areas, new.max_units or old.max_units, skills, slow_first, slow_only)
 
 
 async def read_tips(message: str, pack: ExamPack, old: Prefs, *, llm: Callable) -> tuple[Prefs, str]:
     """Understand what the student asked. Returns the new settings and the tutor's reply."""
-    areas = [{"id": d.id, "name": d.name, "section": d.section} for d in pack.domains]
+    areas = [{"id": d.id, "name": d.name, "section": d.section, "skills": [{"id": sk.id, "name": sk.name} for sk in d.skills]} for d in pack.domains]
     prompt = json.dumps({"areas": areas, "current": old.to_dict(), "student": message[:600]}, separators=(",", ":"))
     parsed: dict | None = None
     try:

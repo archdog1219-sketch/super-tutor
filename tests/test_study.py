@@ -307,3 +307,44 @@ def test_area_names_the_tutor_made_up_are_ignored_and_a_difficulty_only_change_k
     assert study.merge_prefs(study.Prefs(), {"areas": ["math", "everything"]}).areas == ()
     keep = study.merge_prefs(study.Prefs(section="rw", areas=("transitions",)), {"difficulty": ["easy"]})
     assert keep.section == "rw" and keep.levels == ("easy",) and keep.areas == ()   # "transitions" is a skill, not an area, so it never applied
+
+
+# ---- "a math plan, hard geometry, the questions that take me longest" ----------------------------------------------
+
+def _units(pack):
+    return [study.PlanUnit(sk.id, "r", False) for d in pack.domains for sk in d.skills]
+
+
+def test_a_request_can_combine_a_section_an_area_hard_questions_and_the_ones_that_take_longest():
+    from supertutor.pack import SAT_PACK
+
+    prefs = study.merge_prefs(study.Prefs(areas=("craft-and-structure",)), {"section": "math", "areas": ["geometry-and-trigonometry"], "difficulty": ["hard"], "slow_first": True})
+    assert prefs.section == "math" and prefs.areas == ("geometry-and-trigonometry",) and prefs.levels == ("hard",) and prefs.slow_first
+    seconds = {"area-and-volume": 137.0, "right-triangles-and-trigonometry": 209.0, "circles": 80.0}
+    plan = study.apply_prefs(_units(SAT_PACK), SAT_PACK, prefs, seconds)
+    assert [u.skill_id for u in plan] == ["right-triangles-and-trigonometry", "area-and-volume", "circles", "lines-angles-and-triangles"]
+    assert "longest first" in prefs.describe() and "hard" in prefs.describe()
+
+
+def test_only_the_time_consuming_kinds_means_those_slower_than_the_test_allows():
+    from supertutor.pack import SAT_PACK
+
+    prefs = study.Prefs(section="math", slow_only=True)
+    seconds = {"area-and-volume": 137.0, "circles": 80.0, "percentages": 200.0}   # the test allows about 95 s in math
+    assert [u.skill_id for u in study.apply_prefs(_units(SAT_PACK), SAT_PACK, prefs, seconds)] == ["percentages", "area-and-volume"]
+    # with no timing data yet nothing is called slow, so the plan is not emptied
+    assert len(study.apply_prefs(_units(SAT_PACK), SAT_PACK, prefs, {})) == 19
+
+
+def test_named_kinds_of_question_narrow_the_plan_and_made_up_ids_are_ignored():
+    from supertutor.pack import SAT_PACK
+
+    prefs = study.merge_prefs(study.Prefs(), {"skills": ["circles", "not-a-skill", "area-and-volume"]})
+    assert prefs.skills == ("circles", "area-and-volume") and prefs.section == "math" and prefs.areas == ("geometry-and-trigonometry",)
+    assert {u.skill_id for u in study.apply_prefs(_units(SAT_PACK), SAT_PACK, prefs)} == {"circles", "area-and-volume"}
+    assert study.merge_prefs(study.Prefs(), {"skills": ["nope"]}).skills == ()
+
+
+def test_the_fallback_reads_geometry_and_time_consuming_from_the_words():
+    got = study.keyword_tips("make a study plan for math with focus on hard geometry and questions that are time consuming")
+    assert got["section"] == "math" and got["areas"] == ["geometry-and-trigonometry"] and got["difficulty"] == ["hard"] and got["slow_first"] is True
