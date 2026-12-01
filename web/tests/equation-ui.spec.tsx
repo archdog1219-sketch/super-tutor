@@ -10,9 +10,9 @@ it('shows each equation as a small picture inside the sentence, sized and raised
   await waitFor(() => expect(screen.getAllByTestId('equation')).toHaveLength(2))
   const [first, second] = screen.getAllByTestId('equation') as HTMLImageElement[]
   expect(first.getAttribute('src')).toBe('/api/bank/image/cb-1/eq0?h=1.766&v=-0.25')
-  expect(first.style.height).toBe('1.766em')
-  expect(first.style.verticalAlign).toBe('-0.25em')
-  expect(second.style.height).toBe('2.288em')
+  expect(parseFloat(first.style.height)).toBeCloseTo(1.766 * 0.68, 2)
+  expect(parseFloat(first.style.verticalAlign)).toBeCloseTo(-0.25 * 0.68, 2)
+  expect(parseFloat(second.style.height)).toBeCloseTo(2.288 * 0.68, 2)
   // the words around them are real text that can be selected
   expect(container.textContent).toContain('For the linear function')
   expect(container.textContent).toContain('Which equation defines it?')

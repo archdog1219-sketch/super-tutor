@@ -10,6 +10,9 @@ import 'katex/dist/katex.min.css'
 const UNDERLINE = '#sat-underline'
 
 /** Questions underline a word, claim or sentence ("the underlined sentence"). Stored as <u>...</u>, drawn here without allowing any other HTML. */
+// the printed equations are measured against the printed page; this brings them down to the size of the words on screen
+const EQ_FIT = 0.68
+
 export function withUnderlines(text: string): string {
   return text.replace(/<u>([\s\S]*?)<\/u>/g, (_m, inner: string) => `[${inner.replace(/\n+/g, ' ')}](${UNDERLINE})`)
 }
@@ -37,7 +40,7 @@ export function Markdown({ text, className }: { text: string; className?: string
                 alt={alt || 'equation'}
                 data-testid="equation"
                 className="inline-block max-w-none dark:invert"
-                style={sized ? { height: `${height}em`, verticalAlign: `${Number.isFinite(lift) ? lift : 0}em`, margin: '0 0.1em' } : undefined}
+                style={sized ? { height: `${height * EQ_FIT}em`, verticalAlign: `${(Number.isFinite(lift) ? lift : 0) * EQ_FIT}em`, margin: '0 0.1em' } : undefined}
               />
             )
           },

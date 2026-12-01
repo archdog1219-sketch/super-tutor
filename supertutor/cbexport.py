@@ -400,8 +400,28 @@ def _math_layout(p: _Page) -> _Math | None:
         y0, y1 = min(a[1], b[1]), max(a[3], b[3])
         return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
 
-    groups = _union_boxes(rest, max(fs * 0.8, 5.0), 2.5, text_between)
-    inline = [_bounds([rest[k] for k in g]) for g in groups]
+    def in_sentence(b: list[float]) -> bool:
+        reach = fs * 0.7
+        return any(c[1] < b[2] + reach and c[3] > b[0] - reach and c[2] < b[3] and c[4] > b[1] for c in chars)
+
+    inline = [_bounds([rest[k] for k in g]) for g in _union_boxes(rest, max(fs * 0.8, 5.0), 2.5, text_between)]
+    if figure:
+        # a graph's tick labels and axis names sit just outside its grid: they belong to the picture unless they are part of a sentence
+        margin = max(fs, 7.0) * 1.5
+        for _ in range(4):
+            keep = []
+            before = list(figure)
+            for b in inline:
+                cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+                beside = figure[1] - margin <= cy <= figure[3] + margin and (figure[0] - margin <= cx < figure[0] or figure[2] < cx <= figure[2] + margin)
+                above_below = figure[0] - margin <= cx <= figure[2] + margin and (figure[1] - margin <= cy < figure[1] or figure[3] < cy <= figure[3] + margin)
+                if (beside or above_below) and not in_sentence(b):
+                    figure = [min(figure[0], b[0]), min(figure[1], b[1]), max(figure[2], b[2]), max(figure[3], b[3])]
+                else:
+                    keep.append(b)
+            inline = [b for b in keep if not in_figure(b)]
+            if figure == before:
+                break
     big = [b for b in inline if (b[3] - b[1]) >= 48 or ((b[2] - b[0]) >= 120 and (b[3] - b[1]) >= 36)]
     if big:
         if figure or len(big) > 1:
