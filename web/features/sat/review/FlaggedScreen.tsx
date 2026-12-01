@@ -6,7 +6,7 @@ import { SatApiError, bankImageUrl, satApi } from '../api'
 import { SatMath } from '../SatMath'
 import type { PublicQuestion } from '../types'
 
-type Item = { question: PublicQuestion; correct_answer: string; skill_name: string }
+type Item = { question: PublicQuestion; correct_answer: string; skill_name: string; still_learning?: boolean }
 const message = (e: unknown) => (e instanceof SatApiError ? e.hint : (e as Error).message)
 
 /** Every question you flagged, to look at again. Show the answer when you are ready; unflag it when you are done. */
@@ -37,9 +37,9 @@ export function FlaggedScreen() {
           <Link href="/practice" className="underline">Go practise</Link>
         </p>
       ) : (
-        items.map(({ question: q, correct_answer, skill_name }) => (
+        items.map(({ question: q, correct_answer, skill_name, still_learning }) => (
           <section key={q.id} aria-label="Flagged question" className="space-y-3 rounded-xl border bg-[var(--card)] p-5">
-            <p className="text-sm text-[var(--muted-foreground)]">{skill_name}</p>
+            <p className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">{skill_name}{still_learning && <span className="rounded-full bg-[var(--amber-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--amber)]">Still learning</span>}</p>
             {q.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={bankImageUrl(q.id, 'question')} alt="The question" className="max-w-full" />

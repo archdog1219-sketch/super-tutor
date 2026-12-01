@@ -24,17 +24,41 @@ interface Props {
   initial?: ResumeState
   /** Called as the student works (answer picked, answers crossed out, seconds spent) so it can be saved. */
   onDraft?: (draft: ResumeState) => void
+  /** The question's number on the strip above it (1, 2, 3…). */
+  number?: number
+  /** Called whenever the picked choice changes, so a hint can say what the student is leaning towards. */
+  onPick?: (choice: string) => void
 }
 
 const toolButton = (on: boolean) =>
-  `rounded-md border px-3 py-1.5 text-sm ${on ? 'border-[var(--primary,#2563eb)] bg-[var(--primary,#2563eb)]/10 font-medium' : ''}`
+  `inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${on ? 'border-[var(--primary)] bg-[var(--primary-soft)] font-medium text-[var(--primary)]' : 'border-transparent hover:bg-[var(--muted)]'}`
+
+const ICONS: Record<string, string> = {
+  highlight: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',
+  eliminate: 'M5 12h14M8 7c1-2 7-3 8 0M16 17c-1 2-7 3-8 0',
+  flag: 'M6 3h12v18l-6-4-6 4z',
+  hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
+  reference: 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3',
+}
+
+/** A toolbar button in the new style: a small line icon and a label. */
+export function ToolButton({ icon, on = false, onClick, children, ...rest }: { icon: keyof typeof ICONS; on?: boolean; onClick: () => void; children: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'children'>) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={toolButton(on)} {...rest}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={ICONS[icon]} />
+      </svg>
+      {children}
+    </button>
+  )
+}
 
 /** Pictures are all drawn at one scale. When the question or a long answer would not fit its half of the screen at that scale, the answers go under the question instead of being shrunk. */
 export function needsStack(stemWidth: number | null, choiceWidths: number[]): boolean {
   return (stemWidth !== null && stemWidth * PICTURE_SCALE > 620) || choiceWidths.some(w => w * PICTURE_SCALE > 430)
 }
 
-export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft }: Props) {
+export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft, number, onPick }: Props) {
   const [answer, setAnswer] = useState(initial?.answer ?? '')
   // A question picked up again keeps the seconds already spent on it, not the time the app was closed.
   const [startedAt] = useState(() => Date.now() - (initial?.elapsed ?? 0) * 1000)
@@ -68,6 +92,10 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
     return () => clearInterval(id)
   }, [onDraft, disabled, startedAt])
 
+  useEffect(() => {
+    if (answer) onPick?.(answer)
+  }, [answer, onPick])
+
   const submit = () => {
     const trimmed = answer.trim()
     if (!trimmed || disabled) return
@@ -80,7 +108,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
   const stacked = isImage && needsStack(stemWidth, Object.values(choiceWidths))
   const rowsFromPicture = isImage && Boolean(question.choice_images)
   const passage = question.passage_latex?.trim()
-  const stem = <SatMath text={question.stem_latex} className="text-[15px] leading-relaxed" />
+  const stem = <SatMath text={question.stem_latex} className="font-serif text-[17px] leading-[1.65]" />
 
   // One row per answer: the whole row is the click target, and a crossed-out answer is struck through end to end.
   const choices = (
@@ -98,10 +126,10 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
             <label
               data-testid={`row-${choice.label}`}
               data-eliminated={out ? 'true' : 'false'}
-              className={`relative flex flex-1 cursor-pointer items-center gap-3 rounded-lg border-2 p-3 ${
+              className={`relative flex flex-1 cursor-pointer items-center gap-3 rounded-[10px] border-[1.5px] px-3.5 py-2.5 transition-all duration-150 ${
                 picked
-                  ? 'border-[var(--primary,#2563eb)] bg-[var(--primary,#2563eb)]/5'
-                  : 'border-[var(--border,#d1d5db)] hover:border-[var(--primary,#2563eb)]/50'
+                  ? 'border-[var(--primary)] bg-[var(--primary-soft)] shadow-[0_0_0_1px_var(--primary)_inset]'
+                  : 'border-[var(--foreground)]/70 hover:bg-[var(--muted)]'
               } ${rowsFromPicture ? (out ? 'bg-neutral-100 text-neutral-900' : 'bg-white text-neutral-900') : out ? 'bg-[var(--muted,#f3f4f6)]' : ''} ${out ? 'opacity-60' : ''}`}
             >
               <input
@@ -114,9 +142,9 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
               />
               <span
                 aria-hidden="true"
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
+                className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border-[1.5px] text-[13px] font-semibold transition-colors ${
                   picked
-                    ? 'border-[var(--primary,#2563eb)] bg-[var(--primary,#2563eb)] text-white'
+                    ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
                     : 'border-current'
                 }`}
               >
@@ -125,7 +153,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
               {rowsFromPicture ? (
                 <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} onSize={w => setChoiceWidths(p => (p[choice.label] === w ? p : { ...p, [choice.label]: w }))} className="!bg-transparent" /></div>
               ) : (
-                choice.text_latex && <SatMath text={choice.text_latex} className="text-[15px] [&_p]:my-0" />
+                choice.text_latex && <SatMath text={choice.text_latex} className="font-serif text-[17px] [&_p]:my-0" />
               )}
               {out && (
                 <span
@@ -197,19 +225,22 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         </div>
       )}
       <div
-        className="flex flex-wrap items-center gap-2 border-b pb-3"
+        className="flex flex-wrap items-center gap-2 border-b border-dashed pb-3"
         role="toolbar"
         aria-label="Test tools"
       >
+        <QuestionTimer startedAt={startedAt} running={!disabled} section={question.section === 'rw' ? 'rw' : 'math'} />
+        {question.still_learning && (
+          <span className="anim-pop inline-flex items-center gap-1.5 rounded-full bg-[var(--amber-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--amber)]">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z" /></svg>
+            Still learning
+          </span>
+        )}
+        <span className="flex-1" />
         {supported && !isImage && (
-          <button
-            type="button"
-            aria-pressed={highlightOn}
-            onClick={() => setHighlightOn(v => !v)}
-            className={toolButton(highlightOn)}
-          >
+          <ToolButton icon="highlight" on={highlightOn} onClick={() => setHighlightOn(v => !v)}>
             Highlight
-          </button>
+          </ToolButton>
         )}
         {highlightOn && supported && !isImage && (
           <button type="button" onClick={clear} className="text-xs underline">
@@ -217,20 +248,14 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
           </button>
         )}
         {question.kind === 'mcq' && (
-          <button
-            type="button"
-            aria-pressed={eliminateOn}
-            onClick={() => setEliminateOn(v => !v)}
-            className={toolButton(eliminateOn)}
-          >
+          <ToolButton icon="eliminate" on={eliminateOn} onClick={() => setEliminateOn(v => !v)}>
             Eliminate answers
-          </button>
+          </ToolButton>
         )}
-        <button type="button" aria-pressed={flagged} onClick={toggleFlag} className={toolButton(flagged)}>
+        <ToolButton icon="flag" on={flagged} onClick={toggleFlag}>
           {flagged ? 'Flagged' : 'Flag for later'}
-        </button>
+        </ToolButton>
         {toolbarExtra}
-        <QuestionTimer startedAt={startedAt} running={!disabled} section={question.section === 'rw' ? 'rw' : 'math'} />
       </div>
 
       {/* Like the real test: the question on the left, the answers on the right, a line between. */}
@@ -252,9 +277,18 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={bankImageUrl(question.id, 'figure')} alt="Graph or table for this question" className="mx-auto max-w-full rounded bg-white" data-testid="figure" />
               )}
-              {passage ? <SatMath text={passage} className="text-[15px] leading-relaxed" /> : stem}
+              {passage ? <SatMath text={passage} className="font-serif text-[17px] leading-[1.7]" /> : stem}
             </div>
-            <div className="space-y-4 border-t p-5 md:border-l md:border-t-0">
+            <div className="space-y-4 border-t p-5 md:border-l-2 md:border-t-0">
+              {number !== undefined && (
+                <div className="flex items-center overflow-hidden rounded-md bg-[var(--muted)]">
+                  <span className="bg-[#111] px-3.5 py-2 text-[15px] font-bold text-white dark:bg-white dark:text-[#111]">{number}</span>
+                  <span className="flex-1" />
+                  <button type="button" onClick={toggleFlag} aria-label={flagged ? 'Remove flag' : 'Flag question'} className="px-3 py-1.5 text-[var(--foreground)]">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill={flagged ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
+                  </button>
+                </div>
+              )}
               {passage && stem}
               {answerArea}
             </div>
@@ -266,7 +300,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
           type="submit"
           data-bouncy
           disabled={disabled || !answer.trim()}
-          className="rounded-md bg-[var(--primary,#2563eb)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="rounded-lg bg-[var(--primary)] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
         >
           {submitLabel}
         </button>
@@ -275,7 +309,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
             type="button"
             disabled={disabled}
             onClick={() => onDontKnow(Math.round((Date.now() - startedAt) / 1000))}
-            className="rounded-md border px-4 py-2 text-sm disabled:opacity-50"
+            className="rounded-lg border bg-[var(--card)] px-4 py-2 text-sm font-medium transition-colors hover:bg-[var(--muted)] disabled:opacity-50"
           >
             I don&apos;t know
           </button>

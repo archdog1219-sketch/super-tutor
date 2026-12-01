@@ -121,6 +121,8 @@ export const satApi = {
     history: { role: 'user' | 'assistant'; content: string }[]
     message: string
   }) => call<{ text: string; model: string }>('/practice/chat', send('POST', body)),
+  hint: (body: { question_id: string; message: string; history: { role: 'user' | 'assistant'; content: string }[]; picked?: string }) =>
+    call<{ text: string; model: string; hints_used: number; still_learning: boolean }>('/practice/hint', send('POST', body)),
   tagMistake: (attemptId: string, reason: string) =>
     call<{ ok: boolean }>('/practice/mistake', send('POST', { attempt_id: attemptId, reason })),
   mistakes: () => call<MistakeSummary>('/mistakes'),
