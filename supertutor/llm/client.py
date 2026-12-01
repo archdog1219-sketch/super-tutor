@@ -31,6 +31,7 @@ _FAKE_REPLIES: dict[Task, str] = {
     Task.TIPS: json.dumps({"reply": "Got it.", "difficulty": ["hard"], "section": None, "areas": [], "max_units": None, "reset": False}),
     Task.COACH: json.dumps({"reply": "Here is what your numbers show.", "actions": []}),
     Task.DESMOS_SET: json.dumps({"questions": [{"skill_id": "linear-functions", "difficulty": "easy", "stem": "Graph $y=2x+1$ and $y=-x+4$. At what x-value do they cross?", "choices": ["0", "1", "2", "3"], "answer": "B", "method": "1. Type y=2x+1. 2. Type y=-x+4. 3. Click the crossing point."}]}),
+    Task.QUESTION_SET: json.dumps({"questions": [{"skill_id": "circles", "difficulty": "medium", "stem": "A circle has area $9\\pi$. What is its radius?", "choices": ["2", "3", "4", "9"], "answer": "B", "method": ""}]}),
     Task.PDF_PARSE: json.dumps([_FAKE_QUESTION]),
     Task.IMPORT_VISION: json.dumps([_FAKE_QUESTION]),
 }

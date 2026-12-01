@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calculator</title>
+<style>html,body,#calc{height:100%;margin:0;background:#fff}#msg{font:14px system-ui,sans-serif;padding:16px;color:#555}</style>
+</head>
+<body>
+<div id="calc"></div>
+<script>
+/*
+ * The Desmos calculator lives in this page, which the app shows in a sandboxed frame with its own, separate security policy.
+ * Desmos's code needs to compile code on the fly, which the main app never allows, so it is kept in here and nowhere else.
+ * This page only talks to the app through a few plain messages, and only the app's window may send them.
+ */
+(function () {
+  var SCRIPT = 'https://www.desmos.com/api/v1.11/calculator.js'
+  var host = window.parent
+  var calc = null
+  var counter = 0
+  var timer = null
+
+  function send(message) { host.postMessage(message, '*') }
+  function fail(text) { document.getElementById('calc').innerHTML = '<p id="msg"></p>'; document.getElementById('msg').textContent = text; send({ type: 'error', message: text }) }
+
+  function publish() {
+    clearTimeout(timer)
+    timer = setTimeout(function () {
+      if (!calc) return
+      var list = calc.getExpressions().filter(function (e) { return e.type === 'expression' && typeof e.latex === 'string' && e.latex.trim() }).map(function (e) { return e.latex.trim() })
+      send({ type: 'update', expressions: list.slice(0, 20), state: calc.getState() })
+    }, 250)
+  }
+
+  function start(key, state) {
+    if (calc) return
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) return fail('The Desmos key looks wrong.')
+    var tag = document.createElement('script')
+    tag.src = SCRIPT + '?apiKey=' + encodeURIComponent(key)
+    tag.onerror = function () { fail("The calculator couldn't load. It needs an internet connection.") }
+    tag.onload = function () {
+      if (!window.Desmos || typeof window.Desmos.GraphingCalculator !== 'function') return fail('The calculator did not start.')
+      calc = window.Desmos.GraphingCalculator(document.getElementById('calc'), { keypad: true, expressions: true, settingsMenu: false, zoomButtons: true, expressionsCollapsed: false })
+      if (state && typeof state === 'object') { try { calc.setState(state) } catch (e) { /* an old save that no longer fits */ } }
+      calc.observeEvent('change', publish)
+      send({ type: 'loaded' })
+      publish()
+    }
+    document.head.appendChild(tag)
+  }
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== host) return
+    var m = e.data
+    if (!m || typeof m !== 'object') return
+    if (m.type === 'init') return start(m.key, m.state)
+    if (!calc) return
+    if (m.type === 'apply' && m.action && typeof m.action === 'object') {
+      if (m.action.clear === true) calc.setBlank()
+      var items = Array.isArray(m.action.expressions) ? m.action.expressions.slice(0, 8) : []
+      items.forEach(function (latex) {
+        if (typeof latex === 'string' && latex.length <= 200) calc.setExpression({ id: 'tutor-' + Date.now() + '-' + (++counter), latex: latex })
+      })
+    } else if (m.type === 'resize') {
+      calc.resize()
+    }
+  })
+
+  send({ type: 'ready' })
+})()
+</script>
+</body>
+</html>

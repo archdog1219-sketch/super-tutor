@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from supertutor import profile as sat_profile
 from supertutor.attempts import Attempt
 from supertutor import desmos as desmosmod
+from supertutor.tutor import Tutor
 from supertutor.bank import BankQuestion
 from supertutor.notes import bulletize_notes
 from supertutor.structure import label_texts, separate_excerpt, split_instruction
@@ -544,6 +545,8 @@ class NextBody(BaseModel):
     section: Literal["math", "rw"] | None = None
     #: Only questions made for this tool.
     tool: Literal["desmos"] | None = None
+    #: Only questions from this problem set (one the tutor built).
+    set_id: str | None = None
 
 
 def _practice_skills(services: SatServices, body: NextBody) -> tuple[list[str], float]:
@@ -568,6 +571,16 @@ def _practice_skills(services: SatServices, body: NextBody) -> tuple[list[str], 
 
 @router.post("/practice/next")
 async def practice_next(body: NextBody, services: SatServices = Services):
+    if body.set_id is not None:
+        chosen = services.sets.get(body.set_id)
+        if chosen is None:
+            raise _error(404, "unknown_set", "That set isn't saved any more.")
+        answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
+        order = [i for i in chosen["question_ids"] if services.bank.get(i) is not None]
+        left = [i for i in order if i not in set(body.exclude) | answered] or [i for i in order if i not in set(body.exclude)] or order
+        if not left:
+            raise _error(404, "bank_empty", "That set has no questions left.")
+        return _public(services.bank.get(left[0]), services)
     if body.tool is not None:
         answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
         found = services.bank.pick_tool(body.tool, exclude=set(body.exclude) | answered) or services.bank.pick_tool(body.tool, exclude=set(body.exclude)) or services.bank.pick_tool(body.tool, exclude=set())
@@ -1298,10 +1311,64 @@ class DesmosSetBody(BaseModel):
 async def desmos_make_set(body: DesmosSetBody, services: SatServices = Services):
     """The tutor writes practice questions meant to be solved with Desmos. They are labelled as AI-made."""
     try:
-        made = await desmosmod.generate_set(services.llm, count=body.count, topic=body.topic, difficulty=body.difficulty)
+        made = await desmosmod.generate_set(services.llm, count=body.count, topic=body.topic, difficulty=body.difficulty, desmos=True)
     except (LlmUnavailable, DeepNotConfirmed) as exc:
         raise _model_errors(exc) from exc
     if not made:
         raise _error(502, "empty_set", "The tutor didn't come back with usable questions. Try again.")
     added = services.bank.add_many(made)
     return {"added": added, "ids": [q.id for q in made]}
+
+
+# ---- the tutor -----------------------------------------------------------
+
+class TutorBody(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    #: The question on screen, if any. Whether it has been answered is decided here from the saved answers, never taken from the page.
+    question_id: str | None = Field(default=None, max_length=64)
+    #: The AI explanation already shown for it, so the tutor does not have to write it again.
+    explanation: str | None = Field(default=None, max_length=8000)
+    calculator: list[str] = Field(default_factory=list, max_length=30)
+
+    @field_validator("message")
+    @classmethod
+    def _not_blank(cls, v):
+        if not v.strip():
+            raise ValueError("message is empty")
+        return v.strip()
+
+
+@router.post("/tutor/chat")
+async def tutor_chat(body: TutorBody, services: SatServices = Services):
+    q = services.bank.get(body.question_id) if body.question_id else None
+    try:
+        return await Tutor(services).chat(
+            body.message, question_id=q.id if q else None, explanation=body.explanation,
+            calculator=desmosmod.clean_expressions(body.calculator), picture=_picture_for_tutor(services, q) if q else None,
+        )
+    except (LlmUnavailable, DeepNotConfirmed) as exc:
+        raise _model_errors(exc) from exc
+
+
+@router.get("/tutor/log")
+async def tutor_log(services: SatServices = Services):
+    return {"log": services.coach.log(60)}
+
+
+@router.delete("/tutor/log")
+async def tutor_clear(services: SatServices = Services):
+    services.coach.clear_log()
+    return {"log": []}
+
+
+@router.get("/sets")
+async def list_sets(services: SatServices = Services):
+    return {"sets": services.sets.list()}
+
+
+@router.get("/sets/{set_id}")
+async def get_set(set_id: str, services: SatServices = Services):
+    found = services.sets.get(set_id)
+    if found is None:
+        raise _error(404, "unknown_set", "That set isn't saved any more.")
+    return {"id": found["id"], "title": found["title"], "count": len(found["question_ids"])}

@@ -49,26 +49,40 @@ def clean_expressions(items: Any, *, limit: int = 20, longest: int = 200) -> lis
 
 # ---- question sets --------------------------------------------------------------------------------------------------
 
-SET_SYSTEM = (
-    "You write SAT Math practice questions that are best solved with the Desmos graphing calculator, in the style of the digital SAT. "
-    "Good ones: where two graphs cross, systems, finding a vertex, maximum or zeros, fitting a line or curve to data, using a slider to "
-    "test a value, solving an equation or inequality by graphing, reading a regression. Work every calculation out fully before you write "
-    "so the answer is exactly right and exactly one choice is correct. Write math in LaTeX inside $...$. "
-    "Reply with ONLY a JSON object: {\"questions\": [{\"skill_id\": <one of the allowed ids>, \"difficulty\": \"easy\"|\"medium\"|\"hard\", "
-    "\"stem\": <text>, \"choices\": [four texts] or null for a typed answer, \"answer\": <\"A\"-\"D\" for choices, or the number as text>, "
-    "\"method\": <2 to 5 short numbered steps saying exactly what to type or click in Desmos>}]}. "
-    "Never include the answer in the stem. Vary the topics."
-)
+ALL_SKILLS = [s.id for s in SAT_PACK.skills()]
 MATH_SKILLS = [s.id for s in SAT_PACK.skills() if next(d.section for d in SAT_PACK.domains if any(k.id == s.id for k in d.skills)) == "math"]
 
+SET_SYSTEM = (
+    "You write digital-SAT practice questions in the style of the real test, exactly to the conditions you are given. "
+    "Work every calculation out fully before you write so the answer is exactly right and exactly one choice is correct. "
+    "Write math in LaTeX inside $...$. Reading and writing questions need a short original passage (about 40 to 90 words) in \"passage\". "
+    "Reply with ONLY a JSON object: {\"questions\": [{\"skill_id\": <one of the allowed ids>, \"difficulty\": \"easy\"|\"medium\"|\"hard\", "
+    "\"passage\": <text or null>, \"stem\": <text>, \"choices\": [four texts] or null for a typed answer (math only), "
+    "\"answer\": <\"A\"-\"D\" for choices, or the number as text>, \"method\": <for Desmos questions: 2 to 5 short numbered steps saying exactly what to type or click; otherwise null>}]}. "
+    "Never include the answer in the stem. Vary the topics."
+)
+DESMOS_ADDENDUM = (
+    " These are Desmos questions: each must be best solved with the Desmos graphing calculator (where graphs cross, systems, vertex, zeros, "
+    "regression on data, a slider to test a value, solving by graphing), and each needs a method."
+)
 
-def set_prompt(count: int, topic: str | None, difficulty: str | None) -> str:
-    wanted = f" about {topic.strip()[:200]}" if topic and topic.strip() else ""
-    level = f" at {difficulty} difficulty" if difficulty in ("easy", "medium", "hard") else " at a mix of difficulties"
-    return f"Write {count} questions{wanted}{level}.\nAllowed skill_id values: {', '.join(MATH_SKILLS)}"
+
+def set_prompt(count: int, topic: str | None, difficulty: str | list[str] | None, *, skills: list[str] | None = None,
+               instructions: str | None = None, desmos: bool = False) -> str:
+    allowed = [s for s in (skills or []) if s in ALL_SKILLS] or (MATH_SKILLS if desmos else ALL_SKILLS)
+    parts = [f"Write {count} questions."]
+    if topic and topic.strip():
+        parts.append(f"About: {topic.strip()[:200]}.")
+    levels = [difficulty] if isinstance(difficulty, str) else list(difficulty or [])
+    levels = [l for l in levels if l in ("easy", "medium", "hard")]
+    parts.append(f"Difficulty: {', '.join(levels)}." if levels else "Use a mix of difficulties.")
+    if instructions and instructions.strip():
+        parts.append(f"Conditions from the student: {instructions.strip()[:400]}")
+    parts.append(f"Allowed skill_id values: {', '.join(allowed)}")
+    return "\n".join(parts)
 
 
-def parse_set(text: str, *, limit: int) -> list[BankQuestion]:
+def parse_set(text: str, *, limit: int, tool: str | None = "desmos", source: str = "desmos-ai") -> list[BankQuestion]:
     """Turn the model's reply into questions, quietly dropping any that are malformed."""
     raw = outer_json_object(text)
     if not raw:
@@ -79,7 +93,7 @@ def parse_set(text: str, *, limit: int) -> list[BankQuestion]:
         return []
     made: list[BankQuestion] = []
     for item in items if isinstance(items, list) else []:
-        q = _one(item)
+        q = _one(item, tool, source)
         if q is not None:
             made.append(q)
         if len(made) >= limit:
@@ -87,17 +101,18 @@ def parse_set(text: str, *, limit: int) -> list[BankQuestion]:
     return made
 
 
-def _one(item: Any) -> BankQuestion | None:
+def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
     if not isinstance(item, dict):
         return None
     stem, answer, skill = str(item.get("stem") or "").strip(), str(item.get("answer") or "").strip(), item.get("skill_id")
-    if not stem or not answer or skill not in MATH_SKILLS:
+    if not stem or not answer or skill not in ALL_SKILLS:
         return None
     level = item.get("difficulty") if item.get("difficulty") in ("easy", "medium", "hard") else None
     choices = item.get("choices")
-    method = str(item.get("method") or "").strip() or None
-    qid = "dz-" + hashlib.sha1(stem.encode()).hexdigest()[:8]
-    common = dict(id=qid, skill_id=skill, difficulty=level, stem_latex=stem, source="desmos-ai", generated=True, tool="desmos", desmos_method=method)
+    method = (str(item.get("method") or "").strip() or None) if tool == "desmos" else None
+    passage = str(item.get("passage") or "").strip() or None
+    qid = ("dz-" if tool == "desmos" else "tz-") + hashlib.sha1((stem + (passage or "")).encode()).hexdigest()[:8]
+    common = dict(id=qid, skill_id=skill, difficulty=level, stem_latex=stem, passage_latex=passage, source=source, generated=True, tool=tool, desmos_method=method)
     if isinstance(choices, list) and len(choices) == 4 and all(isinstance(c, str) and c.strip() for c in choices):
         if answer.upper()[:1] not in "ABCD":
             return None
@@ -107,6 +122,10 @@ def _one(item: Any) -> BankQuestion | None:
     return None
 
 
-async def generate_set(llm, *, count: int, topic: str | None, difficulty: str | None) -> list[BankQuestion]:
-    done = await llm(Task.DESMOS_SET, SET_SYSTEM, [{"role": "user", "content": set_prompt(count, topic, difficulty)}])
-    return parse_set(done.text, limit=count)
+async def generate_set(llm, *, count: int, topic: str | None = None, difficulty: str | list[str] | None = None, skills: list[str] | None = None,
+                       instructions: str | None = None, desmos: bool = True) -> list[BankQuestion]:
+    """Questions written to the given conditions. ``desmos`` makes them calculator questions with a method."""
+    system = SET_SYSTEM + (DESMOS_ADDENDUM if desmos else "")
+    task = Task.DESMOS_SET if desmos else Task.QUESTION_SET
+    done = await llm(task, system, [{"role": "user", "content": set_prompt(count, topic, difficulty, skills=skills, instructions=instructions, desmos=desmos)}])
+    return parse_set(done.text, limit=count, tool="desmos" if desmos else None, source="desmos-ai" if desmos else "tutor-ai")

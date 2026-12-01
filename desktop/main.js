@@ -81,17 +81,16 @@ function lockDown(win) {
   })
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [
-          // Only Desmos is allowed from outside: its calculator can only be loaded from its own servers. Everything else stays local.
-          "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.desmos.com; style-src 'self' 'unsafe-inline' https://www.desmos.com; " +
-            "img-src 'self' data: blob: https://www.desmos.com https://*.desmos.com; font-src 'self' data: https://www.desmos.com https://*.desmos.com; " +
-            "connect-src 'self' https://www.desmos.com https://*.desmos.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-        ],
-      },
-    })
+    // The Desmos calculator needs to compile code on the fly, so it runs on one page of its own, in a sandboxed frame, with its own policy.
+    // That page may reach Desmos and nothing else. Every other page, the app itself included, stays fully locked down.
+    const isCalculatorPage = details.url.startsWith(origin) && new URL(details.url).pathname === '/desmos-frame.html'
+    const policy = isCalculatorPage
+      ? "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://www.desmos.com; style-src 'unsafe-inline' https://www.desmos.com; " +
+        "img-src data: blob: https://www.desmos.com https://*.desmos.com; font-src data: https://www.desmos.com https://*.desmos.com; " +
+        "connect-src https://www.desmos.com https://*.desmos.com; worker-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+      : "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+        "font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [policy] } })
   })
 }
 

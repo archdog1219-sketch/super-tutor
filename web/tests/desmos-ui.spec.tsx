@@ -12,36 +12,29 @@ vi.mock('@/features/sat/api', async () => {
 })
 vi.mock('next/navigation', () => ({ usePathname: () => '/desmos/' }))
 
-import { applyDesmosAction, parseDesmosBlocks, readCalculator, registerCalculator, resetCalculatorBridge, setCalculatorOpen, type DesmosCalculatorLike } from '@/lib/desmos'
+import { applyDesmosAction, parseDesmosBlocks, readCalculator, registerCalculator, resetCalculatorBridge, setCalculatorOpen, type CalculatorPort } from '@/lib/desmos'
 import { Bubble } from '@/features/sat/chat/ChatParts'
 import { DesmosCalculator } from '@/features/sat/tools/DesmosCalculator'
 import { DesmosKeyForm } from '@/features/sat/tools/DesmosKeyForm'
 import DesmosPage from '@/app/desmos/page'
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
 
-/** A stand-in for Desmos's own object: it remembers what was typed. */
+/** A stand-in for the calculator window: it remembers what was put on the graph. */
 function fakeCalculator() {
-  const rows: { id: string; type: string; latex: string }[] = []
-  const calc = {
-    setExpression: vi.fn((e: { id: string; latex: string }) => {
-      const at = rows.findIndex(r => r.id === e.id)
-      if (at >= 0) rows[at].latex = e.latex
-      else rows.push({ id: e.id, type: 'expression', latex: e.latex })
+  const rows: string[] = []
+  const port: CalculatorPort = {
+    apply: vi.fn(action => {
+      if (action.clear) rows.splice(0)
+      rows.push(...action.expressions)
     }),
-    setBlank: vi.fn(() => rows.splice(0)),
-    getExpressions: () => rows,
-    getState: vi.fn(() => ({ expressions: { list: [...rows] } })),
-    setState: vi.fn(),
-    resize: vi.fn(),
-    destroy: vi.fn(),
+    read: () => rows,
   }
-  return { calc: calc as unknown as DesmosCalculatorLike, rows, spies: calc }
+  return { calc: port, rows }
 }
 
 beforeEach(() => {
   resetCalculatorBridge()
   Object.values(api).forEach(fn => fn.mockReset())
-  delete (window as unknown as { Desmos?: unknown }).Desmos
 })
 
 it('reads the tutor\'s calculator block, keeps it strict, and removes it from the words', () => {
@@ -58,7 +51,7 @@ it('reads the tutor\'s calculator block, keeps it strict, and removes it from th
 
 it('puts the tutor\'s expressions on the student\'s graph beside their own, and the tutor can read the graph back', () => {
   const { calc, rows } = fakeCalculator()
-  rows.push({ id: 'mine', type: 'expression', latex: 'y=x^2' })
+  rows.push('y=x^2')
   registerCalculator(calc)
   applyDesmosAction({ expressions: ['y=2x+1', 'y=-x+4'] })
   expect(readCalculator()).toEqual(['y=x^2', 'y=2x+1', 'y=-x+4'])
@@ -82,21 +75,42 @@ it('the tutor\'s message shows a button that puts its expressions on the calcula
   expect(readCalculator()).toEqual(['y=2x+1'])
 })
 
-it('the calculator window starts Desmos with the saved key and hands it to the tutor bridge, then lets go on close', async () => {
-  const { calc, spies } = fakeCalculator()
-  const GraphingCalculator = vi.fn(() => calc)
-  ;(window as unknown as { Desmos: unknown }).Desmos = { GraphingCalculator }
+it('the calculator runs in a sandboxed frame, is given the key once the frame says it is ready, and then takes the tutor\'s moves', async () => {
   api.desmosConfig.mockResolvedValue({ key: 'k'.repeat(32) })
   const { unmount } = render(<DesmosCalculator />)
-  await waitFor(() => expect(GraphingCalculator).toHaveBeenCalled())
+  const frame = (await screen.findByTitle('Desmos graphing calculator')) as HTMLIFrameElement
+  expect(frame.getAttribute('sandbox')).toBe('allow-scripts')                       // no same-origin access to the app
+  expect(frame.getAttribute('src')).toBe('/desmos-frame.html')
+  const posted = vi.spyOn(frame.contentWindow!, 'postMessage')
+  const fromFrame = (data: unknown, source: MessageEventSource | null = frame.contentWindow) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source })))
+  fromFrame({ type: 'ready' })
+  await waitFor(() => expect(posted).toHaveBeenCalledWith({ type: 'init', key: 'k'.repeat(32), state: null }, '*'))
+  fromFrame({ type: 'loaded' })
+  fromFrame({ type: 'update', expressions: ['y=x^2', 7, 'y=3'], state: { any: 'thing' } })
+  expect(readCalculator()).toEqual(['y=x^2', 'y=3'])                                // what the student has typed is what the tutor can read
   applyDesmosAction({ expressions: ['y=x'] })
-  expect(readCalculator()).toEqual(['y=x'])
+  expect(posted).toHaveBeenCalledWith({ type: 'apply', action: { expressions: ['y=x'] } }, '*')
   unmount()
-  expect(spies.destroy).toHaveBeenCalled()
   expect(readCalculator()).toEqual([])
 })
 
-it('with no key saved, the calculator says what to do instead of failing quietly', async () => {
+it('messages that do not come from the calculator frame are ignored', async () => {
+  api.desmosConfig.mockResolvedValue({ key: 'k'.repeat(32) })
+  render(<DesmosCalculator />)
+  await screen.findByTitle('Desmos graphing calculator')
+  act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type: 'loaded' }, source: window })))
+  act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type: 'error', message: 'planted' }, source: null })))
+  expect(screen.queryByText('planted')).toBeNull()
+  expect(readCalculator()).toEqual([])
+})
+
+it('an error from the frame is shown, and with no key saved the window says what to do', async () => {
+  api.desmosConfig.mockResolvedValue({ key: 'k'.repeat(32) })
+  const first = render(<DesmosCalculator />)
+  const frame = (await screen.findByTitle('Desmos graphing calculator')) as HTMLIFrameElement
+  act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type: 'error', message: "The calculator couldn't load." }, source: frame.contentWindow })))
+  expect(await screen.findByRole('alert')).toHaveTextContent("couldn't load")
+  first.unmount()
   api.desmosConfig.mockResolvedValue({ key: null })
   render(<DesmosCalculator />)
   expect(await screen.findByRole('alert')).toHaveTextContent(/Add your Desmos key/)
@@ -118,8 +132,6 @@ it('the Desmos page makes a set with the chosen topic and then practises it with
   api.desmosConfig.mockResolvedValue({ key: 'k'.repeat(32) })
   api.desmosMakeSet.mockResolvedValue({ added: 3, ids: ['a', 'b', 'c'] })
   api.next.mockResolvedValue({ id: 'dz-1', skill_id: 'linear-functions', kind: 'mcq', difficulty: 'easy', tool: 'desmos', stem_latex: 'Where do the lines cross?', choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: `option ${label}` })) })
-  const { calc } = fakeCalculator()
-  ;(window as unknown as { Desmos: unknown }).Desmos = { GraphingCalculator: () => calc }
   render(<DesmosPage />)
   fireEvent.change(screen.getByPlaceholderText(/systems of equations/), { target: { value: 'quadratics' } })
   fireEvent.click(screen.getByRole('button', { name: 'Make questions' }))

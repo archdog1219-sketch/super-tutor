@@ -45,6 +45,10 @@ class CoachStore:
             rows = conn.execute("SELECT role, text FROM coach_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [{"role": r["role"], "text": r["text"]} for r in reversed(rows)]
 
+    def clear_log(self) -> None:
+        with connect(self._path) as conn:
+            conn.execute("DELETE FROM coach_log")
+
     def record_ask(self, kind: str, question_id: str | None, skill_id: str | None, text: str | None = None) -> None:
         with connect(self._path) as conn:
             conn.execute("INSERT INTO ask_log (at, kind, question_id, skill_id, text) VALUES (?,?,?,?,?)", (time.time(), kind, question_id, skill_id, (text or "")[:300]))
