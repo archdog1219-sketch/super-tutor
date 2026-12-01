@@ -287,6 +287,7 @@ _SENTINELS = re.compile("[\ue000\ue001]|\ue002\\d+\ue003")
 EQ_SCALE = 4          # pixels per PDF point for an equation picture
 EQ_PAD = 1.5          # points of white around it
 MAX_EQUATIONS = 40
+EQ_SHOW = 0.84        # the printed equations are drawn larger than the sentence around them; shown at the size of the words
 
 
 @dataclass
@@ -323,15 +324,9 @@ def _all_drawn(p: _Page) -> list[tuple[str, list[float]]]:
     return out
 
 
-def _math_layout(p: _Page) -> _Math | None:
-    """Group the drawn shapes of a math question into equations and at most one graph. None when it cannot be done cleanly."""
-    drawn = _all_drawn(p)
-    chars = _area_chars(p)
-    if not drawn or not chars:
-        return None
-    heights = sorted(c[4] - c[2] for c in chars)
-    fs = max(heights[len(heights) // 2] / 1.17, 6.0)
-    n = len(drawn)
+def _union_boxes(boxes: list[list[float]], gap_x: float, gap_y: float, blocked=None) -> list[list[int]]:
+    """Group boxes that touch (within the given gaps). ``blocked(a, b)`` can forbid joining two boxes."""
+    n = len(boxes)
     parent = list(range(n))
 
     def find(x: int) -> int:
@@ -339,6 +334,63 @@ def _math_layout(p: _Page) -> _Math | None:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
+
+    order = sorted(range(n), key=lambda i: boxes[i][0])
+    reach = 0.0
+    for pos, i in enumerate(order):
+        bi = boxes[i]
+        reach = max(reach, bi[2])
+        for j in order[pos + 1:]:
+            bj = boxes[j]
+            if bj[0] > reach + gap_x:
+                break
+            if bj[0] > bi[2] + gap_x or bi[1] > bj[3] + gap_y or bj[1] > bi[3] + gap_y:
+                continue
+            if blocked is None or not blocked(bi, bj):
+                parent[find(i)] = find(j)
+    groups: dict[int, list[int]] = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def _bounds(boxes: list[list[float]]) -> list[float]:
+    return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
+
+
+def _math_layout(p: _Page) -> _Math | None:
+    """Find the graph or table of a math question (long ruled lines, or a bitmap) and group everything else into equations.
+
+    The graph is found from its long lines only, so it cannot swallow the equations printed just below it. None when it cannot be done cleanly.
+    """
+    drawn = _all_drawn(p)
+    chars = _area_chars(p)
+    if not drawn or not chars:
+        return None
+    heights = sorted(c[4] - c[2] for c in chars)
+    fs = max(heights[len(heights) // 2] / 1.17, 6.0)
+    boxes = [d[1] for d in drawn]
+
+    # 1. the graph or table: long ruled lines that cross (axes, grid, table borders), or a bitmap
+    long_ids = [i for i, (kind, b) in enumerate(drawn) if kind == "path" and min(b[2] - b[0], b[3] - b[1]) < 2.5 and max(b[2] - b[0], b[3] - b[1]) >= 25]
+    cores: list[list[float]] = []
+    for group in _union_boxes([boxes[i] for i in long_ids], 1.5, 1.5):
+        parts = [boxes[long_ids[k]] for k in group]
+        crosses = any(b[2] - b[0] > b[3] - b[1] for b in parts) and any(b[3] - b[1] > b[2] - b[0] for b in parts)
+        if crosses or len(parts) >= 3:
+            cores.append(_bounds(parts))
+    images = [boxes[i] for i, (kind, _b) in enumerate(drawn) if kind == "image"]
+    if images:
+        cores.append(_bounds(images))
+    if len(cores) > 1:
+        return None   # several pictures (for example four graphs as the answer choices): keep the whole page as a picture
+    figure = [cores[0][0] - 0.6, cores[0][1] - 0.6, cores[0][2] + 0.6, cores[0][3] + 0.6] if cores else None
+
+    def in_figure(b: list[float]) -> bool:
+        return bool(figure) and figure[0] <= (b[0] + b[2]) / 2 <= figure[2] and figure[1] <= (b[1] + b[3]) / 2 <= figure[3]
+
+    # 2. everything else is equations: shapes that touch with no printed word between them
+    rest = [b for b in boxes if not in_figure(b)]
 
     def text_between(a: list[float], b: list[float]) -> bool:
         lo, hi = (a, b) if a[0] <= b[0] else (b, a)
@@ -348,43 +400,19 @@ def _math_layout(p: _Page) -> _Math | None:
         y0, y1 = min(a[1], b[1]), max(a[3], b[3])
         return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
 
-    order = sorted(range(n), key=lambda i: drawn[i][1][0])
-    gap = max(fs * 0.8, 5.0)
-    for a_pos, i in enumerate(order):
-        bi = drawn[i][1]
-        for j in order[a_pos + 1:]:
-            bj = drawn[j][1]
-            if bj[0] > bi[2] + gap:
-                if bj[0] > max(drawn[k][1][2] for k in order[: a_pos + 1]) + gap:
-                    break
-                continue
-            if bi[1] > bj[3] + 2.5 or bj[1] > bi[3] + 2.5:
-                continue
-            if not text_between(bi, bj):
-                parent[find(i)] = find(j)
-    groups: dict[int, list[int]] = {}
-    for i in range(n):
-        groups.setdefault(find(i), []).append(i)
-    boxes = []
-    for members in groups.values():
-        bs = [drawn[i][1] for i in members]
-        has_image = any(drawn[i][0] == "image" for i in members)
-        boxes.append((min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs), has_image))
-    figures = [b for b in boxes if b[4] or (b[3] - b[1]) >= 48 or ((b[2] - b[0]) >= 120 and (b[3] - b[1]) >= 36)]
-    if len(figures) > 1:
-        return None   # several pictures (for example four graphs as the answer choices): keep the whole page as a picture
-    fig = figures[0] if figures else None
-
-    def inside_figure(box: tuple[float, float, float, float, bool]) -> bool:
-        return bool(fig) and fig[0] - 2 <= (box[0] + box[2]) / 2 <= fig[2] + 2 and fig[1] - 2 <= (box[1] + box[3]) / 2 <= fig[3] + 2
-
-    inline = [b[:4] for b in boxes if b not in figures and not inside_figure(b)]   # numbers inside a table or graph belong to its picture
+    groups = _union_boxes(rest, max(fs * 0.8, 5.0), 2.5, text_between)
+    inline = [_bounds([rest[k] for k in g]) for g in groups]
+    big = [b for b in inline if (b[3] - b[1]) >= 48 or ((b[2] - b[0]) >= 120 and (b[3] - b[1]) >= 36)]
+    if big:
+        if figure or len(big) > 1:
+            return None
+        figure = [big[0][0] - 0.6, big[0][1] - 0.6, big[0][2] + 0.6, big[0][3] + 0.6]   # a picture with no ruled lines, such as a pie chart
+        inline = [b for b in inline if b is not big[0]]
     if len(inline) > MAX_EQUATIONS:
         return None
-    # a stray speck of a few points is a mark on the page, not an equation
-    inline = [b for b in inline if (b[2] - b[0]) >= 1.0 and (b[3] - b[1]) >= 1.0]
+    inline = [b for b in inline if (b[2] - b[0]) >= 1.0 and (b[3] - b[1]) >= 1.0]   # a speck is a mark on the page, not an equation
     inline.sort(key=lambda b: (-round((b[1] + b[3]) / 2 / (fs * 0.9)), b[0]))
-    return _Math(inline, figures[0][:4] if figures else None, fs)
+    return _Math([tuple(b) for b in inline], tuple(figure) if figure else None, fs)
 
 
 def _compose_math_text(p: _Page, m: _Math) -> str:
@@ -429,10 +457,10 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
     return "".join(out)
 
 
-def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *, transparent: bool) -> bytes | None:
+def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *, transparent: bool, pad: float = EQ_PAD) -> bytes | None:
     l, b, r, t = box
     width, height = p.page.get_width(), p.page.get_height()
-    l, b, r, t = max(l - EQ_PAD, 0), max(b - EQ_PAD, 0), min(r + EQ_PAD, width), min(t + EQ_PAD, height)
+    l, b, r, t = max(l - pad, 0), max(b - pad, 0), min(r + pad, width), min(t + pad, height)
     if r - l < 1 or t - b < 1:
         return None
     gray = p.page.render(scale=scale, crop=(l, b, width - r, height - t)).to_pil().convert("L")
@@ -460,7 +488,7 @@ def _equation_images(p: _Page, m: _Math) -> tuple[dict[str, bytes], list[tuple[f
         cy = (b + t) / 2
         line_bottoms = sorted(c[2] for c in chars if c[2] - 3 <= cy <= c[4] + 3)
         baseline = line_bottoms[len(line_bottoms) // 2] if line_bottoms else b + 0.25 * (t - b)
-        meta.append((round((t - b + 2 * EQ_PAD) / m.fs, 3), round((b - EQ_PAD - baseline) / m.fs, 3)))
+        meta.append((round(EQ_SHOW * (t - b + 2 * EQ_PAD) / m.fs, 3), round(EQ_SHOW * (b - EQ_PAD - baseline) / m.fs, 3)))
     return images, meta
 
 
@@ -688,7 +716,7 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
         images["figure"] = _stack([figure]) or b""
     if math is not None:
         if math.figure:
-            fig = _crop_png(pages[0], math.figure, 2.6, transparent=False)
+            fig = _crop_png(pages[0], math.figure, 2.6, transparent=False, pad=0.0)   # tight, so no neighbouring words creep into the picture
             if fig is None:
                 raise ValueError("could not cut the graph out of the page")
             images["figure"] = fig
