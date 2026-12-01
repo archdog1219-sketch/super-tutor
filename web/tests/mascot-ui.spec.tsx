@@ -45,7 +45,7 @@ it('a click pokes him, and the poke shows', async () => {
   off()
 })
 
-it('dragging him starts a toss instead of a poke', () => {
+it('he stays in the chat: dragging him does nothing, and only a click pokes him', () => {
   const seen: string[] = []
   const off = onMascot(e => seen.push(e))
   render(<Mascot />)

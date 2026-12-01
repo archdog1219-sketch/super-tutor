@@ -74,11 +74,11 @@ function Otto() {
     let hanging = 0
     const pressed = new Map<HTMLElement, { x: number; v: number; target: number }>()
 
-    // He keeps next to the tutor chat while it is open, so he never covers its message box.
+    // He lives inside the tutor chat, standing on top of its message box. With no chat on screen he is parked out of sight.
     const corner = (): [number, number] => {
-      const panel = document.querySelector('[data-tutor-panel]')?.getBoundingClientRect()
-      const right = panel && panel.width > 0 && panel.left > SIZE + 24 ? panel.left - 10 : window.innerWidth - 12
-      return [right - SIZE, window.innerHeight - FLOOR]
+      const box = document.querySelector('[data-tutor-anchor]')?.getBoundingClientRect()
+      if (!box || box.width === 0) return [-400, -400]
+      return [box.right - SIZE - 16, box.top - FLOOR + 1]
     }
     const place = (x: number, y: number) => {
       pos[0] = x
@@ -214,10 +214,7 @@ function Otto() {
     const onMove = (e: PointerEvent) => {
       if (!down) return
       const now = performance.now()
-      if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
-        down.moved = true
-        startDrag(e.clientX, e.clientY)
-      }
+      if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true   // he stays in the chat: no dragging him out
       if (down.moved && rag && mode === 'drag') {
         drag(rag, clamp(e.clientX, 12, window.innerWidth - 12), clamp(e.clientY, 12, window.innerHeight - 12), Math.max(0.004, (now - down.last) / 1000))
         down.last = now
@@ -233,7 +230,7 @@ function Otto() {
       if (d.moved && rag) {
         release(rag)
         mode = 'fly'
-      } else {
+      } else if (!d.moved) {
         emitMascot('poke')
         hopUntil = performance.now() + 350
       }
@@ -359,7 +356,7 @@ function Otto() {
           width={DETAIL}
           height={DETAIL}
           className="pointer-events-auto"
-          style={{ width: SIZE, height: SIZE, imageRendering: 'pixelated', display: 'block', cursor: 'grab', touchAction: 'none' }}
+          style={{ width: SIZE, height: SIZE, imageRendering: 'pixelated', display: 'block', cursor: 'pointer', touchAction: 'none' }}
         />
       </div>
       <div ref={ragWrap} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 z-40" style={{ width: RAG, height: RAG, display: 'none', willChange: 'transform' }}>

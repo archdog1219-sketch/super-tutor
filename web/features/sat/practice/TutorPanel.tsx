@@ -129,7 +129,7 @@ export function TutorPanel({
           ))}
         </div>
       )}
-      <div className="p-3 pt-1">
+      <div className="p-3 pt-9">
         <Composer value={draft} onChange={setDraft} onSend={() => void send(draft)} busy={busy} label="Ask the tutor for a hint" placeholder="Ask for a hint…" note="Hints never reveal the answer" />
       </div>
     </aside>

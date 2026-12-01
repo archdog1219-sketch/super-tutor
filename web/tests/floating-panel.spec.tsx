@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { FloatingPanel, clampRect } from '@/features/sat/tools/FloatingPanel'
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
@@ -79,4 +79,45 @@ it('the reference sheet stays open while you answer and move to the next questio
   fireEvent.click(await screen.findByRole('button', { name: 'Next question' }))
   expect(await screen.findByText('Stem two')).toBeInTheDocument()
   expect(screen.getByRole('dialog', { name: 'Reference' })).toBeInTheDocument()
+})
+
+it('does not crash when the panel is let go in the same moment it is moved', () => {
+  const errors: unknown[] = []
+  const onError = (e: ErrorEvent) => errors.push(e.error)
+  window.addEventListener('error', onError)
+  render(
+    <FloatingPanel title="Reference" onClose={() => undefined} storageKey="k2">
+      <p>Formulas</p>
+    </FloatingPanel>
+  )
+  const bar = screen.getByText('Reference').parentElement as HTMLElement
+  // the move and the release arrive together, before React has applied the move
+  act(() => {
+    fireEvent.pointerDown(bar, { clientX: 700, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(bar, { clientX: 400, clientY: 300, pointerId: 1 })
+    fireEvent.pointerUp(bar, { clientX: 400, clientY: 300, pointerId: 1 })
+  })
+  window.removeEventListener('error', onError)
+  expect(errors).toEqual([])
+  expect(screen.getByTestId('floating-panel')).toBeInTheDocument()
+})
+
+it('still moves and lets go cleanly when the browser says the pointer is already gone', () => {
+  const gone = () => {
+    throw new DOMException('No active pointer with the given id is found.', 'NotFoundError')
+  }
+  render(
+    <FloatingPanel title="Reference" onClose={() => undefined} storageKey="k3">
+      <p>Formulas</p>
+    </FloatingPanel>
+  )
+  const bar = screen.getByText('Reference').parentElement as HTMLElement
+  bar.setPointerCapture = gone
+  bar.releasePointerCapture = gone
+  const panel = screen.getByTestId('floating-panel')
+  const before = panel.style.left
+  fireEvent.pointerDown(bar, { clientX: 700, clientY: 100, pointerId: 1 })
+  fireEvent.pointerMove(bar, { clientX: 500, clientY: 300, pointerId: 1 })
+  fireEvent.pointerUp(bar, { clientX: 500, clientY: 300, pointerId: 1 })
+  expect(panel.style.left).not.toBe(before)
 })
