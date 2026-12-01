@@ -64,3 +64,13 @@ it('finishes setup and opens practice', async () => {
   await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ onboarded: true }))
   expect(push).toHaveBeenCalledWith('/practice')
 })
+
+it('does not let someone without Claude carry on as if the tutor will work, but they can skip', async () => {
+  const claude = { installed: false, logged_in: false, detail: 'Claude Code is not installed.' }
+  api.llm.mockResolvedValue(view({ found: [], recommended: null, claude }))
+  render(<Wizard />)
+  await screen.findByText('Claude Code is not installed.')
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+  expect(await screen.findByText('Your questions')).toBeInTheDocument()
+})
