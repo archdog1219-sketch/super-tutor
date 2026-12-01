@@ -22,7 +22,9 @@ export function Wizard() {
   }, [])
 
   const chosen = llm?.providers.find(p => p.id === llm.provider)
-  const ready = Boolean(chosen && (!chosen.needs_key || chosen.key.set))
+  // A subscription choice only counts once its app is installed and signed in.
+  const signIn = llm && (llm.subscriptions?.[llm.provider] ?? llm.claude)
+  const ready = Boolean(chosen && (chosen.needs_key ? chosen.key.set : signIn?.logged_in))
 
   const finish = async () => {
     await satApi.updateProfile({ onboarded: true })
@@ -48,6 +50,11 @@ export function Wizard() {
           >
             Continue
           </button>
+          {llm && !ready && (
+            <button type="button" onClick={() => setStep('bank')} className="ml-3 text-sm underline">
+              Skip for now
+            </button>
+          )}
         </section>
       )}
       {step === 'bank' && (
