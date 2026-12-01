@@ -34,6 +34,8 @@ class BankQuestion(BaseModel):
     question_image: bool = False
     #: A graph or table kept as a picture beside text that is real, highlightable words (``bank_images`` kind ``figure``).
     figure_image: bool = False
+    #: How many small equation pictures sit inside the text (``bank_images`` kinds ``eq0``, ``eq1`` ...). The whole question is kept as ``question`` for the tutor.
+    equation_images: int = 0
     rationale_image: bool = False
 
 

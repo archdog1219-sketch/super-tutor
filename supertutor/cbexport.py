@@ -187,7 +187,6 @@ def split_passage(body: str, tops: list[float | None]) -> tuple[str | None, str]
 # mark the run with sentinel characters that are turned into <u>...</u> once the text has been parsed.
 
 U_START, U_END = "\ue000", "\ue001"
-_SENTINELS = re.compile("[\ue000\ue001]")
 
 
 def _thin_lines(page: pdfium.PdfPage) -> list[tuple[float, float, float, float]]:
@@ -274,6 +273,203 @@ def _underlined(text: str) -> str:
     """Turn the sentinels into <u> tags, joining runs that were split by a line break."""
     text = re.sub("\ue001(\\s*)\ue000", r"\1", text)
     return text.replace(U_START, "<u>").replace(U_END, "</u>")
+
+
+# ---- equations kept as small inline pictures ---------------------------------------------------------------------
+#
+# In a math question the words are real text, but every equation is drawn as vector shapes and the text layer leaves a gap where it goes. So each
+# equation is cut out as its own small picture and put back into the sentence at its place, sized to match the words around it. A graph or table
+# stays one picture. The result is a question whose words can be highlighted and all share one size, with the equations exactly as printed.
+
+EQ_START, EQ_END = "\ue002", "\ue003"
+_EQ_TOKEN = re.compile("\ue002(\\d+)\ue003")
+_SENTINELS = re.compile("[\ue000\ue001]|\ue002\\d+\ue003")
+EQ_SCALE = 4          # pixels per PDF point for an equation picture
+EQ_PAD = 1.5          # points of white around it
+MAX_EQUATIONS = 40
+
+
+@dataclass
+class _Math:
+    equations: list[tuple[float, float, float, float]]   # (left, bottom, right, top), in reading order
+    figure: tuple[float, float, float, float] | None
+    fs: float                                             # the text's font size in points, roughly
+
+
+def _area_chars(p: _Page) -> list[tuple[int, float, float, float, float]]:
+    """(index, left, bottom, right, top) of every printed character in the question and its choices."""
+    raw, tp = p.raw, p.textpage
+    sm = re.search(r"\nQuestion\r?\n", raw)
+    start = sm.end() if sm else 0
+    em = re.search(r"\n(?:Correct Answer:|Rationale)", raw[start:])
+    stop = start + em.start() if em else len(raw)
+    out = []
+    for i in range(start, stop):
+        if raw[i].strip():
+            try:
+                out.append((i, *tp.get_charbox(i)))
+            except pdfium.PdfiumError:
+                continue
+    return out
+
+
+def _all_drawn(p: _Page) -> list[tuple[str, list[float]]]:
+    y_hi, y_lo = _question_area(p)
+    out = []
+    for obj in p.page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)):
+        l, b, r, t = obj.get_bounds()
+        if t <= y_hi + 1 and b >= y_lo - 1:
+            out.append(("image" if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else "path", [l, b, r, t]))
+    return out
+
+
+def _math_layout(p: _Page) -> _Math | None:
+    """Group the drawn shapes of a math question into equations and at most one graph. None when it cannot be done cleanly."""
+    drawn = _all_drawn(p)
+    chars = _area_chars(p)
+    if not drawn or not chars:
+        return None
+    heights = sorted(c[4] - c[2] for c in chars)
+    fs = max(heights[len(heights) // 2] / 1.17, 6.0)
+    n = len(drawn)
+    parent = list(range(n))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def text_between(a: list[float], b: list[float]) -> bool:
+        lo, hi = (a, b) if a[0] <= b[0] else (b, a)
+        left, right = lo[2], hi[0]
+        if right - left <= 0.5:
+            return False
+        y0, y1 = min(a[1], b[1]), max(a[3], b[3])
+        return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
+
+    order = sorted(range(n), key=lambda i: drawn[i][1][0])
+    gap = max(fs * 0.8, 5.0)
+    for a_pos, i in enumerate(order):
+        bi = drawn[i][1]
+        for j in order[a_pos + 1:]:
+            bj = drawn[j][1]
+            if bj[0] > bi[2] + gap:
+                if bj[0] > max(drawn[k][1][2] for k in order[: a_pos + 1]) + gap:
+                    break
+                continue
+            if bi[1] > bj[3] + 2.5 or bj[1] > bi[3] + 2.5:
+                continue
+            if not text_between(bi, bj):
+                parent[find(i)] = find(j)
+    groups: dict[int, list[int]] = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    boxes = []
+    for members in groups.values():
+        bs = [drawn[i][1] for i in members]
+        has_image = any(drawn[i][0] == "image" for i in members)
+        boxes.append((min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs), has_image))
+    figures = [b for b in boxes if b[4] or (b[3] - b[1]) >= 48 or ((b[2] - b[0]) >= 120 and (b[3] - b[1]) >= 36)]
+    if len(figures) > 1:
+        return None   # several pictures (for example four graphs as the answer choices): keep the whole page as a picture
+    fig = figures[0] if figures else None
+
+    def inside_figure(box: tuple[float, float, float, float, bool]) -> bool:
+        return bool(fig) and fig[0] - 2 <= (box[0] + box[2]) / 2 <= fig[2] + 2 and fig[1] - 2 <= (box[1] + box[3]) / 2 <= fig[3] + 2
+
+    inline = [b[:4] for b in boxes if b not in figures and not inside_figure(b)]   # numbers inside a table or graph belong to its picture
+    if len(inline) > MAX_EQUATIONS:
+        return None
+    # a stray speck of a few points is a mark on the page, not an equation
+    inline = [b for b in inline if (b[2] - b[0]) >= 1.0 and (b[3] - b[1]) >= 1.0]
+    inline.sort(key=lambda b: (-round((b[1] + b[3]) / 2 / (fs * 0.9)), b[0]))
+    return _Math(inline, figures[0][:4] if figures else None, fs)
+
+
+def _compose_math_text(p: _Page, m: _Math) -> str:
+    """The page's text with a token where each equation belongs and the words inside a graph left out."""
+    raw = p.raw
+    chars = _area_chars(p)
+    if not chars:
+        return raw
+    start, stop = chars[0][0], chars[-1][0] + 1
+    drop = set()
+    if m.figure:
+        fl, fb, fr, ft = m.figure
+        drop = {c[0] for c in chars if fl - 1 <= (c[1] + c[3]) / 2 <= fr + 1 and fb - 1 <= (c[2] + c[4]) / 2 <= ft + 1}
+    kept = [c for c in chars if c[0] not in drop]
+    inserts: dict[int, list[str]] = {}
+    for n, (l, b, r, t) in enumerate(m.equations):
+        cy = (b + t) / 2
+        line = [c for c in kept if c[2] - 3 <= cy <= c[4] + 3]
+        before = [c for c in line if c[3] <= l + 1.5]
+        after = [c for c in line if c[1] >= r - 1.5]
+        lead = bool(before) and (l - max(c[3] for c in before)) > 1.5
+        trail = bool(after) and (min(c[1] for c in after) - r) > 1.5
+        token = (" " if lead else "") + f"{EQ_START}{n}{EQ_END}" + (" " if trail else "")
+        if before:
+            at = max(before, key=lambda c: c[3])[0] + 1
+        elif after:
+            at = min(after, key=lambda c: c[1])[0]
+        else:
+            below = [c for c in kept if (c[2] + c[4]) / 2 < b - 1]
+            at = min((c[0] for c in below), default=stop)
+            token = "\n" + token + "\n"
+        inserts.setdefault(at, []).append(token)
+    out = [raw[:start]]
+    for i in range(start, stop):
+        if i in inserts:
+            out.extend(inserts[i])
+        if i not in drop:
+            out.append(raw[i])
+    if stop in inserts:
+        out.extend(inserts[stop])
+    out.append(raw[stop:])
+    return "".join(out)
+
+
+def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *, transparent: bool) -> bytes | None:
+    l, b, r, t = box
+    width, height = p.page.get_width(), p.page.get_height()
+    l, b, r, t = max(l - EQ_PAD, 0), max(b - EQ_PAD, 0), min(r + EQ_PAD, width), min(t + EQ_PAD, height)
+    if r - l < 1 or t - b < 1:
+        return None
+    gray = p.page.render(scale=scale, crop=(l, b, width - r, height - t)).to_pil().convert("L")
+    out = io.BytesIO()
+    if transparent:   # black ink on a see-through background, so it also reads on a dark page
+        image = Image.new("RGBA", gray.size, (0, 0, 0, 0))
+        image.putalpha(ImageChops.invert(gray))
+        image.save(out, format="PNG", optimize=True)
+    else:
+        gray.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _equation_images(p: _Page, m: _Math) -> tuple[dict[str, bytes], list[tuple[float, float]]]:
+    """The picture of each equation, and for each its height and how far it sits above the text's baseline, both in text-sized units (em)."""
+    chars = _area_chars(p)
+    images: dict[str, bytes] = {}
+    meta: list[tuple[float, float]] = []
+    for n, box in enumerate(m.equations):
+        png = _crop_png(p, box, EQ_SCALE, transparent=True)
+        if png is None:
+            raise ValueError("could not cut an equation out of the page")
+        images[f"eq{n}"] = png
+        l, b, r, t = box
+        cy = (b + t) / 2
+        line_bottoms = sorted(c[2] for c in chars if c[2] - 3 <= cy <= c[4] + 3)
+        baseline = line_bottoms[len(line_bottoms) // 2] if line_bottoms else b + 0.25 * (t - b)
+        meta.append((round((t - b + 2 * EQ_PAD) / m.fs, 3), round((b - EQ_PAD - baseline) / m.fs, 3)))
+    return images, meta
+
+
+def _with_equation_images(text: str, qid: str, meta: list[tuple[float, float]]) -> str:
+    """Tokens become markdown pictures; the size and height ride along in the address so the page can match them to the words."""
+    def one(m: re.Match) -> str:
+        h, v = meta[int(m.group(1))]
+        return f"![equation](/api/bank/image/{qid}/eq{m.group(1)}?h={h}&v={v})"
+    return _EQ_TOKEN.sub(one, text)
 
 
 # ---- page geometry and images ----------------------------------------------------------------------------------
@@ -438,7 +634,7 @@ class CbResult:
     questions: list[BankQuestion] = field(default_factory=list)
 
 
-def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, float] | None = None) -> tuple[BankQuestion, dict[str, bytes]]:
+def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, float] | None = None, math: "_Math | None" = None) -> tuple[BankQuestion, dict[str, bytes]]:
     skill_id = resolve_skill_id(fields.domain, fields.skill)
     if not skill_id:
         raise ValueError(f"unrecognised skill {fields.skill!r}")
@@ -446,7 +642,15 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
     kind = "mcq" if letter else "grid_in"
     images: dict[str, bytes] = {}
     # A reading question with a graph or table keeps the words as text (so they can be highlighted and all share one size) and only the graph as a picture.
-    image_mode = fields.section == "math" or (band is None and _has_figure(pages[0]))
+    if math is not None:
+        image_mode = False   # a math question whose equations could be cut out one by one: real words, equations as small inline pictures
+    else:
+        image_mode = fields.section == "math" or (band is None and _has_figure(pages[0]))
+    qid = f"cb-{fields.record_id}"
+    eq_meta: list[tuple[float, float]] = []
+    if math is not None:
+        eq_images, eq_meta = _equation_images(pages[0], math)
+        images.update(eq_images)
     stem, passage, choices = "", None, None
     if image_mode:
         data = _stack(_pieces(pages, r"\n(Question)\r?\n", r"\n(Correct Answer:|Rationale)\n?"))
@@ -468,29 +672,43 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
             tops.append(pages[0].textpage.get_charbox(at, loose=True)[3] if at >= 0 else None)
             cursor = at + len(line) if at >= 0 else cursor
         passage_text, stem_text = split_passage(fields.body, tops)
-        passage = _underlined(_md(passage_text)) if passage_text else None
-        stem = _underlined(_md(stem_text))
+        def show(text: str) -> str:
+            return _with_equation_images(_underlined(_md(text)), qid, eq_meta)
+
+        passage = show(passage_text) if passage_text else None
+        stem = show(stem_text)
         if kind == "mcq":
             if sorted(fields.choices) != list("ABCD"):
                 raise ValueError("expected four answer choices")
-            choices = [Choice(label=c, text_latex=_underlined(_md(fields.choices[c]))) for c in "ABCD"]
+            choices = [Choice(label=c, text_latex=show(fields.choices[c])) for c in "ABCD"]
     if band is not None and not image_mode:
         figure = _render(pages[0], band[1], band[0])
         if figure is None:
             raise ValueError("could not cut the graph out of the page")
         images["figure"] = _stack([figure]) or b""
+    if math is not None:
+        if math.figure:
+            fig = _crop_png(pages[0], math.figure, 2.6, transparent=False)
+            if fig is None:
+                raise ValueError("could not cut the graph out of the page")
+            images["figure"] = fig
+        # the whole question as it is printed, kept for the tutor (which reads pictures) and as the fallback
+        whole = _stack(_pieces(pages, r"\n(Question)\r?\n", r"\n(Correct Answer:|Rationale)\n?"))
+        if whole:
+            images["question"] = whole
     rationale_text, rationale_img = None, False
-    if image_mode:
+    if image_mode or math is not None:
         data = _stack(_pieces(pages, r"\n(Rationale)\r?\n", None))
         if data:
             images["rationale"], rationale_img = data, True
     else:
         rationale_text = _md(" ".join(fields.rationale.split())) or None
     question = BankQuestion(
-        id=f"cb-{fields.record_id}", skill_id=skill_id, kind=kind, difficulty=fields.difficulty,
+        id=qid, skill_id=skill_id, kind=kind, difficulty=fields.difficulty,
         stem_latex=stem, passage_latex=passage, choices=choices, key=fields.correct.strip().upper() if letter
         else fields.correct.strip(), source=source, rationale_text=rationale_text,
-        question_image="question" in images, rationale_image=rationale_img, figure_image="figure" in images,
+        question_image="question" in images and math is None, rationale_image=rationale_img, figure_image="figure" in images,
+        equation_images=len(eq_meta),
     )
     return question, images
 
@@ -523,11 +741,21 @@ def import_cb_export(
             try:
                 first = record[0]
                 band = _figure_band(first) if "Reading and Writing" in first.raw[:400] else None
+                math = None
+                if re.search(r"SAT\s+Math", first.raw[:400]) and re.search(r"\n(?:Correct Answer:|Rationale)", first.raw):
+                    try:
+                        math = _math_layout(first)
+                    except Exception:  # noqa: BLE001 - an odd page keeps the picture of the whole question
+                        math = None
                 try:
-                    fields = parse_fields("\n".join(_mark_underlines(p, band if p is first else None) for p in record))
-                    question, images = _build(fields, record, source, band)
-                except Exception:  # noqa: BLE001 - if the words cannot be separated from the graph, keep the whole page as a picture
-                    if band is None:
+                    if math is not None:
+                        marked = [_compose_math_text(first, math)] + [p.raw for p in record[1:]]
+                    else:
+                        marked = [_mark_underlines(p, band if p is first else None) for p in record]
+                    fields = parse_fields("\n".join(marked))
+                    question, images = _build(fields, record, source, band, math)
+                except Exception:  # noqa: BLE001 - if the words cannot be separated from the pictures, keep the whole page as a picture
+                    if band is None and math is None:
                         raise
                     fields = parse_fields("\n".join(_mark_underlines(p) for p in record))
                     question, images = _build(fields, record, source)

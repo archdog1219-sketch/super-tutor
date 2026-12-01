@@ -28,7 +28,7 @@ def underlined(q) -> bool:
 
 def _needs_update(q, current) -> bool:
     """The re-read question improves on the stored one: it has an underline, a graph kept apart from real text, or no longer needs a screenshot."""
-    return underlined(q) or q.figure_image or (current.question_image and not q.question_image)
+    return underlined(q) or q.figure_image or q.equation_images > 0 or (current.question_image and not q.question_image)
 
 
 def main() -> int:
@@ -36,7 +36,7 @@ def main() -> int:
     ap.add_argument("--db", required=True, type=Path)
     ap.add_argument("pdfs", nargs="+", type=Path)
     args = ap.parse_args()
-    fixed = figures = seen = 0
+    fixed = figures = equations = seen = 0
     for pdf in args.pdfs:
         with tempfile.TemporaryDirectory() as tmp:
             scratch = BankStore(Path(tmp) / "scratch.db", SAT_PACK)
@@ -53,13 +53,18 @@ def main() -> int:
                     current.stem_latex, current.passage_latex = q.stem_latex, q.passage_latex
                     if q.choices and any(c.text_latex for c in q.choices):
                         current.choices = q.choices
-                    current.question_image, current.figure_image = q.question_image, q.figure_image
+                    current.question_image, current.figure_image, current.equation_images = q.question_image, q.figure_image, q.equation_images
                     conn.execute("UPDATE bank_questions SET payload_json=? WHERE id=?", (current.model_dump_json(), q.id))
-                    if q.figure_image and (png := scratch.get_image(q.id, "figure")):
-                        conn.execute("INSERT OR REPLACE INTO bank_images VALUES (?,?,?)", (q.id, "figure", png))
-                        figures += 1
+                    if q.figure_image or q.equation_images:
+                        # the pictures that go with the new text: the graph, each equation, and the whole question for the tutor
+                        conn.execute("DELETE FROM bank_images WHERE question_id=? AND kind LIKE 'eq%'", (q.id,))
+                        with connect(scratch._path) as sconn:
+                            for kind, png in sconn.execute("SELECT kind, png FROM bank_images WHERE question_id=? AND kind IN ('figure','question') OR (question_id=? AND kind LIKE 'eq%')", (q.id, q.id)).fetchall():
+                                conn.execute("INSERT OR REPLACE INTO bank_images VALUES (?,?,?)", (q.id, kind, png))
+                        figures += 1 if q.figure_image else 0
+                        equations += q.equation_images
                     fixed += 1
-        print(f"{pdf.name}: {seen} questions read, {fixed} updated so far ({figures} graphs kept as pictures beside real text)")
+        print(f"{pdf.name}: {seen} questions read, {fixed} updated so far ({figures} graphs, {equations} equations kept as small pictures beside real text)")
     print(f"Done: {fixed} questions updated.")
     return 0
 

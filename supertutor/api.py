@@ -10,9 +10,10 @@ import random
 import shutil
 import tempfile
 import time
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, field_validator
 
 from supertutor import profile as sat_profile
@@ -111,6 +112,15 @@ def _section(skill_id: str) -> str:
 
 
 _SPLIT_CACHE: dict[tuple[str, int], bool] = {}
+
+
+def _picture_for_tutor(services: SatServices, q: BankQuestion) -> bytes | None:
+    """The picture the tutor is shown with a question: the whole question when equations are small pictures in the text, or a graph or table on its own."""
+    if q.question_image or q.equation_images:
+        return services.bank.get_image(q.id, "question")
+    if q.figure_image:
+        return services.bank.get_image(q.id, "figure")
+    return None
 
 
 def _has_choice_images(services: SatServices, q: BankQuestion) -> bool:
@@ -350,7 +360,7 @@ async def bank_question_part(question_id: str, part: Literal["stem", "A", "B", "
 
 
 @router.get("/bank/image/{question_id}/{kind}")
-async def bank_image(question_id: str, kind: Literal["question", "rationale", "figure"], services: SatServices = Services):
+async def bank_image(question_id: str, kind: Annotated[str, PathParam(pattern=r"^(question|rationale|figure|eq\d{1,3})$")], services: SatServices = Services):
     png = services.bank.get_image(question_id, kind)
     if png is None:
         raise _error(404, "image_not_found", "That picture is not in the bank.")
@@ -716,7 +726,7 @@ async def practice_explain(body: ExplainBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
     services.coach.record_ask("explain", q.id, q.skill_id)
     try:
-        picture = services.bank.get_image(q.id, "question" if q.question_image else "figure") if (q.question_image or q.figure_image) else None
+        picture = _picture_for_tutor(services, q)
         out = await services.explanations.explain(
             q, body.answer, deep=body.deep, confirmed=body.confirmed, images=[picture] if picture else None,
             style=sat_profile.load_profile().tutor_style,
@@ -751,7 +761,7 @@ async def practice_chat(body: ChatBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
     services.coach.record_ask("question_chat", q.id, q.skill_id, body.message)
     try:
-        picture = services.bank.get_image(q.id, "question" if q.question_image else "figure") if (q.question_image or q.figure_image) else None
+        picture = _picture_for_tutor(services, q)
         out = await services.explanations.chat(
             q, body.answer, body.explanation, [t.model_dump() for t in body.history], body.message,
             images=[picture] if picture else None, style=sat_profile.load_profile().tutor_style,
