@@ -31,7 +31,7 @@ const Spark = ({ size = 16 }: { size?: number }) => (
 
 function Card({ children, className = '', delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   return (
-    <div className={`anim-msg max-w-[94%] rounded-2xl border px-3.5 py-3 text-sm leading-relaxed ${className}`} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
+    <div className={`anim-msg max-w-[94%] rounded-2xl border px-3.5 py-3 text-sm leading-snug ${className}`} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
       {children}
     </div>
   )
@@ -246,7 +246,7 @@ export function TutorWindow() {
               }
             }}
             placeholder={screen ? 'Ask about this question, your plan, or make a set…' : 'Ask anything, or ask me to make a set…'}
-            className="block max-h-40 w-full resize-none bg-transparent text-[15px] leading-7 outline-none placeholder:text-[var(--muted-foreground)] disabled:opacity-60"
+            className="block max-h-40 w-full resize-none bg-transparent text-[15px] leading-7 outline-none focus-visible:outline-none placeholder:text-[var(--muted-foreground)] disabled:opacity-60"
           />
           <div className="mt-1 flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
             <span>{screen && !screen.result ? 'Open question: use Hint for its answer' : 'Enter to send, Shift+Enter for a new line'}</span>

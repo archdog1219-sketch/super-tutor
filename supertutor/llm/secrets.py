@@ -15,6 +15,9 @@ import re
 from typing import Any
 
 SERVICE = "super-tutor"
+#: Keys kept only in the app's private settings file, never in the operating system keychain. The Desmos key is a page key that is public in the page's
+#: own code, and the keychain asks for permission whenever the app is rebuilt or updated, which would freeze the server until someone clicked Allow.
+FILE_ONLY = frozenset({"desmos"})
 ENV_NAMES = {
     "anthropic": ("ANTHROPIC_API_KEY",),
     "openai": ("OPENAI_API_KEY",),
@@ -67,7 +70,7 @@ class SecretStore:
         return None
 
     def _from_ring(self, provider: str) -> str | None:
-        if self._ring is None:
+        if self._ring is None or provider in FILE_ONLY:
             return None
         try:
             return self._ring.get_password(SERVICE, provider) or None
@@ -102,7 +105,7 @@ class SecretStore:
         if provider not in ENV_NAMES:
             raise ValueError(f"{provider} does not use an API key")
         key = clean_key(value)
-        if self._ring is not None:
+        if self._ring is not None and provider not in FILE_ONLY:
             try:
                 self._ring.set_password(SERVICE, provider, key)
                 self._drop_from_file(provider)
@@ -114,7 +117,7 @@ class SecretStore:
         self._write_file(data)
 
     def delete(self, provider: str) -> None:
-        if self._ring is not None:
+        if self._ring is not None and provider not in FILE_ONLY:
             try:
                 self._ring.delete_password(SERVICE, provider)
             except Exception:  # noqa: BLE001 - nothing stored there

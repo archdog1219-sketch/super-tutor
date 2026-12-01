@@ -28,10 +28,10 @@ export function Bubble({ role, children, text, serif = true, delay = 0 }: { role
   }
   const { text: shown, actions } = text !== undefined ? parseDesmosBlocks(text) : { text: undefined, actions: [] }
   return (
-    <div className={`anim-msg max-w-[94%] text-[var(--foreground)] ${serif ? 'font-serif text-[15px] leading-relaxed' : 'text-[15px] leading-7'}`} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
+    <div className={`anim-msg max-w-[94%] text-[var(--foreground)] ${serif ? 'font-serif text-[15px] leading-relaxed' : 'text-[15px] leading-[1.65]'}`} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
       {shown !== undefined ? shown && <SatMath text={shown} className="[&_p]:my-1.5" /> : children}
       {actions.map((a, i) => (
-        <div key={i} className="mt-2 flex items-center gap-2.5 rounded-xl border bg-[var(--primary-soft)] px-3 py-2 font-sans text-[13px]">
+        <div key={i} className="mt-2 flex items-center gap-2.5 rounded-xl border bg-[var(--primary-soft)] px-3 py-2 font-sans text-[13px] leading-snug">
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{a.note ?? 'Try this on the calculator'}</span>
             <span className="block truncate text-[var(--muted-foreground)]">{a.expressions.join('   ·   ')}</span>
@@ -119,7 +119,7 @@ export function Composer({
           }
         }}
         placeholder={placeholder}
-        className="block w-full resize-none bg-transparent px-1 text-sm leading-relaxed outline-none placeholder:text-[var(--muted-foreground)] disabled:opacity-60"
+        className="block w-full resize-none bg-transparent px-1 text-sm leading-relaxed outline-none focus-visible:outline-none placeholder:text-[var(--muted-foreground)] disabled:opacity-60"
       />
       <div className="mt-1 flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
         {note && <span>{note}</span>}
