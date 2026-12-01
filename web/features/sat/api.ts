@@ -29,6 +29,7 @@ import type {
   StudyAnswerResult,
   StudyState,
   UsageTotals,
+  BrainOverview,
 } from './types'
 
 export class SatApiError extends Error {
@@ -129,6 +130,12 @@ export const satApi = {
     call<TutorReply>('/tutor/chat', send('POST', body)),
   tutorLog: () => call<{ log: { role: 'student' | 'tutor'; text: string }[] }>('/tutor/log'),
   tutorClear: () => call<{ log: [] }>('/tutor/log', { method: 'DELETE' }),
+  brain: () => call<BrainOverview>('/brain'),
+  brainCourseNote: (title: string) => call<{ title: string; text: string }>(`/brain/course/${encodeURIComponent(title)}`),
+  brainNote: (id: string) => call<{ id: string; title: string; body: string; skill_ids: string[] }>(`/brain/notes/${encodeURIComponent(id)}`),
+  brainAdd: (body: { title: string; body: string; skill_ids?: string[]; source?: string }) => call<{ id: string }>('/brain/notes', send('POST', body)),
+  brainYoutube: (body: { url: string; skill_ids: string[]; title?: string }) => call<{ id: string }>('/brain/youtube', send('POST', body)),
+  brainDelete: (id: string) => call<{ ok: boolean }>(`/brain/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getSet: (id: string) => call<{ id: string; title: string; count: number }>(`/sets/${encodeURIComponent(id)}`),
   desmosConfig: () => call<{ key: string | null }>('/desmos/config'),
   desmosSetKey: (key: string) => call<{ set: boolean; hint: string | null }>('/desmos/key', send('PUT', { key })),

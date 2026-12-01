@@ -10,6 +10,7 @@ const LINKS = [
   { href: '/study', label: 'Study plan' },
   { href: '/practice', label: 'Free practice' },
   { href: '/desmos', label: 'Desmos' },
+  { href: '/brain', label: 'Tutor brain' },
   { href: '/review', label: 'Review misses' },
   { href: '/flagged', label: 'Flagged' },
   { href: '/gameplan', label: 'Test day plan' },

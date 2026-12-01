@@ -6,7 +6,7 @@ import re
 import sys
 
 ROOT = Path(__file__).parents[1]
-IMPORT_TO_DIST = {"PIL": "pillow", "multipart": "python-multipart", "starlette": "fastapi", "keyring": "keyring"}
+IMPORT_TO_DIST = {"PIL": "pillow", "multipart": "python-multipart", "starlette": "fastapi", "keyring": "keyring", "youtube_transcript_api": "youtube-transcript-api"}
 
 
 def declared() -> set[str]:

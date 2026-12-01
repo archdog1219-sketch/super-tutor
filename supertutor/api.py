@@ -19,6 +19,8 @@ from pydantic import BaseModel, Field, field_validator
 from supertutor import profile as sat_profile
 from supertutor.attempts import Attempt
 from supertutor import desmos as desmosmod
+from supertutor import brain as brainmod
+from supertutor import youtube as youtubemod
 from supertutor.tutor import Tutor
 from supertutor.bank import BankQuestion
 from supertutor.notes import bulletize_notes
@@ -39,7 +41,7 @@ from supertutor.study import (
     read_tips,
 )
 from supertutor.mistakes import REASONS
-from supertutor.coach import Coach
+from supertutor.coach import Coach, snapshot
 from supertutor.timing import average_seconds_by_skill, timing_report
 from supertutor.style import STYLES
 from supertutor.llm import DeepNotConfirmed, LlmUnavailable
@@ -819,6 +821,7 @@ async def practice_hint(body: HintBody, services: SatServices = Services):
             q, [t.model_dump() for t in body.history], body.message, picked=body.picked,
             calculator=desmosmod.clean_expressions(body.calculator), math=_section(q.skill_id) == "math",
             images=[picture] if picture else None, style=sat_profile.load_profile().tutor_style,
+            extra_notes=services.brain.notes_for(q.skill_id, 1000),
         )
     except (LlmUnavailable, DeepNotConfirmed) as exc:
         raise _model_errors(exc) from exc
@@ -1359,6 +1362,69 @@ async def tutor_log(services: SatServices = Services):
 async def tutor_clear(services: SatServices = Services):
     services.coach.clear_log()
     return {"log": []}
+
+
+class BrainNoteBody(BaseModel):
+    title: str
+    body: str
+    skill_ids: list[str] = []
+    source: str = "pasted"
+
+
+class YoutubeBody(BaseModel):
+    url: str
+    skill_ids: list[str] = []
+    title: str | None = None
+
+
+@router.get("/brain")
+async def brain_overview(services: SatServices = Services):
+    """Everything the tutor knows: the built-in course notes, notes the student added, and what it remembers about them."""
+    return {
+        "course": brainmod.course_index(), "mine": services.brain.list(), "memory": brainmod.memory(services, snapshot(services)),
+        "skills": [{"id": s.id, "name": s.name} for s in SAT_PACK.skills()],
+    }
+
+
+@router.get("/brain/course/{title}")
+async def brain_course_note(title: str):
+    from supertutor.vault_notes import NOTES
+    if title not in NOTES:
+        raise _error(404, "unknown_note", "That course note doesn't exist.")
+    return {"title": title, "text": NOTES[title]}
+
+
+@router.get("/brain/notes/{note_id}")
+async def brain_note(note_id: str, services: SatServices = Services):
+    found = services.brain.get(note_id)
+    if found is None:
+        raise _error(404, "unknown_note", "That note isn't saved any more.")
+    return found
+
+
+@router.post("/brain/notes")
+async def brain_add(body: BrainNoteBody, services: SatServices = Services):
+    try:
+        return services.brain.add(body.title, body.body, body.skill_ids, "file" if body.source == "file" else "pasted")
+    except brainmod.BrainError as exc:
+        raise _error(400, "bad_note", str(exc)) from exc
+
+
+@router.post("/brain/youtube")
+async def brain_youtube(body: YoutubeBody, services: SatServices = Services):
+    """Read a video's captions from YouTube and save a short rules note from them."""
+    try:
+        return await youtubemod.import_video(services, body.url, body.skill_ids, body.title)
+    except brainmod.BrainError as exc:
+        raise _error(400, "bad_video", str(exc)) from exc
+    except (LlmUnavailable, DeepNotConfirmed) as exc:
+        raise _model_errors(exc) from exc
+
+
+@router.delete("/brain/notes/{note_id}")
+async def brain_delete(note_id: str, services: SatServices = Services):
+    services.brain.delete(note_id)
+    return {"ok": True}
 
 
 @router.get("/sets")

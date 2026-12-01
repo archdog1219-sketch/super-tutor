@@ -12,6 +12,7 @@ from supertutor import llm as sat_llm
 from supertutor.attempts import AttemptStore
 from supertutor.coach import CoachStore
 from supertutor.bank import BankStore
+from supertutor.brain import BrainStore
 from supertutor.db import sat_db_path
 from supertutor.explain import ExplanationService
 from supertutor.resume import ResumeStore
@@ -44,6 +45,7 @@ class SatServices:
     flags: FlagStore
     resume: ResumeStore
     sets: SetStore
+    brain: BrainStore
 
 
 def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
@@ -69,4 +71,5 @@ def build_services(db_path: Path | None = None, llm: Any = None) -> SatServices:
         flags=FlagStore(db_path),
         resume=ResumeStore(db_path),
         sets=SetStore(db_path),
+        brain=BrainStore(db_path),
     )
