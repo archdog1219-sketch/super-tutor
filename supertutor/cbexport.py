@@ -364,7 +364,7 @@ def _math_layout(p: _Page) -> _Math | None:
     """
     drawn = _all_drawn(p)
     chars = _area_chars(p)
-    if not drawn or not chars:
+    if not chars:
         return None
     heights = sorted(c[4] - c[2] for c in chars)
     fs = max(heights[len(heights) // 2] / 1.17, 6.0)
