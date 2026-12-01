@@ -3,13 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, satApi } from '../api'
-import type { ResumeState, AnswerResult, Explanation, MixChoice, PracticeTrack, PublicQuestion, StudyUnit } from '../types'
+import type { ResumeState, AnswerResult, MixChoice, PracticeTrack, PublicQuestion, StudyUnit } from '../types'
 import { emitMascot } from '@/lib/mascot'
-import { DeepConfirm } from '../DeepConfirm'
-import { ExplanationChat } from './ExplanationChat'
-import { ExplanationPanel } from './ExplanationPanel'
+import { setTutorScreen, startReview } from '@/lib/tutorStore'
 import { MistakeReason } from './MistakeReason'
-import { OfficialExplanation } from './OfficialExplanation'
 import { QuestionCard, ToolButton } from './QuestionCard'
 import { FREE_HINTS, TutorPanel } from './TutorPanel'
 import { ReferenceSheet } from '../tools/ReferenceSheet'
@@ -32,6 +29,8 @@ interface Props {
   sections?: ('math' | 'rw')[]
   /** Only questions made for this tool; the calculator opens beside each one. */
   tool?: 'desmos'
+  /** Only questions from one of the tutor's problem sets. */
+  setId?: string
   /** Study plan: guided practice on this skill. Wrong answers are explained without being asked. */
   studySkill?: string
   /** Study plan: hears the unit's new state after every answer. */
@@ -44,15 +43,13 @@ interface Props {
   onFinish?: () => void
 }
 
-export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, stepLabel, onStep, onAnswered, onFinish }: Props) {
+export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, stepLabel, onStep, onAnswered, onFinish }: Props) {
   const [question, setQuestion] = useState<PublicQuestion | null>(null)
   const [queue, setQueue] = useState<PublicQuestion[]>([])
   const [index, setIndex] = useState(0)
   const [answer, setAnswer] = useState<string | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
-  const [explanation, setExplanation] = useState<Explanation | null>(null)
   const [busy, setBusy] = useState(false)
-  const [confirmOpus, setConfirmOpus] = useState(false)
   const [error, setError] = useState<SatApiError | Error | null>(null)
   const [refOpen, setRefOpen] = useState(false)
   const [tutorOpen, setTutorOpen] = useState(false)
@@ -81,6 +78,15 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
     }
   }, [tool])
 
+  // The tutor can see the question on screen (and, once it is answered, what happened), but never gets the answer of an open one.
+  useEffect(() => {
+    setTutorScreen(question ? { question, answer, result } : null)
+  }, [question, answer, result])
+  useEffect(() => () => setTutorScreen(null), [])
+  useEffect(() => {
+    if (question?.tool === 'desmos') setCalculatorOpen(true)
+  }, [question])
+
   const onPick = useCallback((choice: string) => setLeaning(choice), [])
 
   const reset = () => {
@@ -90,7 +96,6 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
     setLeaning(undefined)
     setAnswer(null)
     setResult(null)
-    setExplanation(null)
     setError(null)
   }
 
@@ -111,7 +116,7 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
         save(planned.id, {})
         return setQuestion(planned)
       }
-      const next = await satApi.next({ ...(tool ? { tool } : {}), skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
+      const next = await satApi.next({ ...(tool ? { tool } : {}), ...(setId ? { set_id: setId } : {}), skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
       seen.current.push(next.id)
       setDraft(undefined)
       save(next.id, {})
@@ -120,7 +125,7 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
       setQuestion(null)
       setError(e as Error)
     }
-  }, [skillIds, domainId, track, mix, sections, studySkill, save, tool])
+  }, [skillIds, domainId, track, mix, sections, studySkill, save, tool, setId])
 
   useEffect(() => {
     // The first time this screen opens, put the student back on the exact question they left (if the app was closed mid-question).
@@ -179,30 +184,13 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
       emitMascot(res.correct ? 'correct' : 'wrong')
       if ('unit' in res) onStudyUnit?.(res.unit as StudyUnit)
       onAnswered?.()
-      // They asked to be shown, or the plan's tutor is teaching and this one went wrong: explain without another click.
-      if (value === DONT_KNOW || (studySkill && !res.correct)) void explain(false, value)
+      // The question is over and can't be changed: the tutor window opens, judges the timing, shows the official explanation,
+      // and writes its own explanation straight away when it was wrong.
+      void startReview({ question, answer: value, result: res })
     } catch (e) {
       setError(e as Error)
     } finally {
       setBusy(false)
-    }
-  }
-
-  const explain = async (deep: boolean, given: string | null = answer) => {
-    if (!question || given === null) return
-    setBusy(true)
-    setError(null)
-    emitMascot('thinking')
-    try {
-      const body = deep
-        ? { question_id: question.id, answer: given, deep: true, confirmed: true }
-        : { question_id: question.id, answer: given, deep: false }
-      setExplanation(await satApi.explain(body))
-    } catch (e) {
-      setError(e as Error)
-    } finally {
-      setBusy(false)
-      emitMascot('done')
     }
   }
 
@@ -302,56 +290,8 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
             {result.correct ? 'Correct' : answer === DONT_KNOW ? "Let's learn this one" : 'Wrong'}
           </p>
           <p>Correct answer: {result.correct_answer}</p>
-          {result.timing && (
-            <div
-              data-testid="timing-note"
-              className={`rounded-md border px-3 py-2 text-sm ${result.timing.verdict === 'on_time' ? 'border-green-600/40 bg-green-600/10' : result.timing.verdict === 'rushed' ? 'border-amber-500/40 bg-amber-500/10' : 'border-red-500/40 bg-red-500/10'}`}
-            >
-              <p className="font-medium">{result.timing.message}</p>
-              {result.timing.tip && <p className="mt-1">{`To be faster on this kind of question: ${result.timing.tip}`}</p>}
-            </div>
-          )}
           {!result.correct && result.attempt_id && mode === 'practice' && (
             <MistakeReason attemptId={result.attempt_id} />
-          )}
-          {result.desmos_method && (
-            <div className="anim-rise space-y-1 rounded-lg border bg-[var(--card)] px-3 py-2.5 text-sm">
-              <p className="font-semibold">How to do it on Desmos</p>
-              <p className="whitespace-pre-line leading-relaxed">{result.desmos_method}</p>
-            </div>
-          )}
-          {question && <OfficialExplanation questionId={question.id} result={result} />}
-          {explanation ? (
-            <>
-              <ExplanationPanel explanation={explanation} />
-              {question && answer !== null && (
-                <ExplanationChat
-                  key={question.id}
-                  questionId={question.id}
-                  answer={answer}
-                  explanation={explanation.text}
-                />
-              )}
-            </>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void explain(false)}
-                className="rounded-md border px-3 py-2 text-sm"
-              >
-                Explain
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmOpus(true)}
-                className="rounded-md border px-3 py-2 text-sm"
-              >
-                Explain deeper
-              </button>
-            </div>
           )}
           <button
             type="button"
@@ -362,16 +302,6 @@ export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, se
             {stepLabel ?? (lastDiagnostic ? 'Finish' : 'Next question')}
           </button>
         </div>
-      )}
-      {confirmOpus && (
-        <DeepConfirm
-          title="Use Claude Opus for a deeper explanation?"
-          onCancel={() => setConfirmOpus(false)}
-          onConfirm={() => {
-            setConfirmOpus(false)
-            void explain(true)
-          }}
-        />
       )}
     </div>
   )

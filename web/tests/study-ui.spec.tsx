@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({
   study: vi.fn(), studyPlan: vi.fn(), studyLesson: vi.fn(), studyLessonDone: vi.fn(), studyNext: vi.fn(), studyAnswer: vi.fn(),
   studyTips: vi.fn(), studyTipsClear: vi.fn(), studyDefer: vi.fn(), explain: vi.fn(), chat: vi.fn(), predict: vi.fn(),
-  tagMistake: vi.fn(), profile: vi.fn(),
+  tagMistake: vi.fn(), profile: vi.fn(), tutorLog: vi.fn(), tutorChat: vi.fn(), tutorClear: vi.fn(),
 }))
 vi.mock('@/features/sat/api', async () => {
   const actual = await vi.importActual<typeof import('@/features/sat/api')>('@/features/sat/api')
@@ -14,6 +14,16 @@ vi.mock('@/features/sat/api', async () => {
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
 
 import { StudyScreen } from '@/features/sat/study/StudyScreen'
+import { TutorWindow } from '@/features/sat/tutor/TutorWindow'
+import { resetTutorStore } from '@/lib/tutorStore'
+import { resetTutorPresence } from '@/lib/tutorPresence'
+
+const Study = () => (
+  <>
+    <TutorWindow />
+    <StudyScreen />
+  </>
+)
 import { ScoreCard } from '@/features/sat/study/ScoreCard'
 import type { StudyState, StudyUnit } from '@/features/sat/types'
 
@@ -39,7 +49,11 @@ const state = (over: Partial<StudyState> = {}): StudyState => ({
 const question = (id: string) => ({ id, skill_id: 'circles', kind: 'mcq', difficulty: 'easy', stem_latex: `Stem ${id}`, choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: `option ${label}` })) })
 
 beforeEach(() => {
+  resetTutorStore()
+  resetTutorPresence()
   Object.values(api).forEach(fn => fn.mockReset())
+  api.tutorLog.mockResolvedValue({ log: [] })
+  api.tutorClear.mockResolvedValue({ log: [] })
   api.study.mockResolvedValue(state())
   api.studyLesson.mockResolvedValue({ text: 'The key idea is the radius.', model: 'sonnet', cached: false })
   api.studyNext.mockResolvedValue(question('q1'))
@@ -115,7 +129,7 @@ it('opens on a problem, not a lesson', async () => {
 
 it('every answer shows the right answer, and a wrong one is walked through without asking', async () => {
   api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: false, correct_answer: 'B', unit: unit({ practice: practice({ n: 1, recent: [false], levels: ['medium'], next_level: 'easy' }) }) })
-  render(<StudyScreen />)
+  render(<Study />)
   await screen.findByText('Stem q1')
   fireEvent.click(screen.getByLabelText(/option A/))
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
@@ -138,7 +152,7 @@ it('a right answer also shows the correct answer', async () => {
 it('struggling: the wrong answer is explained first, then the tutor offers the lesson, then back to an easier problem', async () => {
   api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: false, correct_answer: 'B', unit: unit({ stage: 'learn', practice: practice({ n: 2, recent: [false, false], levels: ['medium', 'medium'] }) }) })
   api.studyLessonDone.mockResolvedValue(state({ current: unit({ lessons: 1, practice: practice({ next_level: 'easy' }) }) }))
-  render(<StudyScreen />)
+  render(<Study />)
   await screen.findByText('Stem q1')
   fireEvent.click(screen.getByLabelText(/option A/))
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
@@ -171,28 +185,13 @@ it('finishing an area shows its last answer first, then moves on to the next are
   await screen.findByRole('heading', { name: 'Area 4 of 29: Transitions' })
 })
 
-// ---- telling the tutor how to study ---------------------------------------------------------
+// ---- telling the tutor how to study now happens in the tutor window ------------------------
 
-it('the student can tell the tutor how to study and the plan updates', async () => {
-  const hard = { prefs: { levels: ['hard'], section: null, areas: [], max_units: 6, summary: 'hard questions only, at most 6 units', empty: false }, log: [{ role: 'student' as const, text: 'test soon, only hard' }, { role: 'tutor' as const, text: 'Hard problems only, six skills.' }] }
-  api.studyTips.mockResolvedValue(state({ total: 6, tips: hard }))
+it('the old "tell your tutor how you want to study" box is gone from the study screen', async () => {
   render(<StudyScreen />)
   await screen.findByText('Stem q1')
-  fireEvent.change(screen.getByLabelText('Message to your tutor'), { target: { value: 'test soon, only hard' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  await waitFor(() => expect(api.studyTips).toHaveBeenCalledWith('test soon, only hard'))
-  expect(await screen.findByText('Hard problems only, six skills.')).toBeInTheDocument()
-  expect(screen.getByText(/hard questions only, at most 6 units/)).toBeInTheDocument()
-  api.studyTipsClear.mockResolvedValue(state())
-  fireEvent.click(screen.getByRole('button', { name: 'Clear my instructions' }))
-  await waitFor(() => expect(api.studyTipsClear).toHaveBeenCalled())
-})
-
-it('quick ideas fill the conversation without typing', async () => {
-  api.studyTips.mockResolvedValue(state())
-  render(<StudyScreen />)
-  fireEvent.click(await screen.findByRole('button', { name: /only give me hard problems/ }))
-  await waitFor(() => expect(api.studyTips).toHaveBeenCalledWith('I have a test soon, so only give me hard problems'))
+  expect(screen.queryByLabelText('Message to your tutor')).toBeNull()
+  expect(screen.queryByRole('button', { name: /only give me hard problems/ })).toBeNull()
 })
 
 // ---- the predicted score ------------------------------------------------------------------

@@ -8,6 +8,9 @@ const api = vi.hoisted(() => ({
   diagnostic: vi.fn(),
   answer: vi.fn(),
   explain: vi.fn(),
+  tutorLog: vi.fn(),
+  tutorChat: vi.fn(),
+  tutorClear: vi.fn(),
 }))
 vi.mock('@/features/sat/api', async () => {
   const actual = await vi.importActual<typeof import('@/features/sat/api')>('@/features/sat/api')
@@ -16,6 +19,17 @@ vi.mock('@/features/sat/api', async () => {
 
 import { SatApiError } from '@/features/sat/api'
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
+import { TutorWindow } from '@/features/sat/tutor/TutorWindow'
+import { resetTutorStore } from '@/lib/tutorStore'
+import { resetTutorPresence } from '@/lib/tutorPresence'
+
+/** The practice screen with the tutor window, which is where explanations now appear. */
+const Screen = () => (
+  <>
+    <TutorWindow />
+    <PracticeSession mode="practice" />
+  </>
+)
 
 
 const question = (id = 'q1') => ({
@@ -28,7 +42,11 @@ const question = (id = 'q1') => ({
 })
 
 beforeEach(() => {
+  resetTutorStore()
+  resetTutorPresence()
   Object.values(api).forEach(fn => fn.mockReset())
+  api.tutorLog.mockResolvedValue({ log: [] })
+  api.tutorClear.mockResolvedValue({ log: [] })
   api.next.mockResolvedValue(question())
   api.answer.mockResolvedValue({ correct: false, correct_answer: 'B' })
   api.explain.mockResolvedValue({ text: 'Because x is 1.', model: 'haiku', cached: false })
@@ -41,13 +59,28 @@ async function answerWith(label: string) {
   await screen.findByText(/Correct answer: B/)
 }
 
-it('does not request an explanation until asked', async () => {
-  render(<PracticeSession mode="practice" />)
+it('a wrong answer opens the tutor and explains it by itself, once', async () => {
+  render(<Screen />)
   await answerWith('A')
+  expect(await screen.findByText(/Because x is 1/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Tutor')).toBeInTheDocument()
+  expect(api.explain).toHaveBeenCalledTimes(1)
+  expect(api.explain).toHaveBeenCalledWith({ question_id: 'q1', answer: 'A', deep: false })
+  expect(api.answer).toHaveBeenCalledWith(expect.objectContaining({ question_id: 'q1', answer: 'A' }))
+})
+
+it('a right answer opens the tutor but only explains when asked, once', async () => {
+  api.answer.mockResolvedValue({ correct: true, correct_answer: 'B' })
+  render(<Screen />)
+  await screen.findByText(/option A/)
+  fireEvent.click(screen.getByLabelText(/option B/))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  expect(await screen.findByText(/That one is right/)).toBeInTheDocument()
   expect(api.explain).not.toHaveBeenCalled()
-  expect(api.answer).toHaveBeenCalledWith(
-    expect.objectContaining({ question_id: 'q1', answer: 'A' })
-  )
+  fireEvent.click(screen.getByRole('button', { name: 'Explain with AI' }))
+  await screen.findByText(/Because x is 1/)
+  expect(api.explain).toHaveBeenCalledTimes(1)
+  expect(api.explain).toHaveBeenCalledWith({ question_id: 'q1', answer: 'B', deep: false })
 })
 
 it('shows the correct answer after answering', async () => {
@@ -56,50 +89,37 @@ it('shows the correct answer after answering', async () => {
   expect(screen.getByText('Wrong')).toBeInTheDocument()
 })
 
-it('asks once for a standard explanation and reuses it', async () => {
-  render(<PracticeSession mode="practice" />)
-  await answerWith('A')
-  fireEvent.click(screen.getByRole('button', { name: 'Explain' }))
-  await screen.findByText(/Because x is 1/)
-  expect(screen.queryByRole('button', { name: 'Explain' })).toBeNull()
-  expect(api.explain).toHaveBeenCalledTimes(1)
-  expect(api.explain).toHaveBeenCalledWith({ question_id: 'q1', answer: 'A', deep: false })
-})
+async function rightAnswer() {
+  api.answer.mockResolvedValue({ correct: true, correct_answer: 'B' })
+  render(<Screen />)
+  await screen.findByText(/option A/)
+  fireEvent.click(screen.getByLabelText(/option B/))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  await screen.findByText(/That one is right/)
+}
 
 it('asks before using Opus and only then calls with confirmed', async () => {
-  render(<PracticeSession mode="practice" />)
-  await answerWith('A')
+  await rightAnswer()
   fireEvent.click(screen.getByRole('button', { name: 'Explain deeper' }))
-  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Use the most capable model' })).toBeInTheDocument()
   expect(api.explain).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-  await waitFor(() =>
-    expect(api.explain).toHaveBeenCalledWith({
-      question_id: 'q1',
-      answer: 'A',
-      deep: true,
-      confirmed: true,
-    })
-  )
+  await waitFor(() => expect(api.explain).toHaveBeenCalledWith({ question_id: 'q1', answer: 'B', deep: true, confirmed: true }))
 })
 
 it('cancelling the Opus dialog calls nothing', async () => {
-  render(<PracticeSession mode="practice" />)
-  await answerWith('A')
+  await rightAnswer()
   fireEvent.click(screen.getByRole('button', { name: 'Explain deeper' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
   expect(api.explain).not.toHaveBeenCalled()
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Use the most capable model' })).toBeNull()
 })
 
-it('shows the server hint when Claude is not signed in', async () => {
-  api.explain.mockRejectedValue(
-    new SatApiError('not_logged_in', 'Run claude and enter /login', 503)
-  )
-  render(<PracticeSession mode="practice" />)
+it('shows the server hint in the tutor when Claude is not signed in', async () => {
+  api.explain.mockRejectedValue(new SatApiError('not_logged_in', 'Run claude and enter /login', 503))
+  render(<Screen />)
   await answerWith('A')
-  fireEvent.click(screen.getByRole('button', { name: 'Explain' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Run claude and enter /login')
+  expect(await screen.findByText('Run claude and enter /login')).toBeInTheDocument()
 })
 
 it('points at the bank page when the bank is empty', async () => {
@@ -177,12 +197,12 @@ it('shows the official explanation free after answering, and loads a picture que
     choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: '' })),
   })
   api.answer.mockResolvedValue({
-    correct: false,
+    correct: true,
     correct_answer: 'B',
     rationale_text: 'Choice B is correct because x is 1.',
     rationale_image: false,
   })
-  render(<PracticeSession mode="practice" />)
+  render(<Screen />)
   const picture = await screen.findByAltText('Question')
   expect(picture).toHaveAttribute('src', '/api/bank/image/cb-1/question')
   fireEvent.click(screen.getByLabelText(/B/, { selector: 'input' }))

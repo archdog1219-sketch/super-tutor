@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { COLLIDABLE_SELECTOR, hopsAllowed, mascotEnabled, moodAt, onMascot, pickHopTarget, reduceMood, emitMascot, type MoodState } from '@/lib/mascot'
 import { paint, paintRagdoll, type RagPose } from '@/lib/otto'
-import { useTutorOpen } from '@/lib/tutorPresence'
+import { currentTutorAnchor, useTutorOpen } from '@/lib/tutorPresence'
 import { createRagdoll, drag, grab, isSettled, release, stepRagdoll, type Ragdoll, type Rect } from '@/lib/physics'
 
 const SIZE = 56 // on-screen pixels, small on purpose
@@ -76,7 +76,7 @@ function Otto() {
 
     // He lives inside the tutor chat, standing on top of its message box. With no chat on screen he is parked out of sight.
     const corner = (): [number, number] => {
-      const box = document.querySelector('[data-tutor-anchor]')?.getBoundingClientRect()
+      const box = document.querySelector(`[data-tutor-anchor="${currentTutorAnchor()}"]`)?.getBoundingClientRect()
       if (!box || box.width === 0) return [-400, -400]
       return [box.right - SIZE - 16, box.top - FLOOR + 1]
     }

@@ -24,6 +24,7 @@ import type {
   MissedList,
   TimingReport,
   CoachState,
+  TutorReply,
   Prediction,
   StudyAnswerResult,
   StudyState,
@@ -108,7 +109,7 @@ export const satApi = {
     call<{ questions: PublicQuestion[]; missing_skills: string[] }>('/diagnostic', {
       method: 'POST',
     }),
-  next: (body: { skill_ids?: string[]; exclude?: string[]; domain_id?: string; track?: PracticeTrack; mix?: MixChoice; section?: 'math' | 'rw'; tool?: 'desmos' }) =>
+  next: (body: { skill_ids?: string[]; exclude?: string[]; domain_id?: string; track?: PracticeTrack; mix?: MixChoice; section?: 'math' | 'rw'; tool?: 'desmos'; set_id?: string }) =>
     call<PublicQuestion>('/practice/next', send('POST', { skill_ids: [], exclude: [], ...body })),
   answer: (body: { question_id: string; answer: string; time_seconds?: number }) =>
     call<AnswerResult>('/practice/answer', send('POST', body)),
@@ -124,6 +125,11 @@ export const satApi = {
   }) => call<{ text: string; model: string }>('/practice/chat', send('POST', body)),
   hint: (body: { question_id: string; message: string; history: { role: 'user' | 'assistant'; content: string }[]; picked?: string; calculator?: string[] }) =>
     call<{ text: string; model: string; hints_used: number; still_learning: boolean }>('/practice/hint', send('POST', body)),
+  tutorChat: (body: { message: string; question_id?: string; explanation?: string; calculator?: string[] }) =>
+    call<TutorReply>('/tutor/chat', send('POST', body)),
+  tutorLog: () => call<{ log: { role: 'student' | 'tutor'; text: string }[] }>('/tutor/log'),
+  tutorClear: () => call<{ log: [] }>('/tutor/log', { method: 'DELETE' }),
+  getSet: (id: string) => call<{ id: string; title: string; count: number }>(`/sets/${encodeURIComponent(id)}`),
   desmosConfig: () => call<{ key: string | null }>('/desmos/config'),
   desmosSetKey: (key: string) => call<{ set: boolean; hint: string | null }>('/desmos/key', send('PUT', { key })),
   desmosMakeSet: (body: { count: number; topic?: string; difficulty?: 'easy' | 'medium' | 'hard' }) =>
