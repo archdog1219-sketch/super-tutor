@@ -24,6 +24,7 @@ class Task(StrEnum):
     REVIEW = "review"
     TIPS = "tips"
     COACH = "coach"
+    DESMOS_SET = "desmos_set"
 
 
 #: Which model tier each job needs. Small and frequent jobs use the fast tier so a student's quota or bill lasts.
@@ -36,6 +37,7 @@ TASK_TIERS: dict[Task, Tier] = {
     Task.REVIEW: "balanced",
     Task.TIPS: "fast",
     Task.COACH: "balanced",
+    Task.DESMOS_SET: "balanced",
     Task.DIAGRAM: "balanced",
     Task.IMPORT_VISION: "balanced",
     Task.PLAN: "deep",

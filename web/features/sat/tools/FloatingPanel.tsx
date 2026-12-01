@@ -48,7 +48,7 @@ export function clampRect(rect: Rect, viewport: { w: number; h: number }): Rect 
  * A window that floats over the page without blocking it: drag it by its title bar, resize it from the corner, and keep working in the app behind it.
  * Its place and size are remembered. It has no backdrop, so clicks outside it go straight through to the app.
  */
-export function FloatingPanel({ title, onClose, storageKey, children }: { title: string; onClose: () => void; storageKey: string; children: ReactNode }) {
+export function FloatingPanel({ title, onClose, storageKey, children, bare = false }: { title: string; onClose: () => void; storageKey: string; children: ReactNode; /** Fill the whole window with the content (a calculator) instead of padding and scrolling it. */ bare?: boolean }) {
   const [rect, setRect] = useState<Rect>(() => {
     const vw = typeof window === 'undefined' ? 1200 : window.innerWidth
     const vh = typeof window === 'undefined' ? 800 : window.innerHeight
@@ -141,7 +141,7 @@ export function FloatingPanel({ title, onClose, storageKey, children }: { title:
           Close
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
+      <div className={bare ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto p-4'}>{children}</div>
     </div>
   )
 }

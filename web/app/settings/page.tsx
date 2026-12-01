@@ -1,5 +1,6 @@
 'use client'
 
+import { DesmosKeyForm } from '@/features/sat/tools/DesmosKeyForm'
 import { ProviderSettings } from '@/features/sat/settings/ProviderSettings'
 import { UsageMeter } from '@/features/sat/settings/UsageMeter'
 import { HelperSettings } from '@/features/sat/settings/HelperSettings'
@@ -13,6 +14,10 @@ export default function SettingsPage() {
         <h2 className="text-lg font-semibold">AI service</h2>
         <ProviderSettings />
         <HelperSettings />
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Desmos calculator</h2>
+        <DesmosKeyForm />
       </section>
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Otto</h2>

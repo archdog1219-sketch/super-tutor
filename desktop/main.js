@@ -85,8 +85,10 @@ function lockDown(win) {
       responseHeaders: {
         ...details.responseHeaders,
         'Content-Security-Policy': [
-          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-            "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+          // Only Desmos is allowed from outside: its calculator can only be loaded from its own servers. Everything else stays local.
+          "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.desmos.com; style-src 'self' 'unsafe-inline' https://www.desmos.com; " +
+            "img-src 'self' data: blob: https://www.desmos.com https://*.desmos.com; font-src 'self' data: https://www.desmos.com https://*.desmos.com; " +
+            "connect-src 'self' https://www.desmos.com https://*.desmos.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         ],
       },
     })

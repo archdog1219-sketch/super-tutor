@@ -78,7 +78,7 @@ it('sends the question, answer, explanation and earlier turns with each follow-u
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await screen.findByText(/Adding would make it bigger/)
   expect(api.chat).toHaveBeenCalledWith({
-    question_id: 'q1', answer: 'A', explanation: 'Subtract 1 from both sides.', history: [], message: 'Why not add?',
+    question_id: 'q1', answer: 'A', explanation: 'Subtract 1 from both sides.', history: [], message: 'Why not add?', calculator: [],
   })
   expect(screen.getByText('Why not add?')).toBeInTheDocument()
   expect((box as HTMLTextAreaElement).value).toBe('')

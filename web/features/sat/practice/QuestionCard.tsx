@@ -39,6 +39,7 @@ const ICONS: Record<string, string> = {
   flag: 'M6 3h12v18l-6-4-6 4z',
   hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
   reference: 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3',
+  calculator: 'M6 3h12v18H6zM9 7h6M9 12h1M12 12h1M15 12h0M9 16h1M12 16h1M15 16h0',
 }
 
 /** A toolbar button in the new style: a small line icon and a label. */

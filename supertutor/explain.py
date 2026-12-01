@@ -13,6 +13,7 @@ from supertutor.bank import BankQuestion
 from supertutor.db import connect
 from supertutor.explain_base import BASE_SYSTEM
 from supertutor.grading import grade
+from supertutor.desmos import DESMOS_GUIDE, calculator_note
 from supertutor.mathlint import lint_math
 from supertutor.llm import Task
 from supertutor.style import DEFAULT_STYLE, STYLES, style_system
@@ -123,6 +124,8 @@ class ExplanationService:
         message: str,
         *,
         picked: str | None = None,
+        calculator: list[str] | None = None,
+        math: bool = False,
         images: list[bytes] | None = None,
         style: str = DEFAULT_STYLE,
     ) -> Explanation:
@@ -131,10 +134,10 @@ class ExplanationService:
         talk = "\n".join(f"{'Student' if t['role'] == 'user' else 'Tutor'}: {t['content']}" for t in history[-MAX_HISTORY:])
         leaning = f"The student is currently leaning towards choice {picked}.\n" if picked else ""
         prompt = (
-            f"{self._prompt(q, None)}\n(Keep the correct answer to yourself.)\n{leaning}\n"
+            f"{self._prompt(q, None)}\n(Keep the correct answer to yourself.)\n{leaning}{calculator_note(calculator or [])}\n"
             f"{'Conversation so far:' + chr(10) + talk + chr(10) + chr(10) if talk else ''}Student: {message}\nTutor:"
         )
-        done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}", [{"role": "user", "content": prompt}], images=images)
+        done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
         text = HINT_FALLBACK if _GIVES_AWAY.search(done.text) else done.text
         linted = lint_math(text)
         return Explanation(text=linted.text, model=done.model, cached=False)
@@ -147,6 +150,8 @@ class ExplanationService:
         history: list[dict[str, str]],
         message: str,
         *,
+        calculator: list[str] | None = None,
+        math: bool = False,
         images: list[bytes] | None = None,
         style: str = DEFAULT_STYLE,
     ) -> Explanation:
@@ -158,9 +163,9 @@ class ExplanationService:
         prompt = (
             f"{self._prompt(q, student_answer)}\n\nYour explanation:\n{explanation}\n\n"
             f"{'Conversation so far:' + chr(10) + talk + chr(10) + chr(10) if talk else ''}"
-            f"Student: {message}\nTutor:"
+            f"{calculator_note(calculator or [])}\nStudent: {message}\nTutor:"
         )
-        system = f"{style_system(style)}\n{CHAT_SYSTEM_TAIL}"
+        system = f"{style_system(style)}\n{CHAT_SYSTEM_TAIL}{chr(10) + DESMOS_GUIDE if math else ''}"
         done = await self._llm(Task.TUTOR_CHAT, system, [{"role": "user", "content": prompt}], images=images)
         linted = lint_math(done.text)
         if linted.needs_rewrite:
