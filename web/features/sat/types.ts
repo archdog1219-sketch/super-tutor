@@ -371,3 +371,22 @@ export interface TutorReply {
   changes: string[]
   sets: TutorSet[]
 }
+
+export type BrainOverview = {
+  course: { title: string; folder: string; chars: number; skills: string[] }[]
+  mine: { id: string; title: string; skill_ids: string[]; source: string; added_at: number; chars: number }[]
+  skills: { id: string; name: string }[]
+  memory: {
+    answers: number
+    accuracy: number
+    weakest: { skill: string; answers: number; accuracy: number }[]
+    strongest: { skill: string; answers: number; accuracy: number }[]
+    why_you_miss: Record<string, number>
+    plan: { now: { skill: string; stage: string } | null; instructions: string | null }
+    asked_most: { skill: string; times: number }[]
+    recent_questions: { at: number; kind: string; skill: string; text: string }[]
+    chat_messages: number
+    sets: { id: string; title: string }[]
+    added_notes: unknown[]
+  }
+}

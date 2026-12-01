@@ -24,7 +24,7 @@ from supertutor.skillmap import compute_skill_map
 from supertutor.study import DEFAULT_RULES, Prefs, Rules, apply_prefs, merge_prefs, order_skills
 from supertutor.timing import average_seconds_by_skill, clock, timing_report
 
-MAX_HISTORY = 8
+MAX_HISTORY = 6
 
 
 class CoachStore:
@@ -241,7 +241,7 @@ class Coach:
         services = self.services
         snap = snapshot(services)
         history = services.coach.log(MAX_HISTORY * 2)[-MAX_HISTORY:]
-        messages = [{"role": "user" if m["role"] == "student" else "assistant", "content": m["text"]} for m in history]
+        messages = [{"role": "user" if m["role"] == "student" else "assistant", "content": m["text"][:400]} for m in history]
         messages.append({"role": "user", "content": f"My study data:\n{json.dumps(snap, separators=(',', ':'))}\n\nMy message: {message}"})
         services.coach.add("student", message)
         actions: list[Any] = []

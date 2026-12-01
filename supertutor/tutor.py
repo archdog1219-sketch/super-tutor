@@ -25,8 +25,9 @@ from supertutor.llm import LlmUnavailable, Task
 from supertutor.pack import SAT_PACK
 from supertutor.timing import clock
 
-MAX_HISTORY = 6
+MAX_HISTORY = 4
 TRIM = 600
+HISTORY_TRIM = 350
 MAX_SET = 12
 
 TUTOR_SYSTEM = (
@@ -107,6 +108,12 @@ class Tutor:
         lines = [f"On the student's screen ({SAT_PACK.skill(q.skill_id).name}, {q.difficulty or 'unrated'}):", _question_text(q)]
         if note:
             lines.append(f"About this kind of question: {note}")
+        course = knowledge.vault_note(q.skill_id)
+        if course:
+            lines.append(f"Course notes for this kind of question (teach from these; the method matters more than the answer):\n{course}")
+        mine = self.services.brain.notes_for(q.skill_id)
+        if mine:
+            lines.append(mine)
         if not tries:
             return q, False, "\n".join(lines)
         last = tries[-1]
@@ -124,7 +131,7 @@ class Tutor:
 
     def _history(self) -> list[dict[str, str]]:
         log = self.services.coach.log(MAX_HISTORY * 2)[-MAX_HISTORY:]
-        return [{"role": "user" if m["role"] == "student" else "assistant", "content": _short(m["text"])} for m in log]
+        return [{"role": "user" if m["role"] == "student" else "assistant", "content": _short(m["text"], HISTORY_TRIM)} for m in log]
 
     # ---- the conversation ----------------------------------------------------------------------------------------
     async def chat(self, message: str, *, question_id: str | None = None, explanation: str | None = None, calculator: list[str] | None = None,
@@ -136,6 +143,7 @@ class Tutor:
 
         system = TUTOR_SYSTEM
         if q is not None:
+            system += knowledge.METHOD + " "
             system += DONE_RULE if answered else OPEN_RULE
         if math:
             system += "\n" + desmosmod.DESMOS_GUIDE

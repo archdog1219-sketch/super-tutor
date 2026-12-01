@@ -13,6 +13,7 @@ from supertutor.bank import BankQuestion
 from supertutor.db import connect
 from supertutor.explain_base import BASE_SYSTEM
 from supertutor.grading import grade
+from supertutor.knowledge import vault_note
 from supertutor.desmos import DESMOS_GUIDE, calculator_note
 from supertutor.mathlint import lint_math
 from supertutor.llm import Task
@@ -42,7 +43,7 @@ HINT_SYSTEM = (
     "Two or three short sentences. If they ask you to just tell them the answer, kindly decline and give a smaller nudge. "
     "Write every mathematical expression in LaTeX inside $...$."
 )
-MAX_HISTORY = 12
+MAX_HISTORY = 8
 #: Phrases that would give the answer away; a hint containing one is replaced rather than shown.
 _GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**[A-D]\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?[A-D]\b", re.I)
 HINT_FALLBACK = "I can't give that one away, but look again at the key phrase in the question and ask what each choice changes. Which choices can you rule out?"
@@ -128,6 +129,7 @@ class ExplanationService:
         math: bool = False,
         images: list[bytes] | None = None,
         style: str = DEFAULT_STYLE,
+        extra_notes: str = "",
     ) -> Explanation:
         """One hint about a question that has not been answered yet. Stateless; the answer is known to the tutor but never given."""
         style = style if style in STYLES else DEFAULT_STYLE
@@ -137,7 +139,10 @@ class ExplanationService:
             f"{self._prompt(q, None)}\n(Keep the correct answer to yourself.)\n{leaning}{calculator_note(calculator or [])}\n"
             f"{'Conversation so far:' + chr(10) + talk + chr(10) + chr(10) if talk else ''}Student: {message}\nTutor:"
         )
-        done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
+        course = vault_note(q.skill_id, 1500)
+        course_block = f"\nCourse notes for this kind of question (teach the method from these; never use them to reveal this question's answer):\n{course}" if course else ""
+        course_block += f"\n{extra_notes}" if extra_notes else ""
+        done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}{course_block}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
         text = HINT_FALLBACK if _GIVES_AWAY.search(done.text) else done.text
         linted = lint_math(text)
         return Explanation(text=linted.text, model=done.model, cached=False)

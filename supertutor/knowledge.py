@@ -64,3 +64,71 @@ def catalog() -> str:
     for domain in SAT_PACK.domains:
         lines.append(f"{domain.id} ({domain.section}): " + ", ".join(skill.id for skill in domain.skills))
     return "\n".join(lines)
+
+
+# ---- Course notes (from the SAT Obsidian vault, see NOTICE) --------------------------------------------------------------
+#: skill id -> vault note titles, most useful first. Only the first note(s) that fit the budget are sent.
+VAULT_MAP: dict[str, tuple[str, ...]] = {
+    "words-in-context": ("Reading Comprehension", "Red Flags and Guessing"),
+    "text-structure-and-purpose": ("Reading Comprehension", "Red Flags and Guessing"),
+    "cross-text-connections": ("Reading Comprehension", "Red Flags and Guessing"),
+    "central-ideas-and-details": ("Reading Comprehension", "Red Flags and Guessing"),
+    "command-of-evidence": ("Reading Comprehension", "Red Flags and Guessing"),
+    "inferences": ("Reading Comprehension", "Red Flags and Guessing"),
+    "boundaries": ("Grammar - Punctuation", "Grammar - Other Patterns"),
+    "form-structure-and-sense": ("Grammar - Verbs", "Grammar - Other Patterns"),
+    "rhetorical-synthesis": ("Bullet Points (Rhetorical Synthesis)",),
+    "transitions": ("Transitions",),
+    "linear-equations-in-one-variable": ("Single Variable Equations", "Number of Solutions", "Time Saving Hacks"),
+    "linear-functions": ("Functions", "Function Word Problems", "Regression"),
+    "linear-equations-in-two-variables": ("Function Word Problems", "Functions", "Regression"),
+    "systems-of-two-linear-equations-in-two-variables": ("Systems of Equations", "Number of Solutions", "Time Saving Hacks"),
+    "linear-inequalities-in-one-or-two-variables": ("Inequalities", "Function Word Problems"),
+    "nonlinear-functions": ("Functions", "Factoring", "Regression"),
+    "nonlinear-equations-in-one-variable-and-systems-of-equations-in-two-variables": ("Single Variable Equations", "Systems of Equations", "Factoring"),
+    "equivalent-expressions": ("Equivalent Expressions", "Factoring", "Isolation"),
+    "ratios-rates-proportional-relationships-and-units": ("Unit Conversion", "Percents"),
+    "percentages": ("Percents",),
+    "one-variable-data-distributions-and-measures-of-center-and-spread": ("Single Variable Data",),
+    "two-variable-data-models-and-scatterplots": ("Two Variable Data", "Regression"),
+    "probability-and-conditional-probability": ("Probability",),
+    "inference-from-sample-statistics-and-margin-of-error": ("Interpretation", "Single Variable Data"),
+    "evaluating-statistical-claims": ("Interpretation", "Generalization"),
+    "area-and-volume": ("Area and Volume",),
+    "lines-angles-and-triangles": ("Angles and Triangles", "Similar Shapes", "Proving Triangles"),
+    "right-triangles-and-trigonometry": ("Right Triangles", "Unit Circle"),
+    "circles": ("Circle Characteristics", "Circle Equations"),
+}
+
+#: How the tutor works with a student: the vault's "fix the process, not just the answer" method, in a few lines.
+METHOD = (
+    "Teach the PROCESS, not just the answer: Target (what is asked) -> Translate -> Tool (Desmos if it fits). Have the student predict what comes next "
+    "and which tool, then check. If stuck, pivot: regression -> graph -> algebra -> plug in values -> work backwards. After a miss, find the first step "
+    "where their thinking split from the expert path, name it (missed trigger, wrong tool, setup, slip, misread, no pivot) and state a rule 'see X -> do Y'. "
+    "Equation choices in a word problem: plug in a point from the story. Reading: predict before the choices; eliminate three with a word-level reason. "
+    "Warm, direct, no empty praise; one focused hint or parallel example, student does the last step. If they are blank, name the concrete first move "
+    "(and the Desmos setup when it fits) instead of only asking questions; at most one question per reply."
+)
+
+
+def _trim(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    return cut[: cut.rfind("\n\n")] if "\n\n" in cut[limit // 2:] else cut
+
+
+def vault_note(skill_id: str | None, limit: int = 2000) -> str:
+    """The course notes for one skill, within a character budget. Empty if the skill has none."""
+    from supertutor.vault_notes import NOTES
+
+    out: list[str] = []
+    used = 0
+    for title in VAULT_MAP.get(skill_id or "", ()):
+        body = NOTES.get(title)
+        if not body or used >= limit:
+            continue
+        piece = _trim(body, limit - used)
+        out.append(f"## {title}\n{piece}")
+        used += len(piece)
+    return "\n\n".join(out)
