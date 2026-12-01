@@ -45,8 +45,6 @@ function SetPractice({ id }: { id: string }) {
 
 /** Free practice: pick math, English or both, pick an area (or Random), and drill. No plan, no order. */
 function PracticeScreen() {
-  const setId = useSearchParams().get('set')
-  if (setId) return <SetPractice id={setId} />
   const [track, setTrack] = useState<PracticeTrack | null>(fromLink(useSearchParams().get('section')))
   const [choice, setChoice] = useState<MixChoice | null>(null)
   const [view, setView] = useState<MixView | null>(null)
@@ -85,10 +83,16 @@ function PracticeScreen() {
   )
 }
 
+/** One of the tutor's sets, or the free-practice chooser. A wrapper picks between them so neither skips the other's hooks. */
+function PracticeRoute() {
+  const setId = useSearchParams().get('set')
+  return setId ? <SetPractice key={setId} id={setId} /> : <PracticeScreen />
+}
+
 export default function PracticePage() {
   return (
     <Suspense fallback={null}>
-      <PracticeScreen />
+      <PracticeRoute />
     </Suspense>
   )
 }
