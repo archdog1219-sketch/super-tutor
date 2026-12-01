@@ -200,3 +200,60 @@ def test_without_a_graph_it_stays_a_plain_text_question(tmp_path):
     store = BankStore(tmp_path / "b.db", SAT_PACK)
     q = import_cb_export(_cb_page_with_graph(tmp_path / "n.pdf", with_graph=False), store).questions[0]
     assert q.figure_image is False and q.question_image is False and "Pueblo areas" in ((q.passage_latex or "") + q.stem_latex)
+
+
+# ---- math: real words, equations as small inline pictures --------------------------------------------------------
+
+def _math_pdf(path, boxes=None):
+    rows = [
+        (760, 36, "Question ID: aa11bb22"), (740, 36, "Assessment Test Domain Skill Difficulty"),
+        (725, 36, "SAT Math Algebra Linear equations in one variable Easy"), (700, 36, "Question"),
+        # the sentence has wide gaps where the three equations are drawn
+        (672, 36, "In the given equation,"), (672, 196, "and"), (672, 246, "are constants. What is the value of"), (672, 470, "?"),
+        (640, 36, "Answer"), (624, 36, "A."), (600, 36, "B."), (576, 36, "C."), (552, 36, "D."),
+        (520, 36, "Correct Answer: B"), (500, 36, "Rationale"), (484, 36, "Choice B is correct because the equation has many solutions."),
+    ]
+    stream = " ".join(f"BT /F1 11 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET" for y, x, t in rows)
+    for l, b, w, h in boxes or []:
+        stream += f" {l:.2f} {b:.2f} {w:.2f} {h:.2f} re f"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+    return path
+
+
+def test_a_math_question_keeps_its_words_as_text_and_each_equation_as_a_small_picture_in_place(tmp_path):
+    from supertutor.bank import BankStore
+    from supertutor.cbexport import import_cb_export
+    from supertutor.pack import SAT_PACK
+
+    # the three gaps in the sentence, one equation each
+    boxes = [(160, 670, 14, 11), (222, 670, 14, 11), (440, 670, 14, 11)]
+    # one equation is the answer to each choice
+    for y in (624, 600, 576, 552):
+        boxes.append((60, y - 2, 40, 12))
+    store = BankStore(tmp_path / "b.db", SAT_PACK)
+    result = import_cb_export(_math_pdf(tmp_path / "m.pdf", boxes), store)
+    assert result.problems == [] and len(result.questions) == 1
+    q = result.questions[0]
+    assert q.equation_images == 7 and q.question_image is False
+    text = q.stem_latex + " " + (q.passage_latex or "")
+    assert "In the given equation," in text and "are constants. What is the value of" in text and text.rstrip().rstrip("?").rstrip().endswith(")")
+    assert text.count("![equation](/api/bank/image/cb-aa11bb22/eq") == 3
+    assert [c.text_latex.count("![equation]") for c in q.choices] == [1, 1, 1, 1] and q.key == "B"
+    for n in range(7):
+        png = store.get_image(q.id, f"eq{n}")
+        assert png and png[:4] == b"\x89PNG"
+    assert store.get_image(q.id, "question")      # the whole question is kept for the tutor, which reads pictures

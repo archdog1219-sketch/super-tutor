@@ -22,6 +22,25 @@ export function Markdown({ text, className }: { text: string; className?: string
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
         components={{
+          img: ({ src, alt }) => {
+            // An equation cut out of a question: sized and raised so it sits in the sentence like part of the text, in any theme.
+            const source = typeof src === 'string' ? src : ''
+            if (!source.startsWith('/api/bank/image/')) return null
+            const query = new URLSearchParams(source.split('?')[1] ?? '')
+            const height = Number(query.get('h'))
+            const lift = Number(query.get('v'))
+            const sized = Number.isFinite(height) && height > 0 && height < 12
+            return (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={source}
+                alt={alt || 'equation'}
+                data-testid="equation"
+                className="inline-block max-w-none dark:invert"
+                style={sized ? { height: `${height}em`, verticalAlign: `${Number.isFinite(lift) ? lift : 0}em`, margin: '0 0.1em' } : undefined}
+              />
+            )
+          },
           a: ({ href, children, ...rest }) =>
             href === UNDERLINE ? (
               <u data-testid="underlined" className="underline decoration-2 underline-offset-4">

@@ -65,9 +65,11 @@ class ExplanationService:
         else:
             picked = f"The student answered: {student_answer}." if student_answer else "The student did not answer."
         passage = f"Passage:\n{q.passage_latex}\n" if q.passage_latex else ""
-        if q.question_image:
+        if q.question_image or q.equation_images:
+            # the equations are pictures, so the tutor is given the whole question as one picture instead of text with gaps
             return f"The question and its answer choices are in the attached image.\nCorrect answer: {q.key}.\n{picked}"
-        return f"{passage}Question:\n{q.stem_latex}\n{choices}\nCorrect answer: {q.key}.\n{picked}"
+        graphic = "A graph or table for this question is in the attached image.\n" if q.figure_image else ""
+        return f"{graphic}{passage}Question:\n{q.stem_latex}\n{choices}\nCorrect answer: {q.key}.\n{picked}"
 
     async def explain(
         self,
