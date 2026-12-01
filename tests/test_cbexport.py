@@ -1,3 +1,5 @@
+import io
+
 import pytest
 
 from supertutor.bank import BankStore
@@ -274,3 +276,82 @@ def test_page_text_is_read_one_character_at_a_time_when_the_plain_text_comes_bac
             return len(self.chars)
 
     assert _aligned_raw(Page()) == "A. 15\r\nB."
+
+
+# ---- math pages whose equations are bitmaps ------------------------------------------------------------------------
+
+def _bitmap_math_pdf(path, images, choices=("A.", "B.", "C.", "D.")):
+    """A math question where each of ``images`` (left, bottom, width, height) is drawn as its own bitmap."""
+    rows = [
+        (760, 36, "Question ID: bb22cc33"), (740, 36, "Assessment Test Domain Skill Difficulty"),
+        (725, 36, "SAT Math Algebra Linear equations in one variable Easy"), (700, 36, "Question"),
+        (672, 36, "If the value shown is"), (672, 190, "percent of the total, which inequality is true?"),
+        (640, 36, "Answer"), *[(y, 18, label) for y, label in zip((612, 568, 524, 480), choices)],
+        (440, 36, "Correct Answer: B"), (420, 36, "Rationale"), (404, 36, "Choice B is correct."),
+    ]
+    stream = " ".join(f"BT /F1 11 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET" for y, x, t in rows)
+    for l, b, w, h in images:
+        stream += f" q {w} 0 0 {h} {l} {b} cm /Im1 Do Q"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> >> >>",
+        f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x00\nendstream",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+    return path
+
+
+def _import_one(tmp_path, pdf):
+    store = BankStore(tmp_path / "b.db", SAT_PACK)
+    result = import_cb_export(pdf, store)
+    assert result.problems == [] and len(result.questions) == 1
+    return store, result.questions[0]
+
+
+# tall bitmaps (like stacked fractions or small tables) beside each answer letter
+_ANSWER_BITMAPS = [(30, y - 10, 60, 28) for y in (612, 568, 524, 480)]
+
+
+def test_answers_drawn_as_bitmaps_go_in_their_own_answer_boxes(tmp_path):
+    _store, q = _import_one(tmp_path, _bitmap_math_pdf(tmp_path / "m.pdf", _ANSWER_BITMAPS))
+    assert [c.text_latex.count("![equation]") for c in q.choices] == [1, 1, 1, 1]
+    assert [c.text_latex.split("/eq")[1].split("?")[0] for c in q.choices] == ["0", "1", "2", "3"]   # top answer is A
+    assert q.figure_image is False and "![equation]" not in q.stem_latex
+
+
+def test_a_bitmap_in_the_sentence_does_not_swallow_the_words_around_it(tmp_path):
+    sentence = (150, 668, 34, 16)   # in the gap between "shown is" and "percent"
+    _store, q = _import_one(tmp_path, _bitmap_math_pdf(tmp_path / "m.pdf", [sentence, *_ANSWER_BITMAPS]))
+    text = (q.passage_latex or "") + " " + q.stem_latex
+    assert "If the value shown is" in text and "percent of the total" in text
+    assert text.count("![equation]") == 1 and q.figure_image is False
+
+
+def test_an_answer_box_is_never_left_empty(tmp_path):
+    _store, q = _import_one(tmp_path, _bitmap_math_pdf(tmp_path / "m.pdf", _ANSWER_BITMAPS[:3]))   # nothing readable for D
+    assert q.question_image is True   # the whole printed question, with its letters, instead of a blank box
+
+
+def test_a_bitmap_is_cut_out_at_its_own_edges(tmp_path):
+    from PIL import Image
+
+    store, q = _import_one(tmp_path, _bitmap_math_pdf(tmp_path / "m.pdf", _ANSWER_BITMAPS))
+    picture = Image.open(io.BytesIO(store.get_image(q.id, "eq0")))
+    assert picture.size == (60 * 4, 28 * 4)   # no margin, which would pick up the punctuation or picture next to it
+
+
+def test_an_equation_on_its_own_line_stays_on_its_own_line(tmp_path):
+    system = (60, 686, 60, 11)   # above the sentence, with no words beside it
+    _store, q = _import_one(tmp_path, _bitmap_math_pdf(tmp_path / "m.pdf", [system, *_ANSWER_BITMAPS]))
+    assert q.passage_latex.startswith("![equation]") and q.passage_latex.endswith(")")
+    assert q.stem_latex.startswith("If the value shown is")
