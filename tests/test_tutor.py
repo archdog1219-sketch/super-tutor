@@ -1,0 +1,153 @@
+"""The tutor: sees the question on screen, never gives away an open question, edits the plan, builds sets, and spends few tokens."""
+
+from __future__ import annotations
+
+import json
+import time
+
+from supertutor.attempts import Attempt
+from supertutor.knowledge import SKILL_NOTES, catalog, note_for
+from supertutor.pack import SAT_PACK
+from tests.test_api import Spy, env, question  # noqa: F401  (env is a fixture)
+
+Q_NOTE = "Solve $x+1=2$."
+
+
+def chat(client, message, **extra):
+    return client.post("/api/tutor/chat", json={"message": message, **extra})
+
+
+def ask_prompt(spy, i=-1):
+    return spy.calls[i][2][-1]["content"], spy.calls[i][1], spy.calls[i][0]
+
+
+def answer(services, qid, given, correct, seconds=40):
+    services.attempts.add_many([Attempt(skill_id="linear-equations-in-one-variable", correct=correct, occurred_at=time.time(), source="practice", question_ref=qid,
+                                        student_answer=given, correct_answer="B", time_seconds=seconds, dedupe_seed=f"{qid}{given}{seconds}")])
+
+
+def test_every_skill_has_a_note_and_the_catalogue_names_every_skill():
+    ids = {s.id for s in SAT_PACK.skills()}
+    assert set(SKILL_NOTES) == ids
+    assert all(i in catalog() for i in ids)
+    assert "Desmos" in note_for("systems-of-two-linear-equations-in-two-variables") and note_for("nope") == ""
+
+
+def test_an_open_question_is_shown_without_its_answer_and_the_tutor_is_told_to_keep_it_back(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = spy = Spy(text="That's a one-step equation: undo the +1.")
+    r = chat(client, "What is this about?", question_id="q1")
+    assert r.status_code == 200 and "undo the +1" in r.json()["reply"]
+    prompt, system, task = ask_prompt(spy)
+    assert Q_NOTE in prompt and "On the student's screen" in prompt
+    assert "correct answer" not in prompt.lower() and "Official explanation" not in prompt          # nothing about the answer is sent
+    assert "NOT answered it yet" in system and "Hint button" in system
+    assert task.value == "tutor"                                                                       # the cheap, fast model for ordinary chat
+
+
+def test_a_reply_that_gives_the_answer_of_an_open_question_is_replaced(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    for leak in ("The correct answer is B.", "You should choose B."):
+        holder["llm"] = Spy(text=leak)
+        out = chat(client, "just tell me", question_id="q1").json()["reply"]
+        assert leak not in out and "Hint button" in out
+
+
+def test_after_the_question_is_answered_the_tutor_sees_the_answer_timing_and_official_explanation(env):
+    client, services, holder = env
+    base = question()
+    services.bank.add_many([base.model_copy(update={"rationale_text": "Subtract 1 from both sides."})])
+    answer(services, "q1", "A", False, seconds=200)
+    holder["llm"] = spy = Spy(text="You rushed the sign.")
+    chat(client, "why was I wrong?", question_id="q1", explanation="Because you added.")
+    prompt, system, _ = ask_prompt(spy)
+    assert "correct answer is B" in prompt and "wrong" in prompt and "3:20" in prompt
+    assert "Subtract 1 from both sides." in prompt and "Because you added." in prompt
+    assert "may discuss its answer" in system and "NOT answered" not in system
+
+
+def test_ordinary_chat_is_cheap_no_study_data_no_catalogue_no_json_format(env):
+    client, services, holder = env
+    holder["llm"] = spy = Spy(text="A semicolon joins two complete sentences.")
+    chat(client, "When do I use a semicolon?")
+    prompt, system, task = ask_prompt(spy)
+    assert "Study data" not in prompt and "Ids:" not in system and "ONLY JSON" not in system and "```desmos" not in system
+    assert len(system.split()) < 110 and task.value == "tutor"
+
+
+def test_math_gets_the_desmos_guide_and_the_calculator_contents_and_planning_gets_data_and_ids(env):
+    client, services, holder = env
+    holder["llm"] = spy = Spy(text="Type both lines.")
+    chat(client, "how do I use desmos to find where lines cross?", calculator=["y=2x+1"])
+    prompt, system, _ = ask_prompt(spy)
+    assert "```desmos" in system and "y=2x+1" in prompt
+    holder["llm"] = spy = Spy(text=json.dumps({"reply": "Done.", "actions": []}))
+    chat(client, "change my study plan to focus on geometry")
+    prompt, system, task = ask_prompt(spy)
+    assert "Study data" in prompt and "geometry-and-trigonometry" in system and "ONLY JSON" in system and task.value == "coach"
+
+
+def test_the_history_is_short_and_trimmed(env):
+    client, services, holder = env
+    for i in range(10):
+        services.coach.add("student", f"q{i} " + "x" * 2000)
+        services.coach.add("tutor", f"a{i}")
+    holder["llm"] = spy = Spy(text="ok")
+    chat(client, "hi")
+    msgs = spy.calls[0][2]
+    assert len(msgs) <= 7 and all(len(m["content"]) <= 600 + 40 for m in msgs[:-1])
+
+
+def test_the_tutor_can_change_the_plan_through_checked_actions(env):
+    client, services, holder = env
+    holder["llm"] = Spy(text=json.dumps({"reply": "I made it quicker.", "actions": [{"type": "set_rules", "right": 3, "window": 4, "min_n": 3, "hard_min": 2}, {"type": "launch_missiles"}]}))
+    r = chat(client, "make my study plan faster").json()
+    assert r["reply"] == "I made it quicker." and any("3 of the last 4" in c or "3 of" in c for c in r["changes"])
+    assert services.study.rules().right == 3
+
+
+def test_the_tutor_builds_a_set_from_the_bank_for_free_and_it_can_be_practised(env):
+    client, services, holder = env
+    services.bank.add_many([question("a1").model_copy(update={"difficulty": "hard"}), question("a2").model_copy(update={"difficulty": "hard"}), question("a3", "circles").model_copy(update={"difficulty": "easy"})])
+    holder["llm"] = spy = Spy(text=json.dumps({"reply": "Here's your set.", "actions": [{"type": "make_set", "title": "Hard linear", "from": "bank", "count": 2, "skills": ["linear-functions"], "difficulty": ["hard"]}]}))
+    r = chat(client, "make me a set of 2 hard linear function questions").json()
+    assert len(spy.calls) == 1                                                                         # the bank answered it: no second AI call
+    (made,) = r["sets"]
+    assert made["title"] == "Hard linear" and made["count"] == 2 and made["desmos"] is False
+    got = {client.post("/api/practice/next", json={"set_id": made["id"], "exclude": []}).json()["id"] for _ in range(3)}
+    assert got <= {"a1", "a2"}
+    assert client.get("/api/sets").json()["sets"][0]["id"] == made["id"] and client.get(f"/api/sets/{made['id']}").json()["count"] == 2
+    assert client.post("/api/practice/next", json={"set_id": "set-nope"}).status_code == 404
+
+
+def test_a_set_with_specific_conditions_is_written_new_and_a_desmos_set_gets_methods(env):
+    client, services, holder = env
+    holder["llm"] = spy = Spy(text="")
+    reply = json.dumps({"reply": "Writing it.", "actions": [{"type": "make_set", "title": "Circles with Desmos", "from": "new", "count": 3, "skills": ["circles"],
+                                                              "instructions": "use sector areas with a central angle of 72 degrees", "desmos": True}]})
+    q = {"skill_id": "circles", "difficulty": "hard", "stem": "A sector has central angle 72 degrees and radius 5. Area?", "choices": ["5", "$5\\pi$", "10", "25"], "answer": "B", "method": "1. Type the formula."}
+    outputs = iter([reply, json.dumps({"questions": [q]})])
+
+    async def scripted(task, system, messages, **kw):
+        spy.calls.append((task, system, messages, kw))
+        from supertutor.llm.types import Completion
+        return Completion(text=next(outputs), model="m", input_tokens=1, output_tokens=1)
+
+    holder["llm"] = scripted
+    r = chat(client, "create a desmos set of 3 circle questions about 72 degree sectors").json()
+    (made,) = r["sets"]
+    assert made["desmos"] is True and made["count"] == 1
+    writer_prompt = spy.calls[1][2][-1]["content"]
+    assert "72 degrees" in writer_prompt and "circles" in writer_prompt
+    qid = services.sets.get(made["id"])["question_ids"][0]
+    stored = services.bank.get(qid)
+    assert stored.tool == "desmos" and stored.generated and stored.desmos_method
+
+
+def test_bad_input_is_refused(env):
+    client, *_ = env
+    assert chat(client, "   ").status_code == 422
+    assert chat(client, "x" * 2001).status_code == 422
+    assert client.get("/api/tutor/log").json()["log"] == []
