@@ -28,7 +28,9 @@ def underlined(q) -> bool:
 
 def _needs_update(q, current) -> bool:
     """The re-read question improves on the stored one: it has an underline, a graph kept apart from real text, or no longer needs a screenshot."""
-    return underlined(q) or q.figure_image or q.equation_images > 0 or (current.question_image and not q.question_image)
+    # a text question saved with a blank answer box, or with the answers or words swallowed into its "graph"
+    broken = current.figure_image and not current.question_image and q.question_image
+    return broken or underlined(q) or q.figure_image or q.equation_images > 0 or (current.question_image and not q.question_image)
 
 
 def main() -> int:

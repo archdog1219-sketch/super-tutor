@@ -157,13 +157,12 @@ def _key_from_rationale(rationale: str, has_choices: bool) -> str:
 def _paragraphs(lines: list[str], tops: list[float | None]) -> list[str]:
     """Group wrapped lines into paragraphs using the vertical gap before each line."""
     gaps = [tops[i - 1] - tops[i] for i in range(1, len(lines)) if tops[i] is not None and tops[i - 1] is not None]
-    if not gaps:
-        return [" ".join(lines)]
-    normal = statistics.median(gaps)
+    normal = statistics.median(gaps) if gaps else float("inf")
     out: list[list[str]] = [[lines[0]]]
     for i in range(1, len(lines)):
         gap = (tops[i - 1] - tops[i]) if tops[i] is not None and tops[i - 1] is not None else normal
-        if gap > normal * 1.5:
+        alone = _EQ_TOKEN.fullmatch(lines[i]) or _EQ_TOKEN.fullmatch(lines[i - 1])   # an equation printed on its own line
+        if gap > normal * 1.5 or alone:
             out.append([])
         out[-1].append(lines[i])
     return [" ".join(p).strip() for p in out if p]
@@ -295,6 +294,11 @@ class _Math:
     equations: list[tuple[float, float, float, float]]   # (left, bottom, right, top), in reading order
     figure: tuple[float, float, float, float] | None
     fs: float                                             # the text's font size in points, roughly
+    anchors: dict[int, int] = field(default_factory=dict)  # equation number -> where its answer letter ends in the text
+    bitmaps: set[int] = field(default_factory=set)         # equation numbers that are bitmaps, whose edges are exact
+
+    def pad(self, n: int) -> float:
+        return 0.0 if n in self.bitmaps else EQ_PAD
 
 
 def _area_chars(p: _Page) -> list[tuple[int, float, float, float, float]]:
@@ -357,6 +361,29 @@ def _bounds(boxes: list[list[float]]) -> list[float]:
     return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
 
 
+def _answer_pictures(p: _Page, bitmaps: list[list[float]], chars) -> list[tuple[list[float], int]]:
+    """Bitmaps that are an answer: right beside an "A." to "D." with no words in between. Each with the position of that dot."""
+    answers = re.search(r"\nAnswer\r?\n", p.raw)
+    if not answers:
+        return []
+    found: list[tuple[list[float], int]] = []
+    for label in re.finditer(r"\n[A-D](\.)", p.raw[answers.start():]):
+        dot = answers.start() + label.start(1)
+        try:
+            _l, bottom, right, top = p.textpage.get_charbox(dot - 1)
+            right = max(right, p.textpage.get_charbox(dot)[2])
+        except pdfium.PdfiumError:
+            continue
+        mid = (bottom + top) / 2
+        beside = [b for b in bitmaps if b[1] - 2 <= mid <= b[3] + 2 and b[0] >= right - 1]
+        if not beside:
+            continue
+        picture = min(beside, key=lambda b: b[0])
+        if not any(c[1] >= right and c[3] <= picture[0] and c[2] < top and c[4] > bottom for c in chars):
+            found.append((picture, dot))
+    return found
+
+
 def _math_layout(p: _Page) -> _Math | None:
     """Find the graph or table of a math question (long ruled lines, or a bitmap) and group everything else into equations.
 
@@ -378,9 +405,21 @@ def _math_layout(p: _Page) -> _Math | None:
         crosses = any(b[2] - b[0] > b[3] - b[1] for b in parts) and any(b[3] - b[1] > b[2] - b[0] for b in parts)
         if crosses or len(parts) >= 3:
             cores.append(_bounds(parts))
-    images = [boxes[i] for i, (kind, _b) in enumerate(drawn) if kind == "image"]
-    if images:
-        cores.append(_bounds(images))
+    # Each bitmap is its own picture: an answer, an equation, or the graph. Joining them would swallow the words in between.
+    bitmaps = [b for kind, b in drawn if kind == "image"]
+    answers = _answer_pictures(p, bitmaps, chars)
+    other = [b for b in bitmaps if all(b is not a for a, _dot in answers)]
+
+    def beside_words(b: list[float]) -> bool:
+        reach = fs * 0.7
+        return any(c[1] < b[2] + reach and c[3] > b[0] - reach and c[2] < b[3] and c[4] > b[1] for c in chars)
+
+    def large(b: list[float]) -> bool:
+        return (b[3] - b[1]) >= 48 or ((b[2] - b[0]) >= 120 and (b[3] - b[1]) >= 36)
+
+    graphs = [b for b in other if large(b) and not beside_words(b)]
+    small = [b for b in other if all(b is not g for g in graphs)]
+    cores.extend(graphs)
     if len(cores) > 1:
         return None   # several pictures (for example four graphs as the answer choices): keep the whole page as a picture
     figure = [cores[0][0] - 0.6, cores[0][1] - 0.6, cores[0][2] + 0.6, cores[0][3] + 0.6] if cores else None
@@ -389,7 +428,7 @@ def _math_layout(p: _Page) -> _Math | None:
         return bool(figure) and figure[0] <= (b[0] + b[2]) / 2 <= figure[2] and figure[1] <= (b[1] + b[3]) / 2 <= figure[3]
 
     # 2. everything else is equations: shapes that touch with no printed word between them
-    rest = [b for b in boxes if not in_figure(b)]
+    rest = [b for kind, b in drawn if kind != "image" and not in_figure(b)]
 
     def text_between(a: list[float], b: list[float]) -> bool:
         lo, hi = (a, b) if a[0] <= b[0] else (b, a)
@@ -398,10 +437,6 @@ def _math_layout(p: _Page) -> _Math | None:
             return False
         y0, y1 = min(a[1], b[1]), max(a[3], b[3])
         return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
-
-    def in_sentence(b: list[float]) -> bool:
-        reach = fs * 0.7
-        return any(c[1] < b[2] + reach and c[3] > b[0] - reach and c[2] < b[3] and c[4] > b[1] for c in chars)
 
     inline = [_bounds([rest[k] for k in g]) for g in _union_boxes(rest, max(fs * 0.8, 5.0), 2.5, text_between)]
     if figure:
@@ -414,7 +449,7 @@ def _math_layout(p: _Page) -> _Math | None:
                 cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
                 beside = figure[1] - margin <= cy <= figure[3] + margin and (figure[0] - margin <= cx < figure[0] or figure[2] < cx <= figure[2] + margin)
                 above_below = figure[0] - margin <= cx <= figure[2] + margin and (figure[1] - margin <= cy < figure[1] or figure[3] < cy <= figure[3] + margin)
-                if (beside or above_below) and not in_sentence(b):
+                if (beside or above_below) and not beside_words(b):
                     figure = [min(figure[0], b[0]), min(figure[1], b[1]), max(figure[2], b[2]), max(figure[3], b[3])]
                 else:
                     keep.append(b)
@@ -427,11 +462,14 @@ def _math_layout(p: _Page) -> _Math | None:
             return None
         figure = [big[0][0] - 0.6, big[0][1] - 0.6, big[0][2] + 0.6, big[0][3] + 0.6]   # a picture with no ruled lines, such as a pie chart
         inline = [b for b in inline if b is not big[0]]
+    inline += [b for b in small if not in_figure(b)] + [a for a, _dot in answers]
     if len(inline) > MAX_EQUATIONS:
         return None
     inline = [b for b in inline if (b[2] - b[0]) >= 1.0 and (b[3] - b[1]) >= 1.0]   # a speck is a mark on the page, not an equation
     inline.sort(key=lambda b: (-round((b[1] + b[3]) / 2 / (fs * 0.9)), b[0]))
-    return _Math([tuple(b) for b in inline], tuple(figure) if figure else None, fs)
+    anchors = {n: dot for n, b in enumerate(inline) for a, dot in answers if a is b}
+    exact = {n for n, b in enumerate(inline) if any(b is image for image in bitmaps)}
+    return _Math([tuple(b) for b in inline], tuple(figure) if figure else None, fs, anchors, exact)
 
 
 def _compose_math_text(p: _Page, m: _Math) -> str:
@@ -448,6 +486,9 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
     kept = [c for c in chars if c[0] not in drop]
     inserts: dict[int, list[str]] = {}
     for n, (l, b, r, t) in enumerate(m.equations):
+        if n in m.anchors:   # an answer picture goes straight after its letter, however tall it is
+            inserts.setdefault(m.anchors[n] + 1, []).append(f" {EQ_START}{n}{EQ_END}")
+            continue
         cy = (b + t) / 2
         line = [c for c in kept if c[2] - 3 <= cy <= c[4] + 3]
         before = [c for c in line if c[3] <= l + 1.5]
@@ -499,7 +540,8 @@ def _equation_images(p: _Page, m: _Math) -> tuple[dict[str, bytes], list[tuple[f
     images: dict[str, bytes] = {}
     meta: list[tuple[float, float]] = []
     for n, box in enumerate(m.equations):
-        png = _crop_png(p, box, EQ_SCALE, transparent=True)
+        pad = m.pad(n)
+        png = _crop_png(p, box, EQ_SCALE, transparent=True, pad=pad)
         if png is None:
             raise ValueError("could not cut an equation out of the page")
         images[f"eq{n}"] = png
@@ -507,7 +549,9 @@ def _equation_images(p: _Page, m: _Math) -> tuple[dict[str, bytes], list[tuple[f
         cy = (b + t) / 2
         line_bottoms = sorted(c[2] for c in chars if c[2] - 3 <= cy <= c[4] + 3)
         baseline = line_bottoms[len(line_bottoms) // 2] if line_bottoms else b + 0.25 * (t - b)
-        meta.append((round(EQ_SHOW * (t - b + 2 * EQ_PAD) / m.fs, 3), round(EQ_SHOW * (b - EQ_PAD - baseline) / m.fs, 3)))
+        if n in m.anchors:
+            baseline = p.textpage.get_charbox(m.anchors[n] - 1)[1]   # level with its answer letter
+        meta.append((round(EQ_SHOW * (t - b + 2 * pad) / m.fs, 3), round(EQ_SHOW * (b - pad - baseline) / m.fs, 3)))
     return images, meta
 
 
@@ -767,6 +811,8 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
             if sorted(fields.choices) != list("ABCD"):
                 raise ValueError("expected four answer choices")
             choices = [Choice(label=c, text_latex=show(fields.choices[c])) for c in "ABCD"]
+            if not all(c.text_latex.strip() for c in choices):
+                raise ValueError("an answer choice came out empty")   # the whole question is kept as a picture instead
     if band is not None and not image_mode:
         figure = _render(pages[0], band[1], band[0])
         if figure is None:
