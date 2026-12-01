@@ -33,7 +33,7 @@ export function AppBar() {
   const path = usePathname() ?? ''
   const { open } = useTutorState()
   return (
-    <header className="flex h-[52px] items-center gap-6 bg-[var(--bar)] px-5 text-white">
+    <header className="sticky top-0 z-40 flex h-[52px] items-center gap-6 bg-[var(--bar)] px-5 text-white">
       <Link href="/study" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
         <Logo />
         Super Tutor
