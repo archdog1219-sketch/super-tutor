@@ -317,10 +317,9 @@ def _area_chars(p: _Page) -> list[tuple[int, float, float, float, float]]:
 def _all_drawn(p: _Page) -> list[tuple[str, list[float]]]:
     y_hi, y_lo = _question_area(p)
     out = []
-    for obj in p.page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)):
-        l, b, r, t = obj.get_bounds()
+    for kind, (l, b, r, t) in _page_shapes(p):
         if t <= y_hi + 1 and b >= y_lo - 1:
-            out.append(("image" if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else "path", [l, b, r, t]))
+            out.append((kind, [l, b, r, t]))
     return out
 
 
@@ -620,15 +619,54 @@ def _question_area(p: _Page) -> tuple[float, float]:
     return y_hi, y_lo
 
 
+def _aligned_raw(tp) -> str:
+    """The page text, one string character per pdf character, so a position in the string is the same position in the page.
+
+    On some pages the plain text comes back a few characters shorter than the page's own character count (hidden marks are dropped),
+    which would slide every later character box off its letter. Those pages are read one character at a time instead.
+    """
+    raw = tp.get_text_range()
+    total = tp.count_chars()
+    if len(raw) == total:
+        return raw
+    out = []
+    for i in range(total):
+        c = tp.get_text_range(i, 1)
+        out.append(c[:1] if c else " ")
+    return "".join(out)
+
+
+def _page_shapes(p: _Page):
+    """Every picture and path on the page as (kind, (left, bottom, right, top)) in page units.
+
+    Some pages wrap their content in drawing groups that have their own scale (a tenth, for example), so shapes inside report
+    bounds in the group's units. Each shape's box is carried out through every group around it.
+    """
+    wanted = (pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)
+    groups: list = []   # the matrices of the groups around the object being looked at, outermost first
+    for obj in p.page.get_objects(max_depth=8):
+        del groups[obj.level:]
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM:
+            groups.append(obj.get_matrix())
+            continue
+        if obj.type not in wanted:
+            continue
+        l, b, r, t = obj.get_bounds()
+        for m in reversed(groups):
+            xs = [m.a * x + m.c * y + m.e for x, y in ((l, b), (r, b), (l, t), (r, t))]
+            ys = [m.b * x + m.d * y + m.f for x, y in ((l, b), (r, b), (l, t), (r, t))]
+            l, r, b, t = min(xs), max(xs), min(ys), max(ys)
+        yield ("image" if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else "path"), (l, b, r, t)
+
+
 def _drawn_objects(p: _Page) -> list[tuple[str, tuple[float, float, float, float]]]:
     """Pictures and chart/table strokes in the question area. Underline strokes and the little dots in front of notes are not figures."""
     y_hi, y_lo = _question_area(p)
     found = []
-    for obj in p.page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)):
-        left, bottom, right, top = obj.get_bounds()
+    for kind, (left, bottom, right, top) in _page_shapes(p):
         if not (top <= y_hi + 1 and bottom >= y_lo - 1):
             continue
-        if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
+        if kind == "image":
             found.append(("image", (left, bottom, right, top)))
         elif not ((top - bottom) < 2.5 and (right - left) > 3) and not ((top - bottom) < 5 and (right - left) < 5):
             found.append(("path", (left, bottom, right, top)))
@@ -821,7 +859,7 @@ def import_cb_export(
                 break
             page = doc[i]
             tp = page.get_textpage()
-            raw = tp.get_text_range()
+            raw = _aligned_raw(tp)
             starts = _text(raw).lstrip().startswith("Question ID:")
             if starts:
                 finish(record)

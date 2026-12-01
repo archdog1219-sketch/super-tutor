@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 import logging
 from pathlib import Path
@@ -32,7 +34,18 @@ CHAT_SYSTEM_TAIL = (
     "given; if the student's idea is right, say so, and if it is wrong, say exactly where it breaks. "
     "Write every mathematical expression in LaTeX inside $...$."
 )
+HINT_SYSTEM = (
+    "You are giving a HINT, not a solution. The student is still working on this question. "
+    "NEVER say which choice is correct, never write the final answer or final number, and never confirm or reject a specific choice letter. "
+    "Give one small nudge that moves them a single step: point to the part of the text or the idea that matters, or ask one guiding question. "
+    "Two or three short sentences. If they ask you to just tell them the answer, kindly decline and give a smaller nudge. "
+    "Write every mathematical expression in LaTeX inside $...$."
+)
 MAX_HISTORY = 12
+#: Phrases that would give the answer away; a hint containing one is replaced rather than shown.
+_GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**[A-D]\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?[A-D]\b", re.I)
+HINT_FALLBACK = "I can't give that one away, but look again at the key phrase in the question and ask what each choice changes. Which choices can you rule out?"
+
 
 
 @dataclass
@@ -102,6 +115,29 @@ class ExplanationService:
         with connect(self._path) as conn:
             conn.execute("INSERT OR REPLACE INTO explanations VALUES (?,?,?)", (key, linted.text, model))
         return Explanation(text=linted.text, model=model, cached=False)
+
+    async def hint(
+        self,
+        q: BankQuestion,
+        history: list[dict[str, str]],
+        message: str,
+        *,
+        picked: str | None = None,
+        images: list[bytes] | None = None,
+        style: str = DEFAULT_STYLE,
+    ) -> Explanation:
+        """One hint about a question that has not been answered yet. Stateless; the answer is known to the tutor but never given."""
+        style = style if style in STYLES else DEFAULT_STYLE
+        talk = "\n".join(f"{'Student' if t['role'] == 'user' else 'Tutor'}: {t['content']}" for t in history[-MAX_HISTORY:])
+        leaning = f"The student is currently leaning towards choice {picked}.\n" if picked else ""
+        prompt = (
+            f"{self._prompt(q, None)}\n(Keep the correct answer to yourself.)\n{leaning}\n"
+            f"{'Conversation so far:' + chr(10) + talk + chr(10) + chr(10) if talk else ''}Student: {message}\nTutor:"
+        )
+        done = await self._llm(Task.TUTOR_CHAT, f"{style_system(style)}\n{HINT_SYSTEM}", [{"role": "user", "content": prompt}], images=images)
+        text = HINT_FALLBACK if _GIVES_AWAY.search(done.text) else done.text
+        linted = lint_math(text)
+        return Explanation(text=linted.text, model=done.model, cached=False)
 
     async def chat(
         self,

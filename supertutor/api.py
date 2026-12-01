@@ -98,6 +98,8 @@ class PublicQuestion(BaseModel):
     domain_name: str = ""
     #: The student flagged this question to come back to.
     flagged: bool = False
+    #: The student needed more than three hints on it.
+    still_learning: bool = False
     choices: list[dict] | None
 
 
@@ -163,6 +165,7 @@ def _public(q: BankQuestion, services: SatServices) -> PublicQuestion:
         skill_name=SAT_PACK.skill(q.skill_id).name,
         domain_name=_domain_name(q.skill_id),
         flagged=services.flags.is_flagged(q.id),
+        still_learning=services.flags.is_learning(q.id),
         choices=[c.model_dump() for c in q.choices] if q.choices else None,
     )
 
@@ -756,6 +759,44 @@ class ChatBody(BaseModel):
         return v.strip()
 
 
+class HintBody(BaseModel):
+    question_id: str
+    history: list[ChatTurn] = Field(default_factory=list, max_length=40)
+    message: str = Field(min_length=1, max_length=2000)
+    picked: str | None = Field(default=None, max_length=8)
+
+    @field_validator("message")
+    @classmethod
+    def _not_blank(cls, v):
+        if not v.strip():
+            raise ValueError("message is empty")
+        return v.strip()
+
+
+#: A question is "still learning" once the student has asked for more than this many hints.
+FREE_HINTS = 3
+
+
+@router.post("/practice/hint")
+async def practice_hint(body: HintBody, services: SatServices = Services):
+    """A nudge on a question that is still open. After the third hint the question is marked still learning."""
+    q = _require_question(services, body.question_id)
+    used = sum(1 for t in body.history if t.role == "user") + 1
+    services.coach.record_ask("question_hint", q.id, q.skill_id, body.message)
+    try:
+        picture = _picture_for_tutor(services, q)
+        out = await services.explanations.hint(
+            q, [t.model_dump() for t in body.history], body.message, picked=body.picked,
+            images=[picture] if picture else None, style=sat_profile.load_profile().tutor_style,
+        )
+    except (LlmUnavailable, DeepNotConfirmed) as exc:
+        raise _model_errors(exc) from exc
+    learning = used > FREE_HINTS
+    if learning:
+        services.flags.mark_learning(q.id)
+    return {"text": out.text, "model": out.model, "hints_used": used, "still_learning": learning}
+
+
 @router.post("/practice/chat")
 async def practice_chat(body: ChatBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
@@ -1147,11 +1188,13 @@ async def set_flag(body: FlagBody, services: SatServices = Services):
 async def list_flags(services: SatServices = Services):
     """Flagged questions, newest first, with the answer so they can be checked."""
     items = []
-    for ref in services.flags.ids():
+    seen: set[str] = set()
+    for ref in [*services.flags.ids(), *services.flags.learning_ids()]:
         q = services.bank.get(ref)
-        if q is None:
+        if q is None or ref in seen:
             continue
-        items.append({"question": _public(q, services).model_dump(), "correct_answer": q.key, "skill_name": SAT_PACK.skill(q.skill_id).name})
+        seen.add(ref)
+        items.append({"question": _public(q, services).model_dump(), "correct_answer": q.key, "skill_name": SAT_PACK.skill(q.skill_id).name, "still_learning": services.flags.is_learning(ref)})
     return {"items": items}
 
 

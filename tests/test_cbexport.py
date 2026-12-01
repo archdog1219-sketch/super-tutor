@@ -257,3 +257,20 @@ def test_a_math_question_keeps_its_words_as_text_and_each_equation_as_a_small_pi
         png = store.get_image(q.id, f"eq{n}")
         assert png and png[:4] == b"\x89PNG"
     assert store.get_image(q.id, "question")      # the whole question is kept for the tutor, which reads pictures
+
+
+def test_page_text_is_read_one_character_at_a_time_when_the_plain_text_comes_back_short():
+    from supertutor.cbexport import _aligned_raw
+
+    class Page:
+        chars = list("A. 15\r\nB.")
+
+        def get_text_range(self, index=0, count=-1):
+            if index == 0 and count == -1:
+                return "A. 15\r\nB."[:-1]          # one character short, as on pages with hidden marks
+            return "".join(self.chars[index:index + count])
+
+        def count_chars(self):
+            return len(self.chars)
+
+    assert _aligned_raw(Page()) == "A. 15\r\nB."
