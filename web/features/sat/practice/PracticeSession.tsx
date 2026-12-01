@@ -10,7 +10,8 @@ import { ExplanationChat } from './ExplanationChat'
 import { ExplanationPanel } from './ExplanationPanel'
 import { MistakeReason } from './MistakeReason'
 import { OfficialExplanation } from './OfficialExplanation'
-import { QuestionCard } from './QuestionCard'
+import { QuestionCard, ToolButton } from './QuestionCard'
+import { FREE_HINTS, TutorPanel } from './TutorPanel'
 import { ReferenceSheet } from '../tools/ReferenceSheet'
 
 /** What is sent as the answer when the student taps "I don't know" (the server tells the tutor in words). */
@@ -50,6 +51,10 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
   const [confirmOpus, setConfirmOpus] = useState(false)
   const [error, setError] = useState<SatApiError | Error | null>(null)
   const [refOpen, setRefOpen] = useState(false)
+  const [tutorOpen, setTutorOpen] = useState(false)
+  const [hints, setHints] = useState(0)
+  const [learning, setLearning] = useState(false)
+  const [leaning, setLeaning] = useState<string | undefined>(undefined)
   const seen = useRef<string[]>([])
   // Where this screen saves its place: the exact question and what was done on it.
   const scope = studySkill ? `study:${studySkill}` : mode === 'diagnostic' ? 'diagnostic' : 'practice'
@@ -64,7 +69,13 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
   const turn = useRef(0)
   const resultRef = useRef<HTMLDivElement>(null)
 
+  const onPick = useCallback((choice: string) => setLeaning(choice), [])
+
   const reset = () => {
+    setTutorOpen(false)
+    setHints(0)
+    setLearning(false)
+    setLeaning(undefined)
     setAnswer(null)
     setResult(null)
     setExplanation(null)
@@ -218,27 +229,45 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
         </div>
       )}
       {question && (
-        <div className="rounded-xl border bg-[var(--card,transparent)] p-5 shadow-sm">
-        <QuestionCard
-          key={question.id}
-          question={question}
-          disabled={busy || result !== null}
-          onSubmit={submit}
-          onDontKnow={seconds => void submit(DONT_KNOW, seconds)}
-          initial={draft}
-          onDraft={state => save(question.id, state)}
-          toolbarExtra={
-            question.section !== 'rw' && (
-              <button
-                type="button"
-                onClick={() => setRefOpen(true)}
-                className="rounded-md border px-3 py-1.5 text-sm"
-              >
-                Reference
-              </button>
-            )
-          }
-        />
+        <div className="flex flex-col items-start gap-4 lg:flex-row">
+          <div key={question.id} className="anim-rise min-w-0 w-full flex-1 rounded-xl border bg-[var(--card,transparent)] p-5 shadow-[var(--shadow)]">
+            <QuestionCard
+              key={question.id}
+              question={learning ? { ...question, still_learning: true } : question}
+              disabled={busy || result !== null}
+              onSubmit={submit}
+              onDontKnow={seconds => void submit(DONT_KNOW, seconds)}
+              initial={draft}
+              onDraft={state => save(question.id, state)}
+              number={mode === 'diagnostic' ? index + 1 : seen.current.length}
+              onPick={onPick}
+              toolbarExtra={
+                <>
+                  {question.section !== 'rw' && (
+                    <ToolButton icon="reference" onClick={() => setRefOpen(true)}>
+                      Reference
+                    </ToolButton>
+                  )}
+                  {result === null && (
+                    <ToolButton icon="hint" on={tutorOpen} onClick={() => setTutorOpen(v => !v)}>
+                      {`Hint${hints ? ` (${hints > FREE_HINTS ? `${hints}` : `${hints} of ${FREE_HINTS}`})` : ''}`}
+                    </ToolButton>
+                  )}
+                </>
+              }
+            />
+          </div>
+          {result === null && (
+            <TutorPanel
+              key={`tutor-${question.id}`}
+              open={tutorOpen}
+              questionId={question.id}
+              picked={leaning}
+              onClose={() => setTutorOpen(false)}
+              onHints={setHints}
+              onStillLearning={() => setLearning(true)}
+            />
+          )}
         </div>
       )}
       {refOpen && <ReferenceSheet onClose={() => setRefOpen(false)} />}
