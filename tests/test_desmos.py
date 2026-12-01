@@ -96,3 +96,20 @@ def test_the_calculator_key_is_kept_in_the_secret_store_and_can_be_removed(keyed
     assert client.get("/api/desmos/config").json() == {"key": fake} and store.get("desmos") == fake
     assert client.put("/api/desmos/key", json={"key": "short"}).status_code == 422
     assert client.delete("/api/desmos/key").json()["set"] is False and client.get("/api/desmos/config").json() == {"key": None}
+
+
+def test_the_desmos_key_never_touches_the_keychain_so_it_can_never_freeze_the_app(tmp_path):
+    class Keychain:
+        """A keychain that would block (a permission prompt) if it were ever asked."""
+
+        def get_password(self, *a):
+            raise AssertionError("the keychain must not be read for the Desmos key")
+
+        set_password = delete_password = get_password
+
+    store = SecretStore(tmp_path, env={}, keyring_backend=Keychain())
+    store.set("desmos", "d" * 32)
+    assert store.get("desmos") == "d" * 32 and store.status("desmos")["source"] == "file"
+    assert (tmp_path / "secrets.json").stat().st_mode & 0o777 == 0o600                   # readable by the current user alone
+    store.delete("desmos")
+    assert store.get("desmos") is None
