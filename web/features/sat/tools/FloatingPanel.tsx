@@ -28,6 +28,15 @@ const write = (key: string, rect: Rect) => {
   }
 }
 
+/** Pointer capture throws if the pointer has already gone (a trackpad lift, a pen leaving range); dragging works fine without it. */
+const safely = (fn: () => void) => {
+  try {
+    fn()
+  } catch {
+    /* nothing to release */
+  }
+}
+
 /** Keep the panel on screen, with at least its title bar reachable. */
 export function clampRect(rect: Rect, viewport: { w: number; h: number }): Rect {
   const w = Math.min(Math.max(rect.w, MIN_W), Math.max(MIN_W, viewport.w - 8))
@@ -86,15 +95,19 @@ export function FloatingPanel({ title, onClose, storageKey, children }: { title:
   const startDrag = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return
     drag.current = { dx: e.clientX - rect.x, dy: e.clientY - rect.y }
-    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    safely(() => (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId))
   }
   const moveDrag = (e: React.PointerEvent) => {
-    if (drag.current) setRect(prev => clampRect({ ...prev, x: e.clientX - drag.current!.dx, y: e.clientY - drag.current!.dy }, { w: window.innerWidth, h: window.innerHeight }))
+    // Read the grab point now: React runs the update later, and by then letting go may already have cleared it.
+    const grab = drag.current
+    if (!grab) return
+    const { clientX, clientY } = e
+    setRect(prev => clampRect({ ...prev, x: clientX - grab.dx, y: clientY - grab.dy }, { w: window.innerWidth, h: window.innerHeight }))
   }
   const endDrag = (e: React.PointerEvent) => {
     if (!drag.current) return
     drag.current = null
-    ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
+    safely(() => (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId))
     commit(rect)
   }
   const nudge = (e: React.KeyboardEvent) => {

@@ -83,6 +83,7 @@ export function Composer({
 }) {
   return (
     <form
+      data-tutor-anchor
       className="rounded-2xl border bg-[var(--card)] p-2.5 shadow-sm transition-shadow focus-within:shadow-md focus-within:ring-1 focus-within:ring-[var(--primary)]"
       onSubmit={e => {
         e.preventDefault()

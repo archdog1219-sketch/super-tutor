@@ -66,7 +66,9 @@ export function ExplanationChat({
           {error}
         </p>
       )}
+      <div className="pt-8">
       <Composer value={draft} onChange={setDraft} onSend={() => void send()} busy={busy} label="Ask a follow-up question" placeholder="e.g. Why can't I just add instead?" />
+      </div>
     </section>
   )
 }
