@@ -4,31 +4,19 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { SatApiError, bankImageUrl, satApi } from '../api'
 import { SatMath } from '../SatMath'
-import type { Explanation, MissedItemData } from '../types'
-import { ExplanationChat } from '../practice/ExplanationChat'
-import { ExplanationPanel } from '../practice/ExplanationPanel'
+import type { MissedItemData } from '../types'
+import { openTutor, setTutorScreen, startReview } from '@/lib/tutorStore'
 
 const message = (e: unknown) => (e instanceof SatApiError ? e.hint : (e as Error).message)
 
 /** One missed question: what was asked, what you answered, the right answer, and the tutor walking through it. */
 function MissedCard({ item, onNext, last }: { item: MissedItemData; onNext: () => void; last: boolean }) {
   const { question, your_answer: given, correct_answer: correct } = item
-  const [explanation, setExplanation] = useState<Explanation | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
+  // The tutor window opens with this question: official explanation, and its own explanation since it was missed. The student can type to it about it.
   useEffect(() => {
-    let live = true
-    setBusy(true)
-    satApi
-      .explain({ question_id: question.id, answer: given || 'IDK', deep: false })
-      .then(e => live && setExplanation(e))
-      .catch(e => live && setError(message(e)))
-      .finally(() => live && setBusy(false))
-    return () => {
-      live = false
-    }
-  }, [question.id, given])
+    void startReview({ question, answer: given || 'IDK', result: { correct: false, correct_answer: correct } })
+    return () => setTutorScreen(null)
+  }, [question, given, correct])
 
   return (
     <section aria-label="Missed question" className="space-y-4 rounded-xl border bg-[var(--card)] p-5 shadow-sm">
@@ -57,18 +45,9 @@ function MissedCard({ item, onNext, last }: { item: MissedItemData; onNext: () =
         {!given || given.toUpperCase() === 'IDK' ? 'You said you did not know. ' : `You answered ${given}. `}
         <b>{`Correct answer: ${correct}`}</b>
       </p>
-      {error && (
-        <p role="alert" className="text-sm text-[var(--bad)]">
-          {error}
-        </p>
-      )}
-      {busy && !explanation && <p className="text-sm">Your tutor is working through it…</p>}
-      {explanation && (
-        <>
-          <ExplanationPanel explanation={explanation} />
-          <ExplanationChat questionId={question.id} answer={given || 'IDK'} explanation={explanation.text} />
-        </>
-      )}
+      <button type="button" onClick={openTutor} className="rounded-lg border bg-[var(--card)] px-4 py-2 text-sm font-medium transition-colors hover:bg-[var(--muted)]">
+        Open the tutor
+      </button>
       <button type="button" data-bouncy onClick={onNext} className="rounded bg-[var(--primary)] px-5 py-2 text-sm font-medium text-white">
         {last ? 'Finish review' : 'Next missed question'}
       </button>

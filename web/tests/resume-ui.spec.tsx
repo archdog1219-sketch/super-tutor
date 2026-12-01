@@ -8,10 +8,13 @@ vi.mock('@/features/sat/api', async () => {
   return { ...actual, satApi: { ...actual.satApi, ...api } }
 })
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
+import { TutorWindow } from '@/features/sat/tutor/TutorWindow'
+import { openTutor, resetTutorStore } from '@/lib/tutorStore'
 
 const q = (id: string) => ({ id, skill_id: 'percentages', kind: 'mcq', difficulty: 'medium', stem_latex: `Stem ${id}`, section: 'math', choices: [{ label: 'A', text_latex: 'option A' }, { label: 'B', text_latex: 'option B' }] }) as never
 
 beforeEach(() => {
+  resetTutorStore()
   Object.values(api).forEach(fn => fn.mockReset())
   api.resumeSave.mockResolvedValue({ ok: true })
 })
@@ -34,13 +37,18 @@ it('with nothing saved it starts a new question and saves its place at once', as
   await waitFor(() => expect(api.resumeSave).toHaveBeenCalledWith('practice', 'fresh', {}))
 })
 
-it('shows the answer screen again if the app was closed after answering, and keeps the time note', async () => {
+it('shows the answer screen again if the app was closed after answering, and the tutor still knows it was answered', async () => {
   const result = { correct: false, correct_answer: 'A', attempt_id: 'x', timing: { seconds: 95, par: 60, verdict: 'over', message: 'Too long: 1:35 against about 1:00 the test allows for this kind of question.', tip: 'Turn each percent into a multiplier.' } }
   api.resumeGet.mockResolvedValue({ question: q('done'), state: { answer: 'B', result } })
-  render(<PracticeSession mode="practice" />)
+  render(
+    <>
+      <TutorWindow />
+      <PracticeSession mode="practice" />
+    </>
+  )
   expect(await screen.findByText('Correct answer: A')).toBeInTheDocument()
-  expect(screen.getByTestId('timing-note')).toHaveTextContent('Too long: 1:35')
-  expect(screen.getByTestId('timing-note')).toHaveTextContent('To be faster on this kind of question: Turn each percent into a multiplier.')
+  act(() => openTutor())
+  expect(screen.getByTestId('tutor-context')).toHaveTextContent('answered')                     // it can be typed to about, though nothing opens by itself
 })
 
 it('saves the answer picked a moment after it is chosen', async () => {

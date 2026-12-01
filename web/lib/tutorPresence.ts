@@ -2,23 +2,28 @@
 
 import { useEffect, useSyncExternalStore } from 'react'
 
-/** How many tutor chats are open right now. The little octopus only shows up while at least one is. */
-let open = 0
+/**
+ * Which tutor windows are open, oldest first. The little octopus lives in only one of them at a time: the one opened most recently.
+ * Closing that one sends him back to the one before it.
+ */
+let open: string[] = []
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach(l => l())
 
-export const tutorOpened = () => {
-  open += 1
+export const tutorOpened = (id = 'tutor') => {
+  open = [...open.filter(x => x !== id), id]
   notify()
 }
-export const tutorClosed = () => {
-  open = Math.max(0, open - 1)
+export const tutorClosed = (id = 'tutor') => {
+  open = open.filter(x => x !== id)
   notify()
 }
 export const resetTutorPresence = () => {
-  open = 0
+  open = []
   notify()
 }
+/** The window he is in right now, or null when no tutor window is open. */
+export const currentTutorAnchor = (): string | null => open[open.length - 1] ?? null
 
 const subscribe = (l: () => void) => {
   listeners.add(l)
@@ -27,13 +32,14 @@ const subscribe = (l: () => void) => {
   }
 }
 
-export const useTutorOpen = (): boolean => useSyncExternalStore(subscribe, () => open > 0, () => false)
+export const useTutorAnchor = (): string | null => useSyncExternalStore(subscribe, currentTutorAnchor, () => null)
+export const useTutorOpen = (): boolean => useTutorAnchor() !== null
 
-/** Call from a chat while it is on screen. */
-export function useTutorPresence(active: boolean) {
+/** Call from a tutor window while it is on screen. */
+export function useTutorPresence(active: boolean, id: string) {
   useEffect(() => {
     if (!active) return
-    tutorOpened()
-    return tutorClosed
-  }, [active])
+    tutorOpened(id)
+    return () => tutorClosed(id)
+  }, [active, id])
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { satApi } from '@/features/sat/api'
 import { MixPanel } from '@/features/sat/practice/MixPanel'
@@ -16,8 +17,36 @@ const fromLink = (value: string | null): PracticeTrack | null =>
 
 const SECTIONS: Record<PracticeTrack, ('math' | 'rw')[]> = { math: ['math'], rw: ['rw'], mixed: ['math', 'rw'] }
 
+/** Practice one of the problem sets the tutor built. */
+function SetPractice({ id }: { id: string }) {
+  const [title, setTitle] = useState<string | null>(null)
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    satApi.getSet(id).then(s => setTitle(s.title)).catch(() => setMissing(true))
+  }, [id])
+  if (missing)
+    return (
+      <p role="alert" className="text-sm">
+        That set isn&apos;t saved any more. <Link href="/practice" className="underline">Back to free practice</Link>
+      </p>
+    )
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">{title ?? 'Practice set'}</h1>
+        <Link href="/practice" className="rounded-lg border bg-[var(--card)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--muted)]">
+          Free practice
+        </Link>
+      </div>
+      <PracticeSession mode="practice" setId={id} />
+    </div>
+  )
+}
+
 /** Free practice: pick math, English or both, pick an area (or Random), and drill. No plan, no order. */
 function PracticeScreen() {
+  const setId = useSearchParams().get('set')
+  if (setId) return <SetPractice id={setId} />
   const [track, setTrack] = useState<PracticeTrack | null>(fromLink(useSearchParams().get('section')))
   const [choice, setChoice] = useState<MixChoice | null>(null)
   const [view, setView] = useState<MixView | null>(null)

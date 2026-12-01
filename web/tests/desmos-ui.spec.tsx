@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
-  next: vi.fn(), answer: vi.fn(), hint: vi.fn(), setFlag: vi.fn(),
+  next: vi.fn(), answer: vi.fn(), hint: vi.fn(), setFlag: vi.fn(), tutorLog: vi.fn(), tutorChat: vi.fn(), tutorClear: vi.fn(),
   desmosConfig: vi.fn(), desmosSetKey: vi.fn(), desmosMakeSet: vi.fn(),
 }))
 vi.mock('@/features/sat/api', async () => {
@@ -18,6 +18,9 @@ import { DesmosCalculator } from '@/features/sat/tools/DesmosCalculator'
 import { DesmosKeyForm } from '@/features/sat/tools/DesmosKeyForm'
 import DesmosPage from '@/app/desmos/page'
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
+import { TutorWindow } from '@/features/sat/tutor/TutorWindow'
+import { resetTutorStore } from '@/lib/tutorStore'
+import { resetTutorPresence } from '@/lib/tutorPresence'
 
 /** A stand-in for the calculator window: it remembers what was put on the graph. */
 function fakeCalculator() {
@@ -33,6 +36,8 @@ function fakeCalculator() {
 }
 
 beforeEach(() => {
+  resetTutorStore()
+  resetTutorPresence()
   resetCalculatorBridge()
   Object.values(api).forEach(fn => fn.mockReset())
 })
@@ -142,13 +147,19 @@ it('the Desmos page makes a set with the chosen topic and then practises it with
   await screen.findByRole('dialog', { name: 'Calculator' })                                   // it opens beside the question by itself
 })
 
-it('after a Desmos question is answered, the steps for doing it on Desmos are shown', async () => {
+it('after a Desmos question is answered, the tutor shows the steps for doing it on Desmos', async () => {
   api.next.mockResolvedValue({ id: 'dz-1', skill_id: 'linear-functions', kind: 'mcq', difficulty: 'easy', tool: 'desmos', stem_latex: 'Where do they cross?', choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: `option ${label}` })) })
   api.answer.mockResolvedValue({ attempt_id: 'a', correct: true, correct_answer: 'B', desmos_method: '1. Type y=2x+1.\n2. Click the crossing.' })
   api.desmosConfig.mockResolvedValue({ key: null })
-  render(<PracticeSession mode="practice" tool="desmos" />)
+  api.tutorLog.mockResolvedValue({ log: [] })
+  render(
+    <>
+      <TutorWindow />
+      <PracticeSession mode="practice" tool="desmos" />
+    </>
+  )
   await screen.findByText(/option A/)
-  expect(screen.queryByText(/How to do it on Desmos/)).toBeNull()
+  expect(screen.queryByText(/How to do it on Desmos/)).toBeNull()                     // the steps wait until it is answered
   fireEvent.click(screen.getByLabelText(/option B/))
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
   expect(await screen.findByText('How to do it on Desmos')).toBeInTheDocument()

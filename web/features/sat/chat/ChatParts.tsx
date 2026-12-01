@@ -18,7 +18,7 @@ export function TutorBadge({ size = 26 }: { size?: number }) {
 }
 
 /** One message. The student's sit on the right in blue; the tutor's read like a page, in the serif face, with no box. */
-export function Bubble({ role, children, text }: { role: 'user' | 'assistant'; children?: ReactNode; text?: string }) {
+export function Bubble({ role, children, text, serif = true, delay = 0 }: { role: 'user' | 'assistant'; children?: ReactNode; text?: string; serif?: boolean; delay?: number }) {
   if (role === 'user') {
     return (
       <div className="anim-msg ml-auto max-w-[84%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--primary)] px-3.5 py-2 text-sm leading-relaxed text-white">
@@ -28,7 +28,7 @@ export function Bubble({ role, children, text }: { role: 'user' | 'assistant'; c
   }
   const { text: shown, actions } = text !== undefined ? parseDesmosBlocks(text) : { text: undefined, actions: [] }
   return (
-    <div className="anim-msg max-w-[94%] font-serif text-[15px] leading-relaxed text-[var(--foreground)]">
+    <div className={`anim-msg max-w-[94%] text-[var(--foreground)] ${serif ? 'font-serif text-[15px] leading-relaxed' : 'text-[15px] leading-7'}`} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
       {shown !== undefined ? shown && <SatMath text={shown} className="[&_p]:my-1.5" /> : children}
       {actions.map((a, i) => (
         <div key={i} className="mt-2 flex items-center gap-2.5 rounded-xl border bg-[var(--primary-soft)] px-3 py-2 font-sans text-[13px]">
@@ -85,6 +85,7 @@ export function Composer({
   placeholder,
   label,
   note,
+  anchorId = 'hint',
 }: {
   value: string
   onChange: (v: string) => void
@@ -93,10 +94,12 @@ export function Composer({
   placeholder: string
   label: string
   note?: string
+  /** Which tutor window this box belongs to: the octopus stands on the box of the window he is in. */
+  anchorId?: string
 }) {
   return (
     <form
-      data-tutor-anchor
+      data-tutor-anchor={anchorId}
       className="rounded-2xl border bg-[var(--card)] p-2.5 shadow-sm transition-shadow focus-within:shadow-md focus-within:ring-1 focus-within:ring-[var(--primary)]"
       onSubmit={e => {
         e.preventDefault()

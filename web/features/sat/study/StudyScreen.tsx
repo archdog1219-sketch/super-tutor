@@ -10,7 +10,6 @@ import { LessonStep } from './LessonStep'
 import { PlanOutline } from './PlanOutline'
 import { PlanProgress } from './PlanProgress'
 import { ScoreCard } from './ScoreCard'
-import { TipsChat } from './TipsChat'
 
 /** The study plan: the areas your tutor picked, worked through problem by problem. A lesson only appears if you struggle. */
 export function StudyScreen() {
@@ -71,7 +70,6 @@ export function StudyScreen() {
             </button>
           </div>
         </section>
-        <TipsChat state={state} onState={apply} />
         <ScoreCard prediction={state.prediction} />
       </div>
     )
@@ -119,7 +117,6 @@ export function StudyScreen() {
           <PracticeSession key={unit.skill_id} mode="practice" studySkill={unit.skill_id} onStudyUnit={onUnit} stepLabel={stepLabel} onStep={onStep} />
         </>
       )}
-      <TipsChat state={state} onState={apply} />
       <ScoreCard prediction={state.prediction} />
       <PlanOutline units={state.units} />
     </div>

@@ -358,3 +358,16 @@ export interface CoachState {
   log: { role: 'student' | 'tutor'; text: string }[]
   rules: { right: number; window: number; min_n: number; hard_min: number; summary: string; default: boolean }
 }
+
+export interface TutorSet {
+  id: string
+  title: string
+  count: number
+  desmos: boolean
+}
+export interface TutorReply {
+  reply: string
+  /** What the tutor changed, in words (plan rules, a new set). */
+  changes: string[]
+  sets: TutorSet[]
+}

@@ -46,12 +46,12 @@ const ask = (text: string) => {
 it('has no chat open to begin with, and the Hint button opens one beside the question', async () => {
   render(<PracticeSession mode="practice" />)
   await screen.findByText(/option A/)
-  expect(screen.queryByLabelText('Tutor')).toBeNull()
+  expect(screen.queryByLabelText('Hint tutor')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /^Hint/ }))
-  expect(screen.getByLabelText('Tutor')).toBeInTheDocument()
+  expect(screen.getByLabelText('Hint tutor')).toBeInTheDocument()
   expect(screen.getByText(/I won.t give the answer away/)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Close tutor' }))
-  expect(screen.queryByLabelText('Tutor')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Close hint tutor' }))
+  expect(screen.queryByLabelText('Hint tutor')).toBeNull()
 })
 
 it('shows the thinking graphic while the tutor works, then the hint, and sends what the student is leaning towards', async () => {
@@ -96,7 +96,7 @@ it('the octopus appears only while the tutor chat is open', async () => {
   expect(screen.queryByTestId('otto')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /^Hint/ }))
   await waitFor(() => expect(screen.getByTestId('otto')).toBeInTheDocument())
-  fireEvent.click(screen.getByRole('button', { name: 'Close tutor' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close hint tutor' }))
   await waitFor(() => expect(screen.queryByTestId('otto')).toBeNull())
 })
 

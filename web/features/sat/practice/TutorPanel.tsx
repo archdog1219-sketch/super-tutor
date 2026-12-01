@@ -44,7 +44,7 @@ export function TutorPanel({
   const [error, setError] = useState<string | null>(null)
   const [learning, setLearning] = useState(false)
   const scroller = useStickToBottom(`${turns.length}:${busy}`)
-  useTutorPresence(open)
+  useTutorPresence(open, 'hint')
   const used = turns.filter(t => t.role === 'user').length
 
   const send = async (text: string) => {
@@ -77,7 +77,7 @@ export function TutorPanel({
   return (
     <aside
       data-tutor-panel
-      aria-label="Tutor"
+      aria-label="Hint tutor"
       className="anim-panel flex w-full shrink-0 flex-col overflow-hidden rounded-xl border bg-[var(--card)] shadow-[var(--shadow)] lg:sticky lg:top-4 lg:h-[min(640px,calc(100vh-6rem))] lg:w-[360px]"
     >
       <header className="flex items-center gap-2.5 border-b px-4 py-3">
@@ -86,7 +86,7 @@ export function TutorPanel({
           <h3 className="text-sm font-semibold">Tutor</h3>
           <p className="text-xs text-[var(--muted-foreground)]">Hints for this question</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close tutor" className="ml-auto rounded-md px-2 text-lg leading-none text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]">
+        <button type="button" onClick={onClose} aria-label="Close hint tutor" className="ml-auto rounded-md px-2 text-lg leading-none text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]">
           ×
         </button>
       </header>
