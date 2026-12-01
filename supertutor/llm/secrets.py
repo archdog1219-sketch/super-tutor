@@ -20,6 +20,7 @@ ENV_NAMES = {
     "openai": ("OPENAI_API_KEY",),
     "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     "helper": (),  # the free or local helper model's key
+    "desmos": ("DESMOS_API_KEY",),  # for the Desmos calculator; it is a page key, but still kept out of the code and the repo
 }
 _LOOKS_LIKE_A_KEY = re.compile(r"sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|Bearer\s+[A-Za-z0-9._\-]{16,}")
 

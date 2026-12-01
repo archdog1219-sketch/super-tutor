@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { SatApiError, satApi } from '../api'
 import { emitMascot } from '@/lib/mascot'
 import { useTutorPresence } from '@/lib/tutorPresence'
+import { readCalculator } from '@/lib/desmos'
 import { Bubble, Composer, Thinking, useStickToBottom } from '../chat/ChatParts'
 
 interface Turn {
@@ -38,7 +39,7 @@ export function ExplanationChat({
     setTurns([...before, { role: 'user', content: message }])
     setDraft('')
     try {
-      const reply = await satApi.chat({ question_id: questionId, answer, explanation, history: before, message })
+      const reply = await satApi.chat({ question_id: questionId, answer, explanation, history: before, message, calculator: readCalculator() })
       setTurns([...before, { role: 'user', content: message }, { role: 'assistant', content: reply.text }])
     } catch (e) {
       setTurns(before)

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from supertutor import profile as sat_profile
 from supertutor.attempts import Attempt
+from supertutor import desmos as desmosmod
 from supertutor.bank import BankQuestion
 from supertutor.notes import bulletize_notes
 from supertutor.structure import label_texts, separate_excerpt, split_instruction
@@ -42,7 +43,8 @@ from supertutor.timing import average_seconds_by_skill, timing_report
 from supertutor.style import STYLES
 from supertutor.llm import DeepNotConfirmed, LlmUnavailable
 from supertutor.llm.types import Task
-from supertutor.llm_api import router as llm_router
+from supertutor.llm.secrets import InvalidKey, SecretStore
+from supertutor.llm_api import get_secrets, router as llm_router
 from supertutor.pack import SAT_PACK
 from supertutor.services import SatServices, build_services
 from supertutor.splitimg import can_split, crop_part, tidy_picture
@@ -100,6 +102,8 @@ class PublicQuestion(BaseModel):
     flagged: bool = False
     #: The student needed more than three hints on it.
     still_learning: bool = False
+    #: ``"desmos"`` when the question is meant to be solved with the Desmos calculator.
+    tool: str | None = None
     choices: list[dict] | None
 
 
@@ -166,6 +170,7 @@ def _public(q: BankQuestion, services: SatServices) -> PublicQuestion:
         domain_name=_domain_name(q.skill_id),
         flagged=services.flags.is_flagged(q.id),
         still_learning=services.flags.is_learning(q.id),
+        tool=q.tool,
         choices=[c.model_dump() for c in q.choices] if q.choices else None,
     )
 
@@ -537,6 +542,8 @@ class NextBody(BaseModel):
     track: Track | None = None
     mix: MixChoice | None = None
     section: Literal["math", "rw"] | None = None
+    #: Only questions made for this tool.
+    tool: Literal["desmos"] | None = None
 
 
 def _practice_skills(services: SatServices, body: NextBody) -> tuple[list[str], float]:
@@ -561,6 +568,12 @@ def _practice_skills(services: SatServices, body: NextBody) -> tuple[list[str], 
 
 @router.post("/practice/next")
 async def practice_next(body: NextBody, services: SatServices = Services):
+    if body.tool is not None:
+        answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
+        found = services.bank.pick_tool(body.tool, exclude=set(body.exclude) | answered) or services.bank.pick_tool(body.tool, exclude=set(body.exclude)) or services.bank.pick_tool(body.tool, exclude=set())
+        if not found:
+            raise _error(404, "bank_empty", "No Desmos questions yet. Make a set on the Desmos page.")
+        return _public(found[0], services)
     if body.mix is not None and body.section is not None:
         return _next_for_mix(body, services)
     skills, hard_share = _practice_skills(services, body)
@@ -688,6 +701,7 @@ async def practice_answer(body: AnswerBody, services: SatServices = Services):
         "attempt_id": attempt.dedupe_key,
         "correct": correct, "correct_answer": q.key,
         "rationale_text": q.rationale_text, "rationale_image": q.rationale_image,
+        "desmos_method": q.desmos_method,
     }
 
 
@@ -750,6 +764,7 @@ class ChatBody(BaseModel):
     explanation: str = Field(max_length=8000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=40)
     message: str = Field(min_length=1, max_length=2000)
+    calculator: list[str] = Field(default_factory=list, max_length=30)
 
     @field_validator("message")
     @classmethod
@@ -764,6 +779,8 @@ class HintBody(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list, max_length=40)
     message: str = Field(min_length=1, max_length=2000)
     picked: str | None = Field(default=None, max_length=8)
+    #: What is on the student's Desmos calculator, so the tutor can work with it.
+    calculator: list[str] = Field(default_factory=list, max_length=30)
 
     @field_validator("message")
     @classmethod
@@ -787,6 +804,7 @@ async def practice_hint(body: HintBody, services: SatServices = Services):
         picture = _picture_for_tutor(services, q)
         out = await services.explanations.hint(
             q, [t.model_dump() for t in body.history], body.message, picked=body.picked,
+            calculator=desmosmod.clean_expressions(body.calculator), math=_section(q.skill_id) == "math",
             images=[picture] if picture else None, style=sat_profile.load_profile().tutor_style,
         )
     except (LlmUnavailable, DeepNotConfirmed) as exc:
@@ -805,6 +823,7 @@ async def practice_chat(body: ChatBody, services: SatServices = Services):
         picture = _picture_for_tutor(services, q)
         out = await services.explanations.chat(
             q, body.answer, body.explanation, [t.model_dump() for t in body.history], body.message,
+            calculator=desmosmod.clean_expressions(body.calculator), math=_section(q.skill_id) == "math",
             images=[picture] if picture else None, style=sat_profile.load_profile().tutor_style,
         )
     except (LlmUnavailable, DeepNotConfirmed) as exc:
@@ -1240,3 +1259,49 @@ async def plan(body: PlanBody, services: SatServices = Services):
 @router.get("/usage")
 async def usage(services: SatServices = Services):
     return services.usage.totals()
+
+
+# ---- Desmos --------------------------------------------------------------
+
+class DesmosKey(BaseModel):
+    key: str
+
+
+@router.get("/desmos/config")
+async def desmos_config(secrets: SecretStore = Depends(get_secrets)):
+    """The page key the calculator needs. It is meant to be public in the page, unlike an AI key."""
+    return {"key": secrets.get("desmos")}
+
+
+@router.put("/desmos/key")
+async def desmos_set_key(body: DesmosKey, secrets: SecretStore = Depends(get_secrets)):
+    try:
+        secrets.set("desmos", body.key)
+    except InvalidKey as exc:
+        raise _error(422, "bad_key", str(exc)) from exc
+    return secrets.status("desmos")
+
+
+@router.delete("/desmos/key")
+async def desmos_clear_key(secrets: SecretStore = Depends(get_secrets)):
+    secrets.delete("desmos")
+    return secrets.status("desmos")
+
+
+class DesmosSetBody(BaseModel):
+    count: int = Field(default=5, ge=1, le=10)
+    topic: str | None = Field(default=None, max_length=200)
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+
+
+@router.post("/desmos/set")
+async def desmos_make_set(body: DesmosSetBody, services: SatServices = Services):
+    """The tutor writes practice questions meant to be solved with Desmos. They are labelled as AI-made."""
+    try:
+        made = await desmosmod.generate_set(services.llm, count=body.count, topic=body.topic, difficulty=body.difficulty)
+    except (LlmUnavailable, DeepNotConfirmed) as exc:
+        raise _model_errors(exc) from exc
+    if not made:
+        raise _error(502, "empty_set", "The tutor didn't come back with usable questions. Try again.")
+    added = services.bank.add_many(made)
+    return {"added": added, "ids": [q.id for q in made]}

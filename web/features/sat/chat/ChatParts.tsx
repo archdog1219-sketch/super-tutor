@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, type ReactNode } from 'react'
 import { SatMath } from '../SatMath'
+import { applyDesmosAction, parseDesmosBlocks } from '@/lib/desmos'
 
 /** The tutor's little badge, the same blue square the Learn DECA chat uses. */
 export function TutorBadge({ size = 26 }: { size?: number }) {
@@ -25,9 +26,21 @@ export function Bubble({ role, children, text }: { role: 'user' | 'assistant'; c
       </div>
     )
   }
+  const { text: shown, actions } = text !== undefined ? parseDesmosBlocks(text) : { text: undefined, actions: [] }
   return (
     <div className="anim-msg max-w-[94%] font-serif text-[15px] leading-relaxed text-[var(--foreground)]">
-      {text !== undefined ? <SatMath text={text} className="[&_p]:my-1.5" /> : children}
+      {shown !== undefined ? shown && <SatMath text={shown} className="[&_p]:my-1.5" /> : children}
+      {actions.map((a, i) => (
+        <div key={i} className="mt-2 flex items-center gap-2.5 rounded-xl border bg-[var(--primary-soft)] px-3 py-2 font-sans text-[13px]">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{a.note ?? 'Try this on the calculator'}</span>
+            <span className="block truncate text-[var(--muted-foreground)]">{a.expressions.join('   ·   ')}</span>
+          </span>
+          <button type="button" onClick={() => applyDesmosAction(a)} className="shrink-0 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:brightness-110 active:scale-[0.97]">
+            Show on calculator
+          </button>
+        </div>
+      ))}
     </div>
   )
 }

@@ -37,6 +37,10 @@ class BankQuestion(BaseModel):
     #: How many small equation pictures sit inside the text (``bank_images`` kinds ``eq0``, ``eq1`` ...). The whole question is kept as ``question`` for the tutor.
     equation_images: int = 0
     rationale_image: bool = False
+    #: ``"desmos"`` for a question made to be solved with the Desmos calculator.
+    tool: Literal["desmos"] | None = None
+    #: For such a question, the steps to take on Desmos. Shown only after it is answered.
+    desmos_method: str | None = None
 
 
 def validate_question(q: BankQuestion, pack: ExamPack) -> None:
@@ -110,6 +114,13 @@ class BankStore:
         with connect(self._path) as conn:
             row = conn.execute("SELECT payload_json FROM bank_questions WHERE id=?", (qid,)).fetchone()
         return BankQuestion.model_validate_json(row[0]) if row else None
+
+    def pick_tool(self, tool: str, *, exclude: set[str], n: int = 1) -> list[BankQuestion]:
+        """Random questions made for a tool (Desmos), skipping the excluded ones."""
+        with connect(self._path) as conn:
+            rows = conn.execute("SELECT payload_json FROM bank_questions WHERE source=? ORDER BY RANDOM()", (f"{tool}-ai",)).fetchall()
+        found = [BankQuestion.model_validate_json(r[0]) for r in rows]
+        return [q for q in found if q.id not in exclude][:n]
 
     def pick(
         self, skill_ids: list[str], *, exclude: set[str], n: int, difficulty: str | None = None

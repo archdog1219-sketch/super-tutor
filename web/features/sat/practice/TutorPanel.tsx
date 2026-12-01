@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { SatApiError, satApi } from '../api'
 import { emitMascot } from '@/lib/mascot'
 import { useTutorPresence } from '@/lib/tutorPresence'
+import { readCalculator } from '@/lib/desmos'
 import { Bubble, Composer, Thinking, TutorBadge, useStickToBottom } from '../chat/ChatParts'
 
 /** Hints a student may ask for before the question counts as "still learning". */
@@ -55,7 +56,7 @@ export function TutorPanel({
     setTurns(prev => [...prev, { role: 'user', content: message }])
     emitMascot('thinking')
     try {
-      const reply = await satApi.hint({ question_id: questionId, message, history: turns, picked })
+      const reply = await satApi.hint({ question_id: questionId, message, history: turns, picked, calculator: readCalculator() })
       setTurns(prev => [...prev, { role: 'assistant', content: reply.text }])
       onHints(reply.hints_used)
       if (reply.still_learning && !learning) {

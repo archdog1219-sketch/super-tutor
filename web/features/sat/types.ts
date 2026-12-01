@@ -48,6 +48,8 @@ export interface PublicQuestion {
   flagged?: boolean
   /** The student needed more than three hints on it. */
   still_learning?: boolean
+  /** `desmos` when the question is meant to be solved with the Desmos calculator. */
+  tool?: 'desmos' | null
   choices: Choice[] | null
 }
 export interface BankQuestion extends PublicQuestion {
@@ -126,6 +128,8 @@ export interface AnswerResult {
   correct_answer: string
   rationale_text?: string | null
   rationale_image?: boolean
+  /** For a Desmos question: the steps to take on the calculator. */
+  desmos_method?: string | null
 }
 export interface Explanation {
   text: string

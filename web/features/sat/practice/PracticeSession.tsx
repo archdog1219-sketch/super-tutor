@@ -13,6 +13,8 @@ import { OfficialExplanation } from './OfficialExplanation'
 import { QuestionCard, ToolButton } from './QuestionCard'
 import { FREE_HINTS, TutorPanel } from './TutorPanel'
 import { ReferenceSheet } from '../tools/ReferenceSheet'
+import { DesmosCalculator } from '../tools/DesmosCalculator'
+import { setCalculatorOpen, useCalculatorOpen } from '@/lib/desmos'
 
 /** What is sent as the answer when the student taps "I don't know" (the server tells the tutor in words). */
 const DONT_KNOW = 'IDK'
@@ -28,6 +30,8 @@ interface Props {
   mix?: MixChoice
   /** With `mix`: which sections to draw from, in turn. Default is both. */
   sections?: ('math' | 'rw')[]
+  /** Only questions made for this tool; the calculator opens beside each one. */
+  tool?: 'desmos'
   /** Study plan: guided practice on this skill. Wrong answers are explained without being asked. */
   studySkill?: string
   /** Study plan: hears the unit's new state after every answer. */
@@ -40,7 +44,7 @@ interface Props {
   onFinish?: () => void
 }
 
-export function PracticeSession({ mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, stepLabel, onStep, onAnswered, onFinish }: Props) {
+export function PracticeSession({ tool, mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, stepLabel, onStep, onAnswered, onFinish }: Props) {
   const [question, setQuestion] = useState<PublicQuestion | null>(null)
   const [queue, setQueue] = useState<PublicQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -52,6 +56,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
   const [error, setError] = useState<SatApiError | Error | null>(null)
   const [refOpen, setRefOpen] = useState(false)
   const [tutorOpen, setTutorOpen] = useState(false)
+  const calcOpen = useCalculatorOpen()
   const [hints, setHints] = useState(0)
   const [learning, setLearning] = useState(false)
   const [leaning, setLeaning] = useState<string | undefined>(undefined)
@@ -68,6 +73,13 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
   )
   const turn = useRef(0)
   const resultRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (tool === 'desmos') setCalculatorOpen(true)
+    return () => {
+      if (tool === 'desmos') setCalculatorOpen(false)
+    }
+  }, [tool])
 
   const onPick = useCallback((choice: string) => setLeaning(choice), [])
 
@@ -99,7 +111,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
         save(planned.id, {})
         return setQuestion(planned)
       }
-      const next = await satApi.next({ skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
+      const next = await satApi.next({ ...(tool ? { tool } : {}), skill_ids: skillIds, exclude: seen.current, ...(domainId ? { domain_id: domainId } : {}), ...(track ? { track } : {}), ...mixed })
       seen.current.push(next.id)
       setDraft(undefined)
       save(next.id, {})
@@ -108,7 +120,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
       setQuestion(null)
       setError(e as Error)
     }
-  }, [skillIds, domainId, track, mix, sections, studySkill, save])
+  }, [skillIds, domainId, track, mix, sections, studySkill, save, tool])
 
   useEffect(() => {
     // The first time this screen opens, put the student back on the exact question they left (if the app was closed mid-question).
@@ -244,9 +256,14 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
               toolbarExtra={
                 <>
                   {question.section !== 'rw' && (
-                    <ToolButton icon="reference" onClick={() => setRefOpen(true)}>
-                      Reference
-                    </ToolButton>
+                    <>
+                      <ToolButton icon="calculator" on={calcOpen} onClick={() => setCalculatorOpen(!calcOpen)}>
+                        Calculator
+                      </ToolButton>
+                      <ToolButton icon="reference" onClick={() => setRefOpen(true)}>
+                        Reference
+                      </ToolButton>
+                    </>
                   )}
                   {result === null && (
                     <ToolButton icon="hint" on={tutorOpen} onClick={() => setTutorOpen(v => !v)}>
@@ -270,6 +287,7 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
           )}
         </div>
       )}
+      {calcOpen && <DesmosCalculator />}
       {refOpen && <ReferenceSheet onClose={() => setRefOpen(false)} />}
       {result && (
         <div
@@ -295,6 +313,12 @@ export function PracticeSession({ mode, skillIds, domainId, track, mix, sections
           )}
           {!result.correct && result.attempt_id && mode === 'practice' && (
             <MistakeReason attemptId={result.attempt_id} />
+          )}
+          {result.desmos_method && (
+            <div className="anim-rise space-y-1 rounded-lg border bg-[var(--card)] px-3 py-2.5 text-sm">
+              <p className="font-semibold">How to do it on Desmos</p>
+              <p className="whitespace-pre-line leading-relaxed">{result.desmos_method}</p>
+            </div>
           )}
           {question && <OfficialExplanation questionId={question.id} result={result} />}
           {explanation ? (

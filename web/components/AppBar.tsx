@@ -8,6 +8,7 @@ import { ThemeToggle } from './ThemeToggle'
 const LINKS = [
   { href: '/study', label: 'Study plan' },
   { href: '/practice', label: 'Free practice' },
+  { href: '/desmos', label: 'Desmos' },
   { href: '/coach', label: 'Ask tutor' },
   { href: '/review', label: 'Review misses' },
   { href: '/flagged', label: 'Flagged' },
