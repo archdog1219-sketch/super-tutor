@@ -636,3 +636,56 @@ def test_a_book_excerpt_is_shown_as_description_then_a_break_then_the_excerpt(en
     got = client.post("/api/practice/next", json={"skill_ids": ["text-structure-and-purpose"], "exclude": []}).json()
     desc, excerpt = got["passage_latex"].split("\n\n")
     assert desc.endswith("outdoor setting.") and excerpt.startswith("A slight wind") and got["stem_latex"].startswith("Which choice best")
+
+
+# ---- hints: nudges that never give the answer, and "still learning" after more than three ----
+
+def _hint(client, history, message="Give me a hint", **extra):
+    return client.post("/api/practice/hint", json={"question_id": "q1", "history": history, "message": message, **extra})
+
+
+def _turns(n):
+    out = []
+    for i in range(n):
+        out += [{"role": "user", "content": f"hint {i}"}, {"role": "assistant", "content": "nudge"}]
+    return out
+
+
+def test_a_hint_is_a_nudge_that_keeps_the_answer_to_itself(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = spy = Spy(text="Think about what undoes adding 1.")
+    r = _hint(client, [], picked="B")
+    assert r.status_code == 200 and r.json()["text"] == "Think about what undoes adding 1."
+    assert r.json()["hints_used"] == 1 and r.json()["still_learning"] is False
+    task, system, messages, _ = spy.calls[0]
+    assert "NEVER say which choice is correct" in system and "choice B" in messages[-1]["content"]
+
+
+def test_a_hint_that_gives_the_answer_away_is_replaced(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    for leak in ("The correct answer is B.", "You should choose C because it is right.", "The answer is (A)."):
+        holder["llm"] = Spy(text=leak)
+        text = _hint(client, []).json()["text"]
+        assert leak not in text and "can't give that one away" in text
+
+
+def test_more_than_three_hints_marks_the_question_still_learning(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = Spy(text="Look at the left side.")
+    assert _hint(client, _turns(2)).json()["still_learning"] is False          # the third hint is still free
+    assert services.flags.is_learning("q1") is False
+    fourth = _hint(client, _turns(3)).json()
+    assert fourth["hints_used"] == 4 and fourth["still_learning"] is True
+    assert services.flags.is_learning("q1") is True
+    items = client.get("/api/flags").json()["items"]
+    assert items and items[0]["still_learning"] is True and items[0]["question"]["still_learning"] is True
+
+
+def test_hint_rejects_empty_and_unknown_input(env):
+    client, services, _ = env
+    services.bank.add_many([question()])
+    assert _hint(client, [], message="   ").status_code == 422
+    assert client.post("/api/practice/hint", json={"question_id": "nope", "message": "hi"}).status_code == 404

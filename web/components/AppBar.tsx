@@ -3,6 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { ThemeToggle } from './ThemeToggle'
 
 const LINKS = [
   { href: '/study', label: 'Study plan' },
@@ -47,6 +48,7 @@ export function AppBar() {
           </Link>
         ))}
       </nav>
+      <ThemeToggle />
     </header>
   )
 }

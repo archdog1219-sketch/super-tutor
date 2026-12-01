@@ -8,9 +8,12 @@ vi.mock('@/lib/otto', () => ({ paint: vi.fn(), paintRagdoll: vi.fn() }))
 import { Mascot } from '@/components/Mascot'
 import { MascotSetting } from '@/features/sat/settings/MascotSetting'
 import { emitMascot, mascotEnabled, onMascot } from '@/lib/mascot'
+import { resetTutorPresence, tutorOpened } from '@/lib/tutorPresence'
 import { paint } from '@/lib/otto'
 
 beforeEach(() => {
+  resetTutorPresence()
+  tutorOpened() // he only appears while a tutor chat is open
   localStorage.clear()
   vi.mocked(paint).mockClear()
 })
@@ -70,4 +73,13 @@ it('the settings switch reflects the saved choice', () => {
   localStorage.setItem('supertutor.mascot', 'off')
   render(<MascotSetting />)
   expect(screen.getByRole('checkbox', { name: /Show Otto in the corner/ })).not.toBeChecked()
+})
+
+it('only shows up while a tutor chat is open', () => {
+  resetTutorPresence()
+  const { rerender } = render(<Mascot />)
+  expect(screen.queryByTestId('otto')).toBeNull()
+  act(() => tutorOpened())
+  rerender(<Mascot />)
+  expect(screen.getByTestId('otto')).toBeInTheDocument()
 })

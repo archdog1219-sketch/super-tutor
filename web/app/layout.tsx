@@ -3,6 +3,7 @@ import { Public_Sans, Source_Serif_4 } from 'next/font/google'
 import { AppBar } from '@/components/AppBar'
 import { PlanBanner } from '@/features/sat/PlanBanner'
 import { Mascot } from '@/components/Mascot'
+import { THEME_INIT_SCRIPT } from '@/components/ThemeToggle'
 import './globals.css'
 
 // Fonts are downloaded once at build time and bundled, so the running app never contacts a font server.
@@ -13,7 +14,10 @@ export const metadata = { title: 'Super Tutor', description: 'A private study ap
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen">
         <AppBar />
         <Mascot />

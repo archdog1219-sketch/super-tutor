@@ -3,35 +3,62 @@
 @tailwind utilities;
 
 :root {
-  --background: #f6f8fb;
-  --foreground: #101828;
+  color-scheme: light;
+  --background: #f7f7f5;
+  --foreground: #37352f;
   --card: #ffffff;
-  --border: #d3dae6;
-  --muted: #eef1f6;
-  --muted-foreground: #5b6579;
-  --primary: #1f5fbf;
-  --primary-soft: #eaf1fc;
-  --grid: #e8edf5;
-  --bar: #101828;
-  --ok: #1b7f5c;
-  --bad: #b3261e;
+  --border: rgba(55, 53, 47, 0.14);
+  --muted: #f1f1ef;
+  --muted-foreground: #6b6a66;
+  --primary: #0072ce;
+  --primary-soft: #e6f1fb;
+  --grid: #efeeea;
+  --bar: #1c1b19;
+  --ok: #1a7f4b;
+  --bad: #b42318;
   --mark: #fff1a8;
+  --amber: #b45309;
+  --amber-soft: #fdf1dc;
+  --shadow: 0 1px 2px rgba(15, 15, 15, 0.05), 0 6px 20px rgba(15, 15, 15, 0.05);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #161616;
+  --foreground: #e6e4df;
+  --card: #1f1f1f;
+  --border: rgba(255, 255, 255, 0.13);
+  --muted: #2a2a29;
+  --muted-foreground: #a3a19c;
+  --primary: #4da3e8;
+  --primary-soft: #12293d;
+  --grid: #1d1d1c;
+  --bar: #0e0e0d;
+  --ok: #4cc79a;
+  --bad: #ff8b7b;
+  --mark: #5b4f12;
+  --amber: #f0b45b;
+  --amber-soft: #3a2a10;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0c121d;
-    --foreground: #eaeef8;
-    --card: #141b2b;
-    --border: #263148;
-    --muted: #1b2437;
-    --muted-foreground: #9aa6bf;
-    --primary: #6f9cf0;
-    --primary-soft: #16233f;
-    --grid: #182131;
-    --bar: #05080f;
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --background: #161616;
+    --foreground: #e6e4df;
+    --card: #1f1f1f;
+    --border: rgba(255, 255, 255, 0.13);
+    --muted: #2a2a29;
+    --muted-foreground: #a3a19c;
+    --primary: #4da3e8;
+    --primary-soft: #12293d;
+    --grid: #1d1d1c;
+    --bar: #0e0e0d;
     --ok: #4cc79a;
     --bad: #ff8b7b;
     --mark: #5b4f12;
+    --amber: #f0b45b;
+    --amber-soft: #3a2a10;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -57,8 +84,27 @@ body {
 ::highlight(user-highlight) {
   background: var(--mark);
 }
+
+/* ---- gentle motion: it answers what the student does, and stops entirely for anyone who asks for less ---- */
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes msg-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes spark-spin { to { transform: rotate(360deg); } }
+@keyframes spark-ping { 0% { transform: scale(0.7); opacity: 0.5; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes dot-wave { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes soft-pop { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.anim-rise { animation: rise-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-panel { animation: slide-in-right 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-msg { animation: msg-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-pop { animation: soft-pop 0.35s ease-out; }
+.spark svg { animation: spark-spin 3.2s linear infinite; }
+.spark::after { content: ''; position: absolute; inset: -5px; border-radius: 9999px; border: 2px solid var(--primary); opacity: 0; animation: spark-ping 1.6s ease-out infinite; }
+.dots i { display: inline-block; width: 5px; height: 5px; margin-right: 3px; border-radius: 9999px; background: var(--muted-foreground); animation: dot-wave 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+.theme-fade, .theme-fade * { transition: background-color 0.25s ease, color 0.2s ease, border-color 0.25s ease !important; }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before, *::after {
     transition: none !important;
     animation: none !important;
   }

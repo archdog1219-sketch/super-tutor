@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { COLLIDABLE_SELECTOR, hopsAllowed, mascotEnabled, moodAt, onMascot, pickHopTarget, reduceMood, emitMascot, type MoodState } from '@/lib/mascot'
 import { paint, paintRagdoll, type RagPose } from '@/lib/otto'
+import { useTutorOpen } from '@/lib/tutorPresence'
 import { createRagdoll, drag, grab, isSettled, release, stepRagdoll, type Ragdoll, type Rect } from '@/lib/physics'
 
 const SIZE = 56 // on-screen pixels, small on purpose
@@ -41,7 +42,8 @@ export function Mascot() {
     window.addEventListener('supertutor:mascot-setting', refresh)
     return () => window.removeEventListener('supertutor:mascot-setting', refresh)
   }, [])
-  return enabled ? <Otto /> : null
+  const tutorOpen = useTutorOpen()
+  return enabled && tutorOpen ? <Otto /> : null
 }
 
 function Otto() {
@@ -72,7 +74,12 @@ function Otto() {
     let hanging = 0
     const pressed = new Map<HTMLElement, { x: number; v: number; target: number }>()
 
-    const corner = (): [number, number] => [window.innerWidth - SIZE - 12, window.innerHeight - FLOOR]
+    // He keeps next to the tutor chat while it is open, so he never covers its message box.
+    const corner = (): [number, number] => {
+      const panel = document.querySelector('[data-tutor-panel]')?.getBoundingClientRect()
+      const right = panel && panel.width > 0 && panel.left > SIZE + 24 ? panel.left - 10 : window.innerWidth - 12
+      return [right - SIZE, window.innerHeight - FLOOR]
+    }
     const place = (x: number, y: number) => {
       pos[0] = x
       pos[1] = y
