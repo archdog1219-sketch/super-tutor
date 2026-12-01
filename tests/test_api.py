@@ -659,6 +659,7 @@ def test_a_hint_is_a_nudge_that_keeps_the_answer_to_itself(env):
     assert r.status_code == 200 and r.json()["text"] == "Think about what undoes adding 1."
     assert r.json()["hints_used"] == 1 and r.json()["still_learning"] is False
     task, system, messages, _ = spy.calls[0]
+    assert task.value == "hint"            # a small nudge: the cheap, fast model tier
     assert "NEVER say which choice is correct" in system and "choice B" in messages[-1]["content"]
 
 
