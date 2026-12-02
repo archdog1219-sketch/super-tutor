@@ -278,6 +278,54 @@ def test_page_text_is_read_one_character_at_a_time_when_the_plain_text_comes_bac
     assert _aligned_raw(Page()) == "A. 15\r\nB."
 
 
+def _triangle_pdf(path):
+    """A geometry figure with no ruled lines (one solid-filled shape, like a real triangle outline) and its side
+    label "x" sitting just below it, a few points past the tight touching gap but still clearly part of the figure."""
+    rows = [
+        (760, 36, "Question ID: dd44ee55"), (740, 36, "Assessment Test Domain Skill Difficulty"),
+        (725, 36, "SAT Math Geometry and Trigonometry Right triangles and trigonometry Medium"), (700, 36, "Question"),
+        (560, 36, "In the triangle shown, what is the value of"), (560, 300, "?"),
+        (530, 36, "Answer"), (514, 36, "A."), (490, 36, "B."), (466, 36, "C."), (442, 36, "D."),
+        (410, 36, "Correct Answer: A"), (390, 36, "Rationale"), (374, 36, "Choice A is correct."),
+    ]
+    stream = " ".join(f"BT /F1 11 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET" for y, x, t in rows)
+    stream += " 150.00 610.00 100.00 70.00 re f"   # the triangle itself: one solid shape, no thin ruled edges
+    stream += " 190.00 598.00 10.00 8.00 re f"     # "x", printed just under the triangle, outside the tight touching gap
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+    return path
+
+
+def test_a_figure_with_no_ruled_lines_still_keeps_a_side_label_sitting_just_outside_it(tmp_path):
+    import pypdfium2 as pdfium
+
+    from supertutor.cbexport import _Page, _aligned_raw, _math_layout
+
+    doc = pdfium.PdfDocument(_triangle_pdf(tmp_path / "t.pdf"))
+    page = doc[0]
+    tp = page.get_textpage()
+    p = _Page(0, page, tp, _aligned_raw(tp))
+    m = _math_layout(p)
+    assert m is not None and m.figure is not None
+    fl, fb, fr, ft = m.figure
+    # the label box (190-200, 598-606) must be inside the figure, not left behind as its own small "equation" picture
+    assert fl <= 190 and fr >= 200 and fb <= 598 and ft >= 606
+    assert not any(b[0] >= 185 and b[2] <= 205 and b[1] >= 590 and b[3] <= 610 for b in m.equations)
+
+
 # ---- math pages whose equations are bitmaps ------------------------------------------------------------------------
 
 def _bitmap_math_pdf(path, images, choices=("A.", "B.", "C.", "D.")):

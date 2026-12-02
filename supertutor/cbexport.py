@@ -439,9 +439,15 @@ def _math_layout(p: _Page) -> _Math | None:
         return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
 
     inline = [_bounds([rest[k] for k in g]) for g in _union_boxes(rest, max(fs * 0.8, 5.0), 2.5, text_between)]
-    if figure:
-        # a graph's tick labels and axis names sit just outside its grid: they belong to the picture unless they are part of a sentence
+
+    def expand(figure: list[float], inline: list[list[float]]) -> tuple[list[float], list[list[float]]]:
+        """A figure's tick labels, axis names and side labels (such as an unlabelled side's "x") sit just outside its
+        drawn shape: they belong to the picture unless they are part of a sentence."""
         margin = max(fs, 7.0) * 1.5
+
+        def inside(b: list[float]) -> bool:
+            return figure[0] <= (b[0] + b[2]) / 2 <= figure[2] and figure[1] <= (b[1] + b[3]) / 2 <= figure[3]
+
         for _ in range(4):
             keep = []
             before = list(figure)
@@ -453,15 +459,20 @@ def _math_layout(p: _Page) -> _Math | None:
                     figure = [min(figure[0], b[0]), min(figure[1], b[1]), max(figure[2], b[2]), max(figure[3], b[3])]
                 else:
                     keep.append(b)
-            inline = [b for b in keep if not in_figure(b)]
+            inline = [b for b in keep if not inside(b)]
             if figure == before:
                 break
+        return figure, inline
+
+    if figure:
+        figure, inline = expand(figure, inline)
     big = [b for b in inline if (b[3] - b[1]) >= 48 or ((b[2] - b[0]) >= 120 and (b[3] - b[1]) >= 36)]
     if big:
         if figure or len(big) > 1:
             return None
         figure = [big[0][0] - 0.6, big[0][1] - 0.6, big[0][2] + 0.6, big[0][3] + 0.6]   # a picture with no ruled lines, such as a pie chart
         inline = [b for b in inline if b is not big[0]]
+        figure, inline = expand(figure, inline)   # the same figure, found a different way, can still have labels sitting just outside it
     inline += [b for b in small if not in_figure(b)] + [a for a, _dot in answers]
     if len(inline) > MAX_EQUATIONS:
         return None
