@@ -50,18 +50,28 @@ ACTION_TAIL = (
     '{"type":"reset_plan"}; '
     '{"type":"make_set","title":str,"from":"bank"|"new","count":1-12,"skills":[skill ids],"difficulty":["easy"|"medium"|"hard"],"topic":str,"instructions":str,"desmos":bool} '
     "(use \"bank\" for questions the student already has, free; use \"new\" when they ask for new, invented or very specific questions, or Desmos ones; put their exact conditions in "
-    "\"instructions\"; make_set is for ONE set per message). Use the exact ids listed below. Say plainly in the reply what you did."
+    "\"instructions\"; make_set is for ONE set per message). If they ask for a single practice/similar/another question rather than a set, still use make_set with count:1 "
+    "(never write the question text yourself in the reply — it is shown to them in its own question screen once made); for \"a similar question\" to the one on their screen, use "
+    "the same skill id as that question unless they say otherwise. Use the exact ids listed below. Say plainly in the reply what you did."
 )
 
 _PLAN_WORDS = re.compile(r"\b(plan|study plan|schedule|focus|prioriti[sz]e|rules?|faster|slow(?:er)?|speed|reset|areas?|section|skip|only|rebuild|change how)\b", re.I)
 _SET_WORDS = re.compile(r"\b(set|problem set|quiz|worksheet|make (?:me )?(?:some|a|\d+)|create|generate|give me \d+|practice (?:set|problems|questions)|write (?:me )?(?:some|\d+))\b", re.I)
+_PRACTICE_Q_WORDS = re.compile(
+    r"\bquiz me\b|\btest me\b|"
+    r"\b(give|pull up|pull|show|bring|make|write|find)\b[\w\s]{0,24}\b(a|another|one|some|similar|more)\b[\w\s]{0,10}\bquestions?\b|"
+    r"\bask me (?:a|another|one)\s*questions?\b|"
+    r"\b(another|similar|more)\s+(?:practice\s+)?questions?\b|"
+    r"\ba (?:practice|new)\s+questions?\b",
+    re.I,
+)
 _DATA_WORDS = re.compile(r"\b(weak|weakest|strong|accuracy|score|progress|pace|timing|how am i|my (?:mistakes|misses|results|data|numbers)|slowest|improv|predict|percent)\b", re.I)
 _DESMOS_WORDS = re.compile(r"\b(desmos|graph|plot|calculator|regression|slider|table|intersect|vertex|zeros?)\b", re.I)
 _ABOUT_QUESTION = re.compile(r"\b(this|question|problem|graph|figure|table|picture|diagram|why|how|explain|solve|help|stuck|mean|wrong|right|correct)\b", re.I)
 
 
 def wants_actions(message: str) -> bool:
-    return bool(_PLAN_WORDS.search(message) or _SET_WORDS.search(message))
+    return bool(_PLAN_WORDS.search(message) or _SET_WORDS.search(message) or _PRACTICE_Q_WORDS.search(message))
 
 
 def _short(text: str, n: int = TRIM) -> str:
@@ -105,7 +115,7 @@ class Tutor:
             return None, False, ""
         tries = [a for a in self.services.attempts.all() if a.question_ref == q.id]
         note = knowledge.note_for(q.skill_id)
-        lines = [f"On the student's screen ({SAT_PACK.skill(q.skill_id).name}, {q.difficulty or 'unrated'}):", _question_text(q)]
+        lines = [f"On the student's screen (skill id {q.skill_id}, {SAT_PACK.skill(q.skill_id).name}, {q.difficulty or 'unrated'}):", _question_text(q)]
         if note:
             lines.append(f"About this kind of question: {note}")
         course = knowledge.vault_note(q.skill_id)
