@@ -20,7 +20,7 @@ export function withUnderlines(text: string): string {
 /** Text with $math$ and basic markdown. Raw HTML in the text is never rendered, except that <u>...</u> is drawn as an underline. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
   return (
-    <div className={className}>
+    <div className={`md-content ${className ?? ''}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}

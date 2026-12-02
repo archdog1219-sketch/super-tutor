@@ -85,6 +85,50 @@ body {
   background: var(--mark);
 }
 
+/* Markdown the tutor writes: lists, code and emphasis need real structure, or steps collapse into a flat wall of text. */
+.md-content p { margin: 0.5em 0; }
+.md-content p:first-child { margin-top: 0; }
+.md-content p:last-child { margin-bottom: 0; }
+.md-content ol,
+.md-content ul {
+  margin: 0.45em 0 0.45em 1.3em;
+  padding: 0;
+}
+.md-content ol { list-style: decimal; }
+.md-content ul { list-style: disc; }
+.md-content li { margin: 0.25em 0; padding-left: 0.15em; }
+.md-content li::marker { color: var(--muted-foreground); }
+.md-content li > p { margin: 0; }
+.md-content strong { font-weight: 600; }
+.md-content em { font-style: italic; }
+.md-content code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0.12em 0.4em;
+  font-size: 0.88em;
+}
+.md-content pre {
+  background: var(--muted);
+  border-radius: 10px;
+  padding: 0.7em 0.9em;
+  margin: 0.5em 0;
+  overflow-x: auto;
+}
+.md-content pre code { background: none; padding: 0; }
+.md-content blockquote {
+  margin: 0.45em 0;
+  padding-left: 0.7em;
+  border-left: 2px solid var(--border);
+  color: var(--muted-foreground);
+}
+.md-content h1, .md-content h2, .md-content h3, .md-content h4 {
+  font-weight: 600;
+  margin: 0.7em 0 0.3em;
+}
+.md-content h1:first-child, .md-content h2:first-child, .md-content h3:first-child, .md-content h4:first-child { margin-top: 0; }
+.md-content hr { border: none; border-top: 1px solid var(--border); margin: 0.6em 0; }
+
 /* ---- gentle motion: it answers what the student does, and stops entirely for anyone who asks for less ---- */
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes slide-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
