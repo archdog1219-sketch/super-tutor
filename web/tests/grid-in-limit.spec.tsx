@@ -6,7 +6,7 @@ import { clampGridIn, QuestionCard } from '@/features/sat/practice/QuestionCard'
 import type { PublicQuestion } from '@/features/sat/types'
 
 const gridQuestion: PublicQuestion = {
-  id: 'g1', skill_id: 'linear-equations-in-one-variable', kind: 'grid_in', difficulty: 'easy', stem_latex: 'What is x?',
+  id: 'g1', skill_id: 'linear-equations-in-one-variable', kind: 'grid_in', difficulty: 'easy', stem_latex: 'What is x?', choices: null,
 }
 
 it('keeps a positive grid-in answer to the real SAT limit of 5 characters', () => {
