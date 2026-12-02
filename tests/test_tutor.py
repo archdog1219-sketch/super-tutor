@@ -146,6 +146,19 @@ def test_a_set_with_specific_conditions_is_written_new_and_a_desmos_set_gets_met
     assert stored.tool == "desmos" and stored.generated and stored.desmos_method
 
 
+def test_a_conversational_request_for_one_practice_question_also_builds_a_set(env):
+    """Phrasings like "pull up a similar question" never match the old plural "practice questions" wording,
+    but the student still needs a real, gradable question screen rather than the tutor inventing one in chat."""
+    client, services, holder = env
+    services.bank.add_many([question("b1").model_copy(update={"difficulty": "easy"})])
+    holder["llm"] = spy = Spy(text=json.dumps({"reply": "Here's a similar one.", "actions": [
+        {"type": "make_set", "title": "Practice set", "from": "bank", "count": 1, "skills": ["linear-functions"]}]}))
+    r = chat(client, "can you pull up a similar question for me so I can check my answer first").json()
+    assert "Ids:" in spy.calls[0][1]                                                                      # actions_mode turned on
+    (made,) = r["sets"]
+    assert made["count"] == 1
+
+
 def test_bad_input_is_refused(env):
     client, *_ = env
     assert chat(client, "   ").status_code == 422
