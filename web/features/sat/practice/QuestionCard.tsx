@@ -59,6 +59,16 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
   return (stemWidth !== null && stemWidth * PICTURE_SCALE > 620) || choiceWidths.some(w => w * PICTURE_SCALE > 430)
 }
 
+/** The real digital SAT's grid-in box: digits, one decimal point or fraction slash, and an optional leading minus
+ * sign, at most 5 of those characters (the minus sign does not count against the 5). Typing past that is blocked
+ * rather than silently accepted and then marked wrong. */
+export function clampGridIn(value: string): string {
+  const cleaned = value.replace(/[^0-9./-]/g, '')
+  const negative = cleaned.startsWith('-')
+  const body = (negative ? cleaned.slice(1) : cleaned).replace(/-/g, '')
+  return (negative ? '-' : '') + body.slice(0, 5)
+}
+
 export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft, number, onPick }: Props) {
   const [answer, setAnswer] = useState(initial?.answer ?? '')
   // A question picked up again keeps the seconds already spent on it, not the time the app was closed.
@@ -188,7 +198,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         inputMode="decimal"
         value={answer}
         disabled={disabled}
-        onChange={event => setAnswer(event.target.value)}
+        onChange={event => setAnswer(clampGridIn(event.target.value))}
         className="w-40 rounded-md border border-[var(--border,#d1d5db)] bg-transparent px-3 py-2"
         placeholder="e.g. 3/4 or 0.75"
       />
