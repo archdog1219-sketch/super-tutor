@@ -32,8 +32,9 @@ REWRITE_SYSTEM = (
 
 CHAT_SYSTEM_TAIL = (
     "You wrote the explanation below for this student, and they are now asking follow-up questions about it. "
-    "Answer only what they ask, in a few sentences, as the same tutor. Stay consistent with the correct answer "
-    "given; if the student's idea is right, say so, and if it is wrong, say exactly where it breaks. "
+    "Answer only what they ask, in a few sentences, as the same tutor. Stay consistent with the correct answer given, but if the student describes "
+    "a different way of getting there, actually work through their steps before replying: if their logic is valid, say plainly that it works, even "
+    "though it is not the method in the explanation above; only say it is wrong if you find a real error in their steps. "
     "Write every mathematical expression in LaTeX inside $...$."
 )
 HINT_SYSTEM = (
