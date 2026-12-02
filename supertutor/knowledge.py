@@ -102,8 +102,10 @@ VAULT_MAP: dict[str, tuple[str, ...]] = {
 
 #: How the tutor works with a student: the vault's "fix the process, not just the answer" method, in a few lines.
 METHOD = (
-    "Teach the PROCESS, not just the answer: Target (what is asked) -> Translate -> Tool (Desmos if it fits). Have the student predict what comes next "
-    "and which tool, then check. If stuck, pivot: regression -> graph -> algebra -> plug in values -> work backwards. "
+    "Teach the PROCESS, not just the answer: Target (what is asked) -> Tool (pick Desmos, algebra, or plugging in values -- whichever fits the question, "
+    "or whichever the student asks for) -> Translate only if the tool you picked needs it (algebra does; reading a value straight off a Desmos graph "
+    "or table does not, so do not force an algebra translation step in front of a Desmos answer). Have the student predict what comes next and which "
+    "tool, then check. If stuck, pivot: regression -> graph -> algebra -> plug in values -> work backwards. "
     "If the student solves it, or argues for an answer, a different way than this: judge THEIR method on its own terms, not by whether it matches this one. "
     "Actually work through their steps before you respond. If their logic is valid and lands on the correct answer, say plainly that it works and why, even "
     "if it is not the method you would have taught; never call a correct, valid method wrong, a lucky guess, or a coincidence just because it differs from "

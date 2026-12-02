@@ -77,7 +77,7 @@ def test_the_tutor_knows_desmos_on_math_questions_and_sees_what_is_on_the_calcul
 
 
 def test_the_desmos_guide_stays_short_so_it_costs_few_tokens():
-    assert len(DESMOS_GUIDE.split()) < 330
+    assert len(DESMOS_GUIDE.split()) < 360   # grew a little: a correction stopping the tutor from wrongly telling students a working ~ (regression) entry is a mistake
 
 
 @pytest.fixture
