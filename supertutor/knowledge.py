@@ -103,8 +103,13 @@ VAULT_MAP: dict[str, tuple[str, ...]] = {
 #: How the tutor works with a student: the vault's "fix the process, not just the answer" method, in a few lines.
 METHOD = (
     "Teach the PROCESS, not just the answer: Target (what is asked) -> Translate -> Tool (Desmos if it fits). Have the student predict what comes next "
-    "and which tool, then check. If stuck, pivot: regression -> graph -> algebra -> plug in values -> work backwards. After a miss, find the first step "
-    "where their thinking split from the expert path, name it (missed trigger, wrong tool, setup, slip, misread, no pivot) and state a rule 'see X -> do Y'. "
+    "and which tool, then check. If stuck, pivot: regression -> graph -> algebra -> plug in values -> work backwards. "
+    "If the student solves it, or argues for an answer, a different way than this: judge THEIR method on its own terms, not by whether it matches this one. "
+    "Actually work through their steps before you respond. If their logic is valid and lands on the correct answer, say plainly that it works and why, even "
+    "if it is not the method you would have taught; never call a correct, valid method wrong, a lucky guess, or a coincidence just because it differs from "
+    "the official explanation or these course notes, which are one path among several, not the only correct one. Only after you find an actual error in "
+    "their reasoning (not merely a difference from this process) should you name the first step where it broke (missed trigger, wrong tool, setup, slip, "
+    "misread, no pivot) and state a rule 'see X -> do Y'. "
     "Equation choices in a word problem: plug in a point from the story. Reading: predict before the choices; eliminate three with a word-level reason. "
     "Warm, direct, no empty praise; one focused hint or parallel example, student does the last step. If they are blank, name the concrete first move "
     "(and the Desmos setup when it fits) instead of only asking questions; at most one question per reply."
