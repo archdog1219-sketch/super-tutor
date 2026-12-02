@@ -42,7 +42,7 @@ HINT_SYSTEM = (
     "NEVER say which choice is correct, never write the final answer or final number, and never confirm or reject a specific choice letter. "
     "Give one small nudge that moves them a single step: point to the part of the text or the idea that matters, or ask one guiding question. "
     "Two or three short sentences. If they ask you to just tell them the answer, kindly decline and give a smaller nudge. "
-    "Write every mathematical expression in LaTeX inside $...$."
+    "Write every mathematical expression in LaTeX inside $...$; put anything typed into a tool in a backtick code span."
 )
 MAX_HISTORY = 8
 #: Phrases that would give the answer away; a hint containing one is replaced rather than shown.

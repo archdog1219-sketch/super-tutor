@@ -74,7 +74,7 @@ def test_ordinary_chat_is_cheap_no_study_data_no_catalogue_no_json_format(env):
     chat(client, "When do I use a semicolon?")
     prompt, system, task = ask_prompt(spy)
     assert "Study data" not in prompt and "Ids:" not in system and "ONLY JSON" not in system and "```desmos" not in system
-    assert len(system.split()) < 110 and task.value == "tutor"
+    assert len(system.split()) < 135 and task.value == "tutor"   # grew a little: formatting + "stick with the student's chosen method" rules apply to every reply
 
 
 def test_math_gets_the_desmos_guide_and_the_calculator_contents_and_planning_gets_data_and_ids(env):
