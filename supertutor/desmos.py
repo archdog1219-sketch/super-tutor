@@ -7,6 +7,10 @@ import json
 import re
 from typing import Any
 
+#: This pipeline only ever produces text -- it has no way to draw a diagram. A stem
+#: that promises one anyway (a phrasing real SAT figure questions use) is unusable.
+_FIGURE_REFERENCE = re.compile(r"\b(?:the\s+)?figure\s+(?:shown|above|below|described)\b", re.IGNORECASE)
+
 from supertutor.bank import BankQuestion, Choice
 from supertutor.jsonutil import outer_json_object
 from supertutor.llm.types import Task
@@ -63,7 +67,9 @@ SET_SYSTEM = (
     "Reply with ONLY a JSON object: {\"questions\": [{\"skill_id\": <one of the allowed ids>, \"difficulty\": \"easy\"|\"medium\"|\"hard\", "
     "\"passage\": <text or null>, \"stem\": <text>, \"choices\": [four texts] or null for a typed answer (math only), "
     "\"answer\": <\"A\"-\"D\" for choices, or the number as text>, \"method\": <for Desmos questions: 2 to 5 short numbered steps saying exactly what to type or click; otherwise null>}]}. "
-    "Never include the answer in the stem. Vary the topics."
+    "Never include the answer in the stem. Vary the topics. "
+    "No diagram or figure can be attached to a question, so never write 'the figure shown/above/below/described' or rely on "
+    "a picture -- give every number and relationship a geometry question needs in words."
 )
 DESMOS_ADDENDUM = (
     " These are Desmos questions: each must be best solved with the Desmos graphing calculator (where graphs cross, systems, vertex, zeros, "
@@ -110,6 +116,8 @@ def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
         return None
     stem, answer, skill = str(item.get("stem") or "").strip(), str(item.get("answer") or "").strip(), item.get("skill_id")
     if not stem or not answer or skill not in ALL_SKILLS:
+        return None
+    if _FIGURE_REFERENCE.search(stem):
         return None
     level = item.get("difficulty") if item.get("difficulty") in ("easy", "medium", "hard") else None
     choices = item.get("choices")
