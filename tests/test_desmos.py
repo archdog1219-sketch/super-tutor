@@ -33,6 +33,15 @@ def test_a_good_set_becomes_labelled_ai_questions_and_bad_ones_are_dropped():
     assert parse_set("not json at all", limit=5) == [] and parse_set(reply(GOOD, TYPED), limit=1) == made[:1]
 
 
+def test_a_question_that_refers_to_a_figure_this_pipeline_cannot_draw_is_dropped():
+    # This pipeline only ever produces text (stem/passage/choices) -- it has no way to
+    # attach a diagram. A generated stem that promises one anyway is unusable and must
+    # be dropped like any other malformed item, not kept with a dangling reference.
+    figure_stem = {**GOOD, "stem": "In the figure shown, two lines cross at point E. What is the measure of angle E?"}
+    made = parse_set(reply(figure_stem), limit=5)
+    assert made == []
+
+
 def test_what_is_read_off_the_calculator_is_short_plain_and_bounded():
     assert clean_expressions(["y=2x+1", "  ", 5, "x" * 201, None, "y=x"]) == ["y=2x+1", "y=x"]
     assert clean_expressions("nope") == [] and len(clean_expressions([f"y={i}" for i in range(99)])) == 20
