@@ -227,3 +227,14 @@ def test_naming_the_right_choice_alongside_another_is_not_giving_it_away():
     for reply in ("Only A and C mention the date.", "Definitely A or C, not the others.", "Stick with A or B?", "Choice A it is not."):
         assert not reveals_answer(reply, q), reply
     assert reveals_answer("Only A survives.", q) and reveals_answer("Stick with A.", q)
+
+
+def test_naming_the_right_choice_then_dismissing_another_is_still_a_give_away():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="C")
+    for reply in ("It's C, A was close.", "Definitely C, D is the trap.", "Only C, D fails.", "Lock in C, A loses.", "It's C and B is wrong."):
+        assert reveals_answer(reply, q), reply
+    assert not reveals_answer("Only C and A mention the date.", q)

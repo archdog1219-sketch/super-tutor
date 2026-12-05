@@ -334,3 +334,11 @@ def test_a_gemini_helper_from_before_its_own_key_slot_still_uses_the_main_gemini
     assert helper.key_for(S(gemini="main"), "gemini", url) == "main"
     assert helper.key_for(S(gemini="main", **{"helper-gemini": "own"}), "gemini", url) == "own"
     assert helper.key_for(S(gemini="main"), "groq", "https://api.groq.com/openai/v1") == ""
+
+
+def test_an_old_gemini_helper_using_the_main_key_is_shown_as_having_one(env):
+    client, secrets, _ = env
+    client.put("/api/llm/key", json={"provider": "gemini", "key": "AIza-main-key-0000000000000"})
+    client.put("/api/llm", json={"add_helper": {"id": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "g"}})
+    row = next(h for h in client.get("/api/llm").json()["helpers"] if h["id"] == "gemini")
+    assert row["key"]["set"] is True and "AIza-main-key" not in str(row)

@@ -50,7 +50,8 @@ def same_host(a: str, b: str) -> bool:
 
 def key_for(secrets: Any, helper_id: str | None, base_url: str) -> str:
     """The saved key for a helper preset, but only when it goes to that preset's own host, so a key can never be
-    pointed at another server (and a main provider's key is never used as a helper key)."""
+    pointed at another server. The one shared key: a Gemini helper with no key of its own uses the main Gemini key, which
+    still only goes to Google's server."""
     preset = next((p for p in PRESETS if p["id"] == helper_id), None)
     if preset is None:
         return ""
