@@ -248,11 +248,14 @@ def test_the_review_lists_diagnostic_misses_with_the_students_answer_and_remembe
         Attempt(skill_id="circles", correct=False, occurred_at=now, source="practice", question_ref="circles-2", student_answer="A", correct_answer="B"),
     ])
     got = client.get("/api/review/missed").json()
-    assert got["total"] == 1 and got["reviewed"] == 0
+    assert got["total"] == 2 and got["reviewed"] == 0  # misses from practice count too
+    assert [i["question"]["id"] for i in got["items"]] == ["circles-0", "circles-2"]
     item = got["items"][0]
     assert item["question"]["id"] == "circles-0" and item["your_answer"] == "A" and item["correct_answer"] == "B" and "key" not in item["question"]
     assert client.post("/api/review/done", json={"question_id": "circles-0"}).json() == {"ok": True}
     assert client.get("/api/review/missed").json()["reviewed"] == 1
+    services.attempts.add_many([Attempt(skill_id="circles", correct=True, occurred_at=now + 1, source="practice", question_ref="circles-2", student_answer="B", correct_answer="B")])
+    assert [i["question"]["id"] for i in client.get("/api/review/missed").json()["items"]] == ["circles-0"]  # got right since
 
 
 # ---- score ---------------------------------------------------------------------------

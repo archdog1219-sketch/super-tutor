@@ -218,7 +218,7 @@ export function BankUploader({ pollMs = 1500 }: { pollMs?: number }) {
       {needsDeep && (
         <DeepConfirm
           title="Read these PDFs with Claude Opus?"
-          detail="A whole book is read a few pages at a time, so a long one makes many requests. You can switch this task to Sonnet in Models and usage."
+          detail="A whole book is read a few pages at a time, so a long one makes many requests. You can pick a different model for it in Settings."
           onCancel={() => setNeedsDeep(false)}
           onConfirm={() => {
             setNeedsDeep(false)

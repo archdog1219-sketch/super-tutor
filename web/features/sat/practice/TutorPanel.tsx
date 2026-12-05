@@ -112,7 +112,7 @@ export function TutorPanel({
         {busy && <Thinking />}
         {learning && (
           <div className="anim-msg rounded-xl bg-[var(--amber-soft)] px-3 py-2.5 text-[13px] font-medium leading-relaxed text-[var(--amber)]">
-            That&apos;s more than {FREE_HINTS} hints, so this question is marked <b>Still learning</b>. It will come back in your review so you can try it fresh.
+            That&apos;s more than {FREE_HINTS} hints, so this question is marked <b>Still learning</b>. It will come back on the Flagged page so you can try it fresh.
           </div>
         )}
         {error && (

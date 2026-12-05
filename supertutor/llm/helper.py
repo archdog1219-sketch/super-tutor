@@ -86,7 +86,11 @@ def _check_url(base_url: str, key: str) -> None:
     """Only web addresses, and never send a key over plain http to another computer."""
     from urllib.parse import urlparse
 
-    parts = urlparse(base_url.strip())
+    try:
+        parts = urlparse(base_url.strip())
+        parts.hostname  # noqa: B018 - raises ValueError for addresses like "https://[x"
+    except ValueError:
+        raise HelperError("The helper's server address isn't a valid web address.") from None
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise HelperError("The helper's server address must start with http:// or https://.")
     if key and parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):

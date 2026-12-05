@@ -6,6 +6,8 @@ set -u
 fail=0
 say() { printf '\n== %s\n' "$1"; }
 
+for tool in gitleaks trufflehog; do command -v "$tool" >/dev/null || { echo "NOT READY: $tool is not installed (brew install gitleaks trufflehog)."; exit 1; }; done
+
 say "1. Secrets in the whole history (gitleaks)"
 report="${TMPDIR:-/tmp}/gitleaks-$$.json"
 gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path "$report" . >/dev/null 2>&1 || { echo "gitleaks did not run"; fail=1; }

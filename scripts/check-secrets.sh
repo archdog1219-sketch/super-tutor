@@ -3,7 +3,8 @@
 # Run by the git pre-commit hook; also run in CI over the whole tree.
 set -e
 files=${1:-staged}
-if [ "$files" = "all" ]; then list=$(git ls-files); else list=$(git diff --cached --name-only --diff-filter=ACMR); fi
+# -c core.quotepath=off: names with spaces, accents or other unusual characters come out as they are, not quoted.
+if [ "$files" = "all" ]; then list=$(git -c core.quotepath=off ls-files); else list=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR); fi
 [ -z "$list" ] && exit 0
 bad=0
 check() { # pattern, description

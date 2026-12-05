@@ -37,7 +37,7 @@ it('walks through each missed diagnostic question: your answer, the right one, a
     </>
   )
   expect(await screen.findByText('Stem q1')).toBeInTheDocument()
-  expect(screen.getByText('Question 1 of 2 that you missed in the diagnostic')).toBeInTheDocument()
+  expect(screen.getByText('Question 1 of 2 that you missed')).toBeInTheDocument()
   expect(screen.getByText(/You answered A/)).toBeInTheDocument()
   expect(screen.getByText('Correct answer: B')).toBeInTheDocument()
   expect(await screen.findByLabelText('Tutor')).toBeInTheDocument()                    // the tutor opens with the question, it was missed
@@ -56,7 +56,7 @@ it('starts with the questions not yet reviewed', async () => {
   api.reviewMissed.mockResolvedValue({ items: [item('q1', true), item('q2')], reviewed: 1, total: 2 })
   render(<ReviewScreen />)
   expect(await screen.findByText('Stem q2')).toBeInTheDocument()
-  expect(screen.getByText('Question 1 of 1 that you missed in the diagnostic')).toBeInTheDocument()
+  expect(screen.getByText('Question 1 of 1 that you missed')).toBeInTheDocument()
 })
 
 it('with nothing missed it points to the diagnostic', async () => {

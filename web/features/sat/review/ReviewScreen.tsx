@@ -55,7 +55,7 @@ function MissedCard({ item, onNext, last }: { item: MissedItemData; onNext: () =
   )
 }
 
-/** Walk through every question you missed in the diagnostic, one at a time. */
+/** Walk through every question you missed (and haven't since got right), one at a time. */
 export function ReviewScreen() {
   const [items, setItems] = useState<MissedItemData[] | null>(null)
   const [index, setIndex] = useState(0)
@@ -79,7 +79,7 @@ export function ReviewScreen() {
     return (
       <section className="max-w-[64ch] space-y-3">
         <h1 className="text-xl font-semibold">Review your misses</h1>
-        <p className="text-[15px]">There is nothing to review yet. Take the diagnostic and every question you miss shows up here to walk through.</p>
+        <p className="text-[15px]">There is nothing to review yet. Every question you miss, in the diagnostic or in practice, shows up here to walk through.</p>
         <Link href="/diagnostic" className="inline-block rounded bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">
           Take the diagnostic
         </Link>
@@ -107,7 +107,7 @@ export function ReviewScreen() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Review your misses</h1>
-        <p className="text-sm text-[var(--muted-foreground)]">{`Question ${index + 1} of ${items.length} that you missed in the diagnostic`}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{`Question ${index + 1} of ${items.length} that you missed`}</p>
       </div>
       <MissedCard key={item.question.id} item={item} onNext={next} last={last} />
     </div>
