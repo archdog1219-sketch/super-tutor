@@ -155,7 +155,7 @@ def quiz_spec(pack: ExamPack, quiz_id: str) -> QuizSpec | None:
     ids = [s.id for s in domain.skills]
     if kind == "test":
         return QuizSpec(quiz_id, domain.id, f"{domain.name} area test", ids, 10, TEST_PASS, hard=7, medium=2)
-    if kind.startswith("cp") and kind[2:].isdigit():
+    if kind.startswith("cp") and kind[2:].isascii() and kind[2:].isdigit() and kind == f"cp{int(kind[2:])}":  # only the one spelling: cp1, never cp01
         chunks = _groups(domain)
         k = int(kind[2:])
         if 1 <= k < len(chunks) and len(chunks[k - 1]) == GROUP:

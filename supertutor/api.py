@@ -697,6 +697,8 @@ async def quiz_submit(body: QuizSubmitBody, services: SatServices = Services):
         attempts.append(Attempt(skill_id=q.skill_id, correct=ok, occurred_at=time.time(), source="quiz",
                                 question_ref=q.id, student_answer=a.answer, correct_answer=q.key,
                                 time_seconds=a.time_seconds))
+    if _quiz_lock(services, spec) is not None:  # checked before anything is saved
+        raise _error(409, "quiz_locked", "This quiz is locked. Practise its skills first, then take it.")
     services.attempts.add_many(attempts)
     right, needed = sum(g["correct"] for g in graded), pass_mark(spec, len(graded))
     passed = services.mastery.record_quiz(spec.quiz_id, correct=right, n=len(graded), needed=needed)
