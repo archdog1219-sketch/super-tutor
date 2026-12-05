@@ -9,8 +9,11 @@ from supertutor.bank import BankQuestion
 
 
 def _as_fraction(text: str) -> Fraction | None:
+    text = text.strip().replace(" ", "")
+    if len(text) > 40 or "e" in text.lower():  # no SAT answer is that long or in exponent form (1e9999999 would take minutes)
+        return None
     try:
-        return Fraction(text.strip().replace(" ", ""))
+        return Fraction(text)
     except (ValueError, ZeroDivisionError):
         return None
 
