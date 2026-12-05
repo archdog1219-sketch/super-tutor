@@ -111,10 +111,10 @@ def reveals_answer(reply: str, q) -> bool:
         return True
     if q.kind == "mcq" and q.key in "ABCD" and len(q.key) == 1:
         k = q.key
-        letter = rf"(?:choice\s+|option\s+|answer\s+)?\(?(?-i:{k})\)?"  # the letter itself only in capitals: "it is a start" is not choice A
+        letter = rf"(?:choice\s+|option\s+|answer\s+)?\(?(?-i:{k})\)?(?!\s*(?:,|/|or\b|and\b)\s*(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b)"  # the letter itself only in capitals: "it is a start" is not choice A
         if re.search(rf"\b{letter}\s*(?:is|'s|looks|seems|would be|should be|works|fits)\s+(?:the\s+)?(?:correct|right|best|one|answer|it)\b", reply, re.I) \
            or re.search(rf"\b(?:it's|it is|its|that's|answer:?|go with|go for|pick|choose|select|choosing|picking|stick with|lock in|definitely|only)\s+{letter}\b", reply, re.I) \
-           or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?\s+it is\b", reply, re.I) \
+           or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?\s+it is\b(?!\s+not)", reply, re.I) \
            or re.search(rf"\b{k}\b[^.?!]{{0,40}}\b(?:right one|correct one|is right|is correct)\b", reply) \
            or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?[^.?!]{{0,30}}\b(?:right|correct)\b", reply, re.I):
             return True
