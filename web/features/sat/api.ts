@@ -96,7 +96,8 @@ export const satApi = {
   startBankImport: (file: File, confirmedDeep: boolean) => {
     const form = new FormData()
     form.append('file', file)
-    return call<{ job_id: string }>(`/bank/import/start?confirmed_deep=${confirmedDeep}`, {
+    // Without a confirmation, a PDF that needs the most capable model comes back as `{ job_id: null, needs_confirm: true }`.
+    return call<{ job_id: string | null; needs_confirm?: boolean }>(`/bank/import/start?confirmed_deep=${confirmedDeep}`, {
       method: 'POST',
       body: form,
     })

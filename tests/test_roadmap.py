@@ -11,6 +11,7 @@ from supertutor.mastery import (
     compute_roadmap,
     course_percent,
     current_area,
+    quiz_needs,
     quiz_spec,
     track_domains,
 )
@@ -124,6 +125,12 @@ def test_quiz_specs_are_hard_heavy_and_cover_the_right_skills():
     assert c.skill_ids == ALG[:3] and c.n == 5 and c.pass_needed == CHECKPOINT_PASS == 4 and c.hard >= 3
     assert quiz_spec(SAT_PACK, "algebra:cp9") is None and quiz_spec(SAT_PACK, "nope:test") is None
     assert quiz_spec(SAT_PACK, "craft-and-structure:cp1") is None      # 3 skills have no mid checkpoint
+
+
+def test_a_locked_quiz_names_the_skills_it_still_waits_for():
+    a = areas(run(ALG[0], 5, 5))["algebra"]
+    assert quiz_needs(SAT_PACK, a, "algebra:cp1") == [s.name for s in a.skills[1:3]]
+    assert quiz_needs(SAT_PACK, a, "algebra:test") == [s.name for s in a.skills[1:]]
 
 
 def test_quiz_passes_are_remembered_and_a_worse_retry_never_unpasses(tmp_path):

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { COLLIDABLE_SELECTOR, mascotEnabled, moodAt, onMascot, reduceMood, emitMascot, type MoodState } from '@/lib/mascot'
 import { paint, paintRagdoll, type RagPose } from '@/lib/otto'
 import { currentTutorAnchor, useTutorOpen } from '@/lib/tutorPresence'
+import { windowZ } from '@/lib/windowStack'
 import { createRagdoll, drag, grab, isSettled, release, stepRagdoll, type Ragdoll, type Rect } from '@/lib/physics'
 
 const SIZE = 56 // on-screen pixels, small on purpose
@@ -56,7 +57,11 @@ function Otto() {
     const place = (x: number, y: number) => {
       pos[0] = x
       pos[1] = y
-      if (wrap.current) wrap.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+      if (!wrap.current) return
+      wrap.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+      // On the tutor window's own layer (drawn after it), so he shows on it but under any panel or dialog raised above it;
+      // in the page's Hint window, under every floating window.
+      wrap.current.style.zIndex = String(currentTutorAnchor() === 'tutor' ? windowZ('tutor-window') : 29)
     }
     place(...corner())
 
@@ -204,7 +209,7 @@ function Otto() {
 
   return (
     <>
-      <div ref={wrap} data-testid="otto" aria-hidden="true" className="pointer-events-none fixed left-0 top-0 z-40" style={{ width: SIZE, height: SIZE, willChange: 'transform' }}>
+      <div ref={wrap} data-testid="otto" aria-hidden="true" className="pointer-events-none fixed left-0 top-0" style={{ width: SIZE, height: SIZE, willChange: 'transform' }}>
         <canvas
           ref={stand}
           width={DETAIL}

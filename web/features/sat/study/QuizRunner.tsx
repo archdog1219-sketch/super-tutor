@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { SatApiError, satApi } from '../api'
 import type { QuizResult, QuizStart } from '../types'
 import { emitMascot } from '@/lib/mascot'
-import { QuestionCard } from '../practice/QuestionCard'
+import { QuestionCard, ToolButton } from '../practice/QuestionCard'
+import { ReferenceSheet } from '../tools/ReferenceSheet'
+import { DesmosCalculator } from '../tools/DesmosCalculator'
+import { setCalculatorOpen, useCalculatorOpen } from '@/lib/desmos'
 
 interface Props {
   quizId: string
@@ -20,6 +23,8 @@ export function QuizRunner({ quizId, onExit, onFinished }: Props) {
   const [result, setResult] = useState<QuizResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [refOpen, setRefOpen] = useState(false)
+  const calcOpen = useCalculatorOpen()
   const answers = useRef<{ question_id: string; answer: string; time_seconds?: number }[]>([])
 
   const start = useCallback(async () => {
@@ -92,10 +97,17 @@ export function QuizRunner({ quizId, onExit, onFinished }: Props) {
             ) : null
           })}
         </ul>
+        {result.locked && (
+          <p className="text-sm">
+            {`These answers count as practice, so this quiz is locked again. Practise ${result.needs?.join(', ') || 'its skills'} until each is done (4 of the last 5 right) to open it again.`}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void start()} className="rounded-md border px-4 py-2 text-sm">
-            Try again
-          </button>
+          {!result.locked && (
+            <button type="button" onClick={() => void start()} className="rounded-md border px-4 py-2 text-sm">
+              Try again
+            </button>
+          )}
           <button
             type="button"
             onClick={onExit}
@@ -136,7 +148,21 @@ export function QuizRunner({ quizId, onExit, onFinished }: Props) {
         disabled={busy}
         submitLabel={last ? 'Finish quiz' : 'Next'}
         onSubmit={(a, s) => void record(a, s)}
+        toolbarExtra={
+          quiz.questions[index].section !== 'rw' && (
+            <>
+              <ToolButton icon="calculator" on={calcOpen} onClick={() => setCalculatorOpen(!calcOpen)}>
+                Calculator
+              </ToolButton>
+              <ToolButton icon="reference" onClick={() => setRefOpen(true)}>
+                Reference
+              </ToolButton>
+            </>
+          )
+        }
       />
+      {calcOpen && <DesmosCalculator />}
+      {refOpen && <ReferenceSheet onClose={() => setRefOpen(false)} />}
     </section>
   )
 }

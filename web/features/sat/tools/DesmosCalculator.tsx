@@ -30,7 +30,12 @@ export function DesmosCalculator() {
       .then(({ key: got }) => {
         if (cancelled) return
         key = got
-        if (!got) setProblem('Add your Desmos key first: open the Desmos page and paste it in.')
+        if (!got)
+          setProblem(
+            window.location.pathname.startsWith('/desmos')
+              ? 'Add your Desmos key first: paste it in the Calculator key box on this page (press "Make more questions" to see it).'
+              : 'Add your Desmos key first: open the Desmos page and paste it in.'
+          )
       })
       .catch(() => !cancelled && setProblem("The calculator's key could not be read."))
 

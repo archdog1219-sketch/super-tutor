@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 
 /**
  * Front-to-back order of the windows that float over the page (calculator, reference sheet, the tutor window).
- * The one opened or clicked last is on top. Layers stay between 30 and 39: under Otto and the top bar (40) and dialogs (50+).
+ * The one opened or clicked last is on top. Layers stay between 30 and 39: under the top bar (40) and dialogs (50+). Otto shares the tutor window's layer.
  */
 let order: string[] = []
 const listeners = new Set<() => void>()

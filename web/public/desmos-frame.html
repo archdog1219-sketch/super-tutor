@@ -9,6 +9,29 @@
 <div id="calc"></div>
 <script>
 /*
+ * The sandbox gives this page no origin, so reading localStorage/sessionStorage throws, and Desmos reads them. A small
+ * in-memory stand-in (forgotten when the frame closes) keeps it quiet; the graph itself is saved through the app.
+ */
+(function () {
+  function memoryStorage() {
+    var data = {}
+    return {
+      get length() { return Object.keys(data).length },
+      key: function (i) { return Object.keys(data)[i] === undefined ? null : Object.keys(data)[i] },
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null },
+      setItem: function (k, v) { data[k] = String(v) },
+      removeItem: function (k) { delete data[k] },
+      clear: function () { data = {} }
+    }
+  }
+  ['localStorage', 'sessionStorage'].forEach(function (name) {
+    try { if (window[name]) return } catch (e) { /* blocked: replace it below */ }
+    try { Object.defineProperty(window, name, { value: memoryStorage(), configurable: true }) } catch (e) { /* left as it is */ }
+  })
+})()
+</script>
+<script>
+/*
  * The Desmos calculator lives in this page, which the app shows in a sandboxed frame with its own, separate security policy.
  * Desmos's code needs to compile code on the fly, which the main app never allows, so it is kept in here and nowhere else.
  * This page only talks to the app through a few plain messages, and only the app's window may send them.

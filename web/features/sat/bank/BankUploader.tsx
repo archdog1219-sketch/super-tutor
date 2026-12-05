@@ -47,6 +47,10 @@ export function BankUploader({ pollMs = 1500 }: { pollMs?: number }) {
       for (const file of files) {
         if (cancelled.current) break
         const { job_id } = await satApi.startBankImport(file, confirmedDeep)
+        if (!job_id) {
+          setNeedsDeep(true) // this PDF needs the most capable model: ask first
+          return
+        }
         activeJob.current = job_id
         for (;;) {
           const job = await satApi.bankImportJob(job_id)
@@ -74,8 +78,7 @@ export function BankUploader({ pollMs = 1500 }: { pollMs?: number }) {
         if (questions.length > 0 || problems.length > 0) setReady({ questions, problems })
       }
     } catch (e) {
-      if (e instanceof SatApiError && e.code === 'deep_confirmation_required') setNeedsDeep(true)
-      else setError(e instanceof SatApiError ? e.hint : (e as Error).message)
+      setError(e instanceof SatApiError ? e.hint : (e as Error).message)
     } finally {
       activeJob.current = null
       setProgress(null)

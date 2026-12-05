@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { SatApiError, satApi } from '../api'
 import { emitMascot } from '@/lib/mascot'
 import { useTutorPresence } from '@/lib/tutorPresence'
@@ -73,12 +73,19 @@ export function TutorPanel({
     }
   }
 
+  // It opens beside the question, often low on the page: bring its whole window, text box included, on screen.
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (open) panel.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open])
+
   if (!open) return null
   return (
     <aside
+      ref={panel}
       data-tutor-panel
       aria-label="Hint tutor"
-      className="anim-panel flex w-full shrink-0 flex-col overflow-hidden rounded-xl border bg-[var(--card)] shadow-[var(--shadow)] lg:sticky lg:top-4 lg:h-[min(640px,calc(100vh-6rem))] lg:w-[360px]"
+      className="anim-panel flex w-full shrink-0 flex-col overflow-hidden rounded-xl border bg-[var(--card)] shadow-[var(--shadow)] lg:sticky lg:top-[64px] lg:h-[min(640px,calc(100vh-76px))] lg:w-[360px]"
     >
       <header className="flex items-center gap-2.5 border-b px-4 py-3">
         <TutorBadge />

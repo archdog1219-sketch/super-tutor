@@ -2,8 +2,9 @@
 
 Each area (domain) is a short course: one box per skill, a checkpoint quiz after every full group of three skills
 (when more skills follow), and an area test at the end. A skill is *done* at 4 of its last 5 answers right. Only
-passing the area test *masters* the area; finishing every skill just makes the test ready. Nothing is a wall:
-every checkpoint and test can be taken at any time, and any area can be skipped (remembered here).
+passing the area test *masters* the area; finishing every skill just makes the test ready. A quiz opens once its
+skills are done (a passed one can always be retaken); quiz answers count as practice, so a failed try can lock it
+again until those skills are done once more. Any area can be skipped (remembered here).
 """
 
 from __future__ import annotations
@@ -160,6 +161,12 @@ def quiz_spec(pack: ExamPack, quiz_id: str) -> QuizSpec | None:
         if 1 <= k < len(chunks) and len(chunks[k - 1]) == GROUP:
             return QuizSpec(quiz_id, domain.id, f"{domain.name} checkpoint {k}", chunks[k - 1], 5, CHECKPOINT_PASS, hard=3, medium=1)
     return None
+
+
+def quiz_needs(pack: ExamPack, area: AreaProgress, quiz_id: str) -> list[str]:
+    """Names of the quiz's skills that are not done yet: what a locked quiz waits for."""
+    spec = quiz_spec(pack, quiz_id)
+    return [s.name for s in area.skills if spec and s.skill_id in spec.skill_ids and s.status != "done"]
 
 
 class MasteryStore:

@@ -230,6 +230,35 @@ it('an earned checkpoint is offered on the plan, runs as a quiz, and shows the r
   expect(await screen.findByText('Stem q1')).toBeInTheDocument()
 })
 
+it('a failed quiz that locks again stays on the shelf saying what opens it, and offers no "Try again"', async () => {
+  const item = (kind: string, id: string, status: string, needs: string[] = []) => ({ kind, id, name: id, status, recent_correct: 0, recent_n: 0, recent: [], quiz_id: kind === 'skill' ? null : id, needs })
+  const view = (cp: string, test: string, quizzed: boolean) => ({
+    track: 'mixed', current: 'algebra', course_percent: 10, skill_needed: 4, skill_window: 5,
+    domains: [{ id: 'algebra', name: 'Algebra', section: 'math', status: 'learning', current_skill: null, quizzed,
+      items: [item('skill', 's1', 'done'), item('checkpoint', 'algebra:cp1', cp, cp === 'locked' ? ['Linear functions'] : []), item('test', 'algebra:test', test, ['Linear functions', 'Systems'])] }],
+  })
+  api.mastery.mockResolvedValue(view('ready', 'locked', false))
+  api.quizStart.mockResolvedValue({ quiz_id: 'algebra:cp1', title: 'Algebra checkpoint 1', n: 1, pass_needed: 1, questions: [{ ...question('z1'), section: 'math' }] })
+  api.quizSubmit.mockResolvedValue({ quiz_id: 'algebra:cp1', correct: 0, n: 1, needed: 1, passed: false, locked: true, needs: ['Linear functions'], results: [{ question_id: 'z1', correct: false, correct_answer: 'B' }] })
+  render(<StudyScreen />)
+  const shelf = await screen.findByRole('region', { name: 'Checkpoints and area tests' })
+  expect(within(shelf).queryByText(/Algebra area test/)).toBeNull() // never tried: locked ones stay out of the way
+  fireEvent.click(within(shelf).getByRole('button', { name: 'Take Algebra checkpoint 1' }))
+  await screen.findByText('Algebra checkpoint 1')
+  expect(screen.getByRole('button', { name: 'Calculator' })).toBeInTheDocument() // math quizzes get the same tools as practice
+  expect(screen.getByRole('button', { name: 'Reference' })).toBeInTheDocument()
+  fireEvent.click(screen.getByLabelText(/option A/))
+  api.mastery.mockResolvedValue(view('locked', 'locked', true))
+  fireEvent.click(screen.getByRole('button', { name: 'Finish quiz' }))
+  expect(await screen.findByText(/locked again\. Practise Linear functions/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to your plan' }))
+  const after = await screen.findByRole('region', { name: 'Checkpoints and area tests' })
+  expect(await within(after).findByText(/practise Linear functions to open it again/)).toBeInTheDocument()
+  expect(within(after).getByText(/practise Linear functions, Systems to open it again/)).toBeInTheDocument()
+  expect(within(after).queryByRole('button', { name: /Take Algebra/ })).toBeNull()
+})
+
 it('a unit that is already in the lesson stage (after a reload) opens on the lesson', async () => {
   api.study.mockResolvedValue(state({ current: unit({ stage: 'learn' }) }))
   render(<StudyScreen />)

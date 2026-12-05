@@ -18,7 +18,7 @@ export interface TutorScreen {
 
 export type TutorMsg =
   | { id: number; role: 'user'; text: string }
-  | { id: number; role: 'assistant'; kind: 'text' | 'explanation'; text: string }
+  | { id: number; role: 'assistant'; kind: 'text' | 'explanation'; text: string; /** about a question no longer on screen */ earlier?: boolean }
   | { id: number; role: 'assistant'; kind: 'timing'; verdict: string; message: string; tip?: string | null }
   | { id: number; role: 'assistant'; kind: 'official'; questionId: string; result: AnswerResult }
   | { id: number; role: 'assistant'; kind: 'method'; text: string }
@@ -133,7 +133,8 @@ export async function explainQuestion(deep = false, target?: Answered) {
   if (!t || state.busy) return
   await busy(async () => {
     const got = await satApi.explain({ question_id: t.questionId, answer: t.answer, deep, ...(deep ? { confirmed: true } : {}) })
-    push({ role: 'assistant', kind: 'explanation', text: got.text })
+    // An offer from an earlier question may be used after moving on: say so, or it reads as being about the open one.
+    push({ role: 'assistant', kind: 'explanation', text: got.text, ...(state.screen?.question.id !== t.questionId ? { earlier: true } : {}) })
     set({ screen: state.screen && state.screen.question.id === t.questionId ? { ...state.screen, explanation: got.text } : state.screen })
   })
 }

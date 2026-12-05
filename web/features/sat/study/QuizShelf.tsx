@@ -16,8 +16,9 @@ export function QuizShelf({ onStart, refresh = 0 }: { onStart: (quizId: string) 
       .catch(() => setMastery(null)) // the plan works without it
   }, [refresh])
 
+  // Locked quizzes stay listed once the area has had a quiz, so a failed one doesn't just vanish.
   const quizzes = (mastery?.domains ?? []).flatMap(area =>
-    area.items.filter(i => i.quiz_id && (i.status === 'ready' || i.status === 'passed')).map(i => ({ ...i, area: area.name }))
+    area.items.filter(i => i.quiz_id && (i.status === 'ready' || i.status === 'passed' || (i.status === 'locked' && area.quizzed))).map(i => ({ ...i, area: area.name }))
   )
   if (!quizzes.length) return null
   return (
@@ -33,15 +34,18 @@ export function QuizShelf({ onStart, refresh = 0 }: { onStart: (quizId: string) 
                 {q.status === 'passed' && <span aria-hidden="true" className="mr-1 text-green-600">✓</span>}
                 {label}
                 {q.status === 'passed' && <span className="text-[var(--muted-foreground)]">{' · passed'}</span>}
+                {q.status === 'locked' && (
+                  <span className="text-[var(--muted-foreground)]">{` · locked: practise ${q.needs?.join(', ') || 'its skills'} to open it again`}</span>
+                )}
               </span>
-              <button
+              {q.status !== 'locked' && <button
                 type="button"
                 onClick={() => onStart(q.quiz_id!)}
                 aria-label={`${q.status === 'passed' ? 'Retake' : 'Take'} ${label}`}
                 className={q.status === 'passed' ? 'rounded border px-3 py-1 text-xs' : 'rounded bg-[var(--primary)] px-3 py-1 text-xs font-medium text-white'}
               >
                 {q.status === 'passed' ? 'Retake' : 'Take it'}
-              </button>
+              </button>}
             </li>
           )
         })}
