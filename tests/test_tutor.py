@@ -61,7 +61,7 @@ def test_after_the_question_is_answered_the_tutor_sees_the_answer_timing_and_off
     services.bank.add_many([base.model_copy(update={"rationale_text": "Subtract 1 from both sides."})])
     answer(services, "q1", "A", False, seconds=200)
     holder["llm"] = spy = Spy(text="You rushed the sign.")
-    chat(client, "why was I wrong?", question_id="q1", explanation="Because you added.")
+    chat(client, "why was I wrong?", question_id="q1", explanation="Because you added.", answered=True)
     prompt, system, _ = ask_prompt(spy)
     assert "correct answer is B" in prompt and "wrong" in prompt and "3:20" in prompt
     assert "Subtract 1 from both sides." in prompt and "Because you added." in prompt
@@ -239,3 +239,44 @@ def test_naming_the_right_choice_then_dismissing_another_is_still_a_give_away():
                   "Definitely C and D loses.", "It's C and B isn't it."):
         assert reveals_answer(reply, q), reply
     assert not reveals_answer("Only C and A mention the date.", q)
+
+
+def test_a_question_tried_before_but_open_again_on_screen_keeps_its_answer_hidden(env):
+    client, services, holder = env
+    services.bank.add_many([question().model_copy(update={"rationale_text": "Subtract 1 from both sides."})])
+    answer(services, "q1", "A", False, seconds=200)  # an earlier sitting
+    holder["llm"] = spy = Spy(text="The answer is B.")
+    reply = chat(client, "what is it?", question_id="q1")  # the set was opened again: the page says not answered
+    prompt, system, _ = ask_prompt(spy)
+    assert "correct answer is B" not in prompt and "Subtract 1" not in prompt and "NOT answered" in system
+    assert "The answer is B." not in reply.json()["reply"]
+
+
+def test_the_page_alone_cannot_unlock_the_answer_of_a_question_never_tried(env):
+    client, services, holder = env
+    services.bank.add_many([question()])
+    holder["llm"] = spy = Spy(text="Think about it.")
+    chat(client, "what is it?", question_id="q1", answered=True)
+    prompt, system, _ = ask_prompt(spy)
+    assert "correct answer is" not in prompt and "NOT answered" in system
+
+
+def test_naming_the_right_choice_by_position_or_as_your_answer_counts():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="C")
+    assert reveals_answer("Go with the third choice.", q) and reveals_answer("C is your answer.", q)
+    assert not reveals_answer("Compare the first choice with the third choice.", q)
+
+
+def test_possessives_are_not_dismissals_and_curly_apostrophes_are_read():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="A")
+    for reply in ("Only A and C's graphs cross.", "Only A and B's units match."):
+        assert not reveals_answer(reply, q), reply
+    assert reveals_answer("It\u2019s A.", q) and reveals_answer("It's A and B's wrong.", q)

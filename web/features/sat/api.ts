@@ -128,7 +128,7 @@ export const satApi = {
   }) => call<{ text: string; model: string }>('/practice/chat', send('POST', body)),
   hint: (body: { question_id: string; message: string; history: { role: 'user' | 'assistant'; content: string }[]; picked?: string; calculator?: string[] }) =>
     call<{ text: string; model: string; hints_used: number; still_learning: boolean }>('/practice/hint', send('POST', body)),
-  tutorChat: (body: { message: string; question_id?: string; explanation?: string; calculator?: string[] }) =>
+  tutorChat: (body: { message: string; question_id?: string; answered?: boolean; explanation?: string; calculator?: string[] }) =>
     call<TutorReply>('/tutor/chat', send('POST', body)),
   tutorLog: () => call<{ log: { role: 'student' | 'tutor'; text: string }[] }>('/tutor/log'),
   tutorClear: () => call<{ log: [] }>('/tutor/log', { method: 'DELETE' }),

@@ -1332,8 +1332,11 @@ async def desmos_make_set(body: DesmosSetBody, services: SatServices = Services)
 
 class TutorBody(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
-    #: The question on screen, if any. Whether it has been answered is decided here from the saved answers, never taken from the page.
+    #: The question on screen, if any.
     question_id: str | None = Field(default=None, max_length=64)
+    #: Whether the student answered it on this screen. A question seen before can be open again (a set redone), so past answers
+    #: alone don't count; and the page alone can't unlock the key either: a saved answer must exist too.
+    answered: bool = False
     #: The AI explanation already shown for it, so the tutor does not have to write it again.
     explanation: str | None = Field(default=None, max_length=8000)
     calculator: list[str] = Field(default_factory=list, max_length=30)
@@ -1351,7 +1354,7 @@ async def tutor_chat(body: TutorBody, services: SatServices = Services):
     q = services.bank.get(body.question_id) if body.question_id else None
     try:
         return await Tutor(services).chat(
-            body.message, question_id=q.id if q else None, explanation=body.explanation,
+            body.message, question_id=q.id if q else None, answered=body.answered, explanation=body.explanation,
             calculator=desmosmod.clean_expressions(body.calculator), picture=_picture_for_tutor(services, q) if q else None,
         )
     except (LlmUnavailable, DeepNotConfirmed) as exc:
