@@ -75,7 +75,7 @@ SAT_PACK = ExamPack(
             "Nonlinear equations in one variable and systems of equations in two variables",
             "Equivalent expressions"]),
         _domain("Problem-Solving and Data Analysis", "math", [
-            "Ratios rates proportional relationships and units", "Percentages",
+            "Ratios, rates, proportional relationships, and units", "Percentages",
             "One-variable data distributions and measures of center and spread",
             "Two-variable data models and scatterplots", "Probability and conditional probability",
             "Inference from sample statistics and margin of error", "Evaluating statistical claims"]),

@@ -207,11 +207,17 @@ def test_helper_is_saved_with_its_key_kept_out_of_the_settings_and_the_page(env)
 def test_several_helpers_form_an_ordered_fallback_chain(env):
     client, _, _ = env
     for hid, model in (("groq", "g1"), ("gemini", "g2"), ("nvidia", "g3")):
-        client.put("/api/llm", json={"add_helper": {"id": hid, "base_url": f"http://{hid}/v1", "model": model}})
+        client.put("/api/llm", json={"add_helper": {"id": hid, "base_url": f"https://{hid}.example/v1", "model": model}})
     r = client.get("/api/llm").json()
     assert [h["id"] for h in r["helpers"]] == ["groq", "gemini", "nvidia"]
+    client.put("/api/llm", json={"move_helper_up": "nvidia"})
+    assert [h["id"] for h in client.get("/api/llm").json()["helpers"]] == ["groq", "nvidia", "gemini"]
+    client.put("/api/llm", json={"move_helper_up": "nvidia"})
+    client.put("/api/llm", json={"move_helper_up": "nvidia"})  # already first: no change
+    assert [h["id"] for h in client.get("/api/llm").json()["helpers"]] == ["nvidia", "groq", "gemini"]
+    assert client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "http://remote.example/v1", "model": "m"}}).status_code == 422
     client.put("/api/llm", json={"remove_helper": "gemini"})
-    assert [h["id"] for h in client.get("/api/llm").json()["helpers"]] == ["groq", "nvidia"]
+    assert [h["id"] for h in client.get("/api/llm").json()["helpers"]] == ["nvidia", "groq"]
 
 
 def test_helper_presets_and_connection_test(env):

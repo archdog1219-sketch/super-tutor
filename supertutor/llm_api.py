@@ -100,6 +100,7 @@ class SettingsBody(BaseModel):
     clear_pin: bool = False
     add_helper: HelperIn | None = None
     remove_helper: str | None = None
+    move_helper_up: str | None = None
 
 
 @router.put("")
@@ -127,11 +128,17 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
             ok = False
         if not ok:
             raise _error(422, "bad_helper_url", "The helper's server address must be a full http:// or https:// address.")
+        if parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise _error(422, "bad_helper_url", "Use an https:// address. Plain http:// is only allowed for a server on this computer.")
         settings.helpers = [h for h in settings.helpers if h.id != hid] + [cfg]
     if body.remove_helper is not None:
         settings.helpers = [h for h in settings.helpers if h.id != body.remove_helper]
         if body.remove_helper not in PROVIDERS:  # the Gemini helper shares the main Gemini key: removing the helper keeps it
             secrets.delete(body.remove_helper)
+    if body.move_helper_up is not None:
+        ids = [h.id for h in settings.helpers]
+        if body.move_helper_up in ids and (i := ids.index(body.move_helper_up)) > 0:
+            settings.helpers[i - 1], settings.helpers[i] = settings.helpers[i], settings.helpers[i - 1]
     for provider, tiers in (body.models or {}).items():
         if provider not in PROVIDERS:
             raise _error(422, "unknown_provider", "That AI service isn't one of the choices.")
@@ -185,12 +192,13 @@ class HelperTestBody(BaseModel):
     base_url: str
     model: str
     id: str | None = None  #: when set, test with that preset's already-saved key
+    key: str | None = Field(default=None, max_length=400)  #: a key typed but not saved yet; used for this one request only
 
 
 @router.post("/helper/test")
 async def helper_test(body: HelperTestBody, secrets: SecretStore = Depends(get_secrets), http: httpx.AsyncClient = Depends(get_http)):
     """One tiny request to find out whether the helper works. Saves nothing."""
-    key = helper_mod.key_for(secrets, body.id, body.base_url)
+    key = (body.key or "").strip() or helper_mod.key_for(secrets, body.id, body.base_url)
     try:
         done = await helper_mod.call_helper(http, body.base_url, body.model, key, "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}])
     except helper_mod.HelperError as exc:

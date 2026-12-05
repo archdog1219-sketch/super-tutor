@@ -74,7 +74,7 @@ export function ProviderSettings({ onChanged }: { onChanged?: (view: LlmView) =>
     <div className="space-y-6">
       {foundLabels.length > 0 ? (
         <p role="status" className="rounded-md border border-green-600/40 bg-green-600/10 p-3 text-sm">
-          {`Found on this computer: ${foundLabels.join(', ')}. You can use ${foundLabels.length === 1 ? 'it' : 'any of them'} right away.`}
+          {`Found on this computer: ${foundLabels.join(', ')}. Use “Test connection” to check ${foundLabels.length === 1 ? 'it works' : 'which ones work'}.`}
         </p>
       ) : (
         <p role="status" className="rounded-md border border-[var(--border)] bg-[var(--card)] p-3 text-sm">

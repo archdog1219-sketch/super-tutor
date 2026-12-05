@@ -56,7 +56,12 @@ export function HelperSettings() {
       setKey('') // the page forgets it straight away
       setNote({ kind: 'ok', text: 'Added. It joins the fallback chain below, tried in the order shown.' })
     })
-  const test = () => run(async () => setNote({ kind: 'ok', text: `It works. The helper answered (${(await satApi.helperTest({ base_url: baseUrl, model })).model}).` }))
+  const test = () => run(async () => setNote({ kind: 'ok', text: `It works. The helper answered (${(await satApi.helperTest({ base_url: baseUrl, model, id: preset || 'custom', ...(key.trim() ? { key } : {}) })).model}).` }))
+  const moveUp = (id: string) =>
+    run(async () => {
+      const v = await satApi.saveLlm({ move_helper_up: id })
+      setHelpers(v.helpers ?? [])
+    })
   const remove = (id: string) =>
     run(async () => {
       const v = await satApi.saveLlm({ remove_helper: id })
@@ -80,9 +85,16 @@ export function HelperSettings() {
                   <span className="font-medium">{i + 1}. {presets.find(p => p.id === h.id)?.label ?? h.id}</span>
                   <span className="text-[var(--muted-foreground)]"> &mdash; {h.model} {h.key.set && `(key ending ${h.key.hint?.replace('…', '')})`}</span>
                 </span>
-                <button type="button" disabled={busy} onClick={() => void remove(h.id)} className="rounded-md border px-2 py-1 text-xs">
-                  Remove
-                </button>
+                <span className="flex shrink-0 gap-1">
+                  {i > 0 && (
+                    <button type="button" disabled={busy} onClick={() => void moveUp(h.id)} aria-label={`Try ${presets.find(p => p.id === h.id)?.label ?? h.id} earlier`} className="rounded-md border px-2 py-1 text-xs">
+                      Move up
+                    </button>
+                  )}
+                  <button type="button" disabled={busy} onClick={() => void remove(h.id)} className="rounded-md border px-2 py-1 text-xs">
+                    Remove
+                  </button>
+                </span>
               </li>
             ))}
           </ul>

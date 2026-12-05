@@ -63,3 +63,8 @@ def test_a_long_decimal_that_fills_the_box_is_accepted_cut_short_or_rounded():
     neg = grid("-2/3")
     assert grade(neg, "-.6666") and grade(neg, "-.6667") and grade(neg, "-0.666") and grade(neg, "-0.667")
     assert not grade(neg, "-.666")
+
+
+def test_halves_round_away_from_zero():
+    assert grade(grid("1/16"), "0.063") and grade(grid("5/16"), "0.313") and grade(grid("-1/16"), "-0.063")
+    assert grade(grid("1/16"), "0.062")  # cut short is fine too

@@ -17,14 +17,28 @@ own computer (Mac or Windows): no account, no website, nothing hosted.
 
 ![Settings: choose Claude, ChatGPT or Gemini](docs/screenshots/settings.png)
 
+## Install
+Download the installer for your computer from the [latest release](../../releases/latest) (Mac: Apple Silicon `arm64`
+or Intel `x64`; Windows: `x64`). Check the download against `SHA256SUMS.txt` on the same page if you like.
+
+The installers are not signed. On a Mac, macOS may say the app "is damaged" or "can't be checked": drag it to
+Applications, then run this once in Terminal and open it again:
+```
+xattr -dr com.apple.quarantine "/Applications/Super Tutor.app"
+```
+On Windows, choose **More info → Run anyway** on the SmartScreen warning.
+
 ## Run from source
+Needs Python 3.12 or newer and Node 22.
 ```
-pip install -e .                # add ".[keychain]" to keep AI keys in your keychain instead
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e .                 # add ".[keychain]" to keep AI keys in your keychain instead
 cd web && npm ci && npm run build && cd ..
-python -m supertutor            # then open http://127.0.0.1:18801
+python -m supertutor             # then open http://127.0.0.1:18801
 ```
-Desktop app: `cd desktop && npm install && npm run dev`. Installers: push a `v*` tag and download them from the draft release.
-They are unsigned, so your operating system will warn the first time you open them.
+Desktop app (uses the `.venv` above): `cd desktop && npm ci && npm run dev`.
+Making installers: push a `v*` tag; GitHub builds them and attaches them to a draft release.
 
 ## Your own preloaded question collection
 `python scripts/export-seed.py --db <your bank .db> --out seed-local`, then build with

@@ -5,7 +5,8 @@ Electron shell (`desktop/`).
 
 ## Set up
 ```
-pip install -e ".[dev,keychain]"
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
 python -m pytest
 cd web && npm ci && npm test && npm run typecheck
 ```

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+import time
+
 import httpx
 
 from supertutor.llm import helper as helper_mod
@@ -116,8 +118,15 @@ async def _via_helper(settings: LlmSettings, secrets: SecretStore | None, http: 
     return None
 
 
+#: A helper that just failed is skipped for a few minutes instead of being waited on again for every request.
+HELPER_REST_SECONDS = 5 * 60
+_helper_resting_until: dict[str, float] = {}
+
+
 async def _try_one_helper(cfg: HelperConfig, secrets: SecretStore | None, http: httpx.AsyncClient | None, task: Task, system: str, messages: list[dict[str, Any]], usage: Any) -> Completion | None:
     if not cfg.base_url.strip() or not cfg.model.strip():
+        return None
+    if _helper_resting_until.get(cfg.id, 0.0) > time.monotonic():
         return None
     from supertutor import paths
 
@@ -127,6 +136,7 @@ async def _try_one_helper(cfg: HelperConfig, secrets: SecretStore | None, http: 
     try:
         done = await helper_mod.call_helper(client, cfg.base_url, cfg.model, key, system, messages)
     except helper_mod.HelperError:
+        _helper_resting_until[cfg.id] = time.monotonic() + HELPER_REST_SECONDS
         return None
     finally:
         if owned:

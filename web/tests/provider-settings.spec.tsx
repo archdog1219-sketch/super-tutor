@@ -130,7 +130,7 @@ it('pins the fast model for everything when asked', async () => {
 it('says what it found on this computer', async () => {
   api.llm.mockResolvedValue(view({ found: ['claude_code', 'gemini'] }))
   render(<ProviderSettings />)
-  expect(await screen.findByText(/Found on this computer: claude_code label, gemini label\. You can use any of them/)).toBeInTheDocument()
+  expect(await screen.findByText(/Found on this computer: claude_code label, gemini label\. Use “Test connection” to check which ones work/)).toBeInTheDocument()
 })
 
 it('points a student with nothing set up to the free Gemini key', async () => {

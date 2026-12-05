@@ -26,7 +26,8 @@ def _default_origins() -> list[str]:
 
 
 def _default_webui() -> Path | None:
-    for candidate in (os.environ.get("SUPERTUTOR_WEBUI"), Path(__file__).parent / "webui"):
+    # Installed app: next to the code. From source: the pages `npm run build` writes to web/out.
+    for candidate in (os.environ.get("SUPERTUTOR_WEBUI"), Path(__file__).parent / "webui", Path(__file__).parents[1] / "web" / "out"):
         if candidate and Path(candidate).is_dir():
             return Path(candidate)
     return None
