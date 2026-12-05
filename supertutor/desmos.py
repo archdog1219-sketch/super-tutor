@@ -14,6 +14,7 @@ _FIGURE_REFERENCE = re.compile(r"\b(?:the\s+)?figure\s+(?:shown|above|below|desc
 from supertutor.bank import BankQuestion, Choice
 from supertutor.jsonutil import outer_json_object
 from supertutor.llm.types import Task
+from supertutor.mathlint import unwrap_money
 from supertutor.pack import SAT_PACK
 
 #: What the tutor is told about Desmos. Added only to math questions, to keep what is sent short.
@@ -123,12 +124,13 @@ def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
     choices = item.get("choices")
     method = (str(item.get("method") or "").strip() or None) if tool == "desmos" else None
     passage = str(item.get("passage") or "").strip() or None
+    stem, passage = unwrap_money(stem), passage and unwrap_money(passage)
     qid = ("dz-" if tool == "desmos" else "tz-") + hashlib.sha1((stem + (passage or "")).encode()).hexdigest()[:8]
     common = dict(id=qid, skill_id=skill, difficulty=level, stem_latex=stem, passage_latex=passage, source=source, generated=True, tool=tool, desmos_method=method)
     if isinstance(choices, list) and len(choices) == 4 and all(isinstance(c, str) and c.strip() for c in choices):
         if answer.upper()[:1] not in "ABCD":
             return None
-        return BankQuestion(kind="mcq", choices=[Choice(label=l, text_latex=c.strip()) for l, c in zip("ABCD", choices)], key=answer.upper()[:1], **common)
+        return BankQuestion(kind="mcq", choices=[Choice(label=l, text_latex=unwrap_money(c.strip())) for l, c in zip("ABCD", choices)], key=answer.upper()[:1], **common)
     if choices is None and re.fullmatch(r"-?[0-9./]+", answer):
         return BankQuestion(kind="grid_in", key=answer, **common)
     return None

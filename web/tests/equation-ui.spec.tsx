@@ -30,3 +30,18 @@ it('a picture with a silly size is shown at its natural size instead of breaking
   const img = (await screen.findByTestId('equation')) as HTMLImageElement
   expect(img.style.height).toBe('')
 })
+
+it('keeps the punctuation after an equation on its line, with no gap before it', async () => {
+  const { container } = render(<SatMath text="What is the value of ![equation](/api/bank/image/cb-1/eq0?h=3&v=-1)? Use $f(2)$, then stop ![equation](/api/bank/image/cb-1/eq1?h=1&v=0) here." />)
+  const [glued, free] = (await screen.findAllByTestId('equation')) as HTMLImageElement[]
+  const wrap = glued.parentElement as HTMLElement
+  expect(wrap.className).toContain('whitespace-nowrap')
+  expect(wrap.textContent).toBe('?')
+  expect(glued.style.margin).toBe('0px 0px 0px 0.1em')
+  expect(free.parentElement?.className ?? '').not.toContain('whitespace-nowrap')
+  expect(free.style.margin).toBe('0px 0.1em')
+  const katex = container.querySelector('.katex') as HTMLElement
+  expect(katex.parentElement?.className).toContain('whitespace-nowrap')
+  expect(katex.parentElement?.textContent?.endsWith(',')).toBe(true)
+  expect(container.textContent).toContain('? Use')
+})
