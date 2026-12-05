@@ -460,14 +460,14 @@ def test_an_equation_picture_holds_only_the_equation_and_its_punctuation_stays_i
 
 def test_a_graphs_axis_titles_and_tick_numbers_printed_as_words_stay_in_the_picture(tmp_path):
     rows = [*_head("aa77bb88", "Problem-Solving and Data Analysis Two-variable data: Models and scatterplots Medium"),
-            (672, 36, "The data shown in the scatterplot give the temperature."),
+            (672, 36, "Each dot on this plot is the high temperature of one day."),
             (556, 192, "15"),                       # its "1" sits outside the frame of the axes, its "5" inside
             (556, 120, "Temperature"), (466, 290, "Depth"),
             (420, 36, "Which of the following is closest to the slope?"), *_tail(380)]
     axes = "199.6 500 200 0.8 re f 219.6 480 0.8 160 re f"
     store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "g.pdf", [(rows, axes)]))
     text = (q.passage_latex or "") + " " + q.stem_latex
-    assert "The data shown in the scatterplot give the temperature." in text and "closest to the slope?" in text
+    assert "Each dot on this plot is the high temperature of one day." in text and "closest to the slope?" in text
     for label in ("Temperature", "Depth", "1", "5"):
         assert label not in text.replace("the temperature", "")
     assert q.figure_image and store.get_image(q.id, "figure")
@@ -499,7 +499,7 @@ def test_the_pdfs_hyphen_character_becomes_a_hyphen():
 
 
 def test_a_question_whose_pdf_printed_a_math_error_is_left_out(tmp_path):
-    rows = [*_head("ab12cd34"), (672, 36, "Line Math output error intersects both lines. What is x?"), *_tail()]
+    rows = [*_head("ab12cd34"), (672, 36, "Line Math output error crosses the x-axis. Find x."), *_tail()]
     store = BankStore(tmp_path / "b.db", SAT_PACK)
     result = import_cb_export(_pages_pdf(tmp_path / "e.pdf", [(rows, "")]), store)
     assert result.questions == [] and result.added == 0 and "cb-ab12cd34" in result.skipped
