@@ -54,7 +54,8 @@ ACTION_TAIL = (
     "(use \"bank\" for questions the student already has, free; use \"new\" when they ask for new, invented or very specific questions, or Desmos ones; put their exact conditions in "
     "\"instructions\"; make_set is for ONE set per message). If they ask for a single practice/similar/another question rather than a set, still use make_set with count:1 "
     "(never write the question text yourself in the reply — it is shown to them in its own question screen once made); for \"a similar question\" to the one on their screen, use "
-    "the same skill id as that question unless they say otherwise. Use the exact ids listed below. Say plainly in the reply what you did."
+    "the same skill id as that question unless they say otherwise. Use the exact ids listed below. Say plainly in the reply what you did. "
+    "For a set, name only the skills you put in its \"skills\" list, and say they can start it with the Practice button on the set card below (it does not open by itself)."
 )
 
 _PLAN_WORDS = re.compile(r"\b(plan|study plan|schedule|focus|prioriti[sz]e|rules?|faster|slow(?:er)?|speed|reset|areas?|section|skip|only|rebuild|change how)\b", re.I)
