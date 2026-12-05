@@ -42,7 +42,10 @@ export function AppBar() {
   useEffect(() => {
     const close = (e: Event) => {
       if (!more.current?.open) return
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !more.current.contains(e.target as Node)) more.current.removeAttribute('open')
+      if (e instanceof KeyboardEvent ? e.key !== 'Escape' : more.current.contains(e.target as Node)) return
+      const hadFocus = more.current.contains(document.activeElement)
+      more.current.removeAttribute('open')
+      if (hadFocus) more.current.querySelector('summary')?.focus() // don't leave focus on a hidden link
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', close)
