@@ -91,7 +91,7 @@ it('while a question is open the tutor sees it, says so, and sends its id but ne
   expect(screen.getByText(/Open question: I won’t give its answer/)).toBeInTheDocument()
   say('What is this question about?')
   expect(await screen.findByText(/Adding would make it bigger/)).toBeInTheDocument()
-  expect(api.tutorChat).toHaveBeenCalledWith({ message: 'What is this question about?', question_id: 'q1', calculator: [] })
+  expect(api.tutorChat).toHaveBeenCalledWith({ message: 'What is this question about?', question_id: 'q1', answered: false, calculator: [] })
 })
 
 it('does not send a blank message, and shows why a message failed', async () => {
