@@ -302,3 +302,12 @@ def test_the_gemini_helper_has_its_own_key_slot_and_a_refused_helper_saves_no_ke
     assert secrets.get("gemini") == "AIza-main-key-0000000000000" and secrets.get("helper-gemini") is None
     refused = {"id": "groq", "base_url": "http://remote.example/v1", "model": "m", "key": "gsk-should-not-be-saved-123"}
     assert client.put("/api/llm", json={"add_helper": refused}).status_code == 422 and secrets.get("groq") is None
+
+
+def test_a_custom_helper_moved_to_another_server_does_not_take_its_old_key_along(env):
+    client, secrets, _ = env
+    client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://mine.example/v1", "model": "m", "key": "custom-key-0123456789abcdef"}})
+    client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://mine.example/v1", "model": "m2"}})
+    assert secrets.get("custom") == "custom-key-0123456789abcdef"  # same server: the key stays
+    client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://other.example/v1", "model": "m"}})
+    assert secrets.get("custom") is None

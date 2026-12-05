@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import tempfile
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -128,14 +129,14 @@ async def default_runner(argv: list[str], stdin: str, cwd: str, env: dict[str, s
     # cmd.exe, which re-reads its arguments, so it is only allowed arguments with no characters cmd.exe treats specially.
     found = shutil.which(argv[0])
     if found and found.lower().endswith((".cmd", ".bat")) and any(re.search(r'[%^&|<>"!\r\n]', a) for a in argv[1:]):
-        return 1, "", f"{argv[0]} is a Windows script and this request can't be passed to it safely. Pick another provider in Settings."
+        return 1, "", f"{argv[0]} is a Windows script and this request can't be passed to it safely. Pick another provider in Settings, or install the native {argv[0]} app."
     argv = [found or argv[0], *argv[1:]]
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=cwd, env=env
         )
     except FileNotFoundError:
-        return 127, "", "command not found: claude"
+        return 127, "", f"command not found: {argv[0]}"
     try:
         out, err = await asyncio.wait_for(proc.communicate(stdin.encode()), timeout=180)
     except asyncio.TimeoutError:
@@ -157,6 +158,8 @@ def _classify_cli(text: str) -> LlmUnavailable:
         return LlmUnavailable("not_logged_in", "Claude Code isn't signed in. Run `claude` in a terminal, enter /login, then try again.")
     if "limit" in low and ("usage" in low or "reached" in low or "reset" in low):
         return LlmUnavailable("usage_limit", "Your Claude usage limit was reached. Wait for it to reset, or switch to another provider in Settings.")
+    if "windows script" in low:
+        return LlmUnavailable("other", text.strip())
     if "command not found" in low or "no such file" in low:
         return LlmUnavailable("not_installed", "Claude Code isn't installed. Install it from claude.com/claude-code, or pick another provider in Settings.")
     return LlmUnavailable("other", "Claude Code returned an error. Try again; if it keeps happening, run `claude` in a terminal to check it works.")
@@ -185,7 +188,7 @@ async def call_claude_code(runner: Runner, model: str, system: str, messages: li
     # Isolated on purpose: without these flags the CLI loads the student's own plugins, tools and notes into every request
     # (hundreds of thousands of tokens) and can leak them into the prompt. Prompt goes over stdin, not the command line.
     argv = [
-        "claude", "-p", "--system-prompt", system, "--model", model, "--tools", "", "--setting-sources", "",
+        "claude", "-p", "--system-prompt-file", "", "--model", model, "--tools", "", "--setting-sources", "",
         "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
         "--exclude-dynamic-system-prompt-sections",
         # Pictures only travel as stream-json; plain questions keep the simple text path.
@@ -194,6 +197,11 @@ async def call_claude_code(runner: Runner, model: str, system: str, messages: li
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}  # keep it on the subscription
     workdir = tempfile.mkdtemp(prefix="supertutor-")
     try:
+        # The system prompt goes in a file: it has newlines and quotes that a Windows claude.cmd can't take as an argument,
+        # and a file in our private temp folder keeps it out of the process list.
+        prompt_file = Path(workdir) / "system.txt"
+        prompt_file.write_text(system, encoding="utf-8")
+        argv[3] = str(prompt_file)
         code, out, err = await runner(argv, _stream_input(messages, images) if images else _flatten(messages), workdir, env)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -232,6 +240,8 @@ def _completion(data: dict, code: int, err: str, model: str) -> Completion:
 
 def _classify_subscription(label: str, command: str, login_hint: str, text: str, code: int) -> LlmUnavailable:
     low = text.lower()
+    if "windows script" in low:
+        return LlmUnavailable("other", text.strip())
     if code == 127 or "command not found" in low or "no such file" in low:
         return LlmUnavailable("not_installed", f"{label} isn't installed on this computer. Install `{command}`, sign in once, or pick another provider in Settings.")
     if any(w in low for w in ("not logged in", "not signed in", "please log in", "please login", "run codex login", "grok login", "unauthorized", "401")):

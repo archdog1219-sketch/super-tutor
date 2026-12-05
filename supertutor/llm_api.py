@@ -131,6 +131,9 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
             raise _error(422, "bad_helper_url", "The helper's server address must be a full http:// or https:// address.")
         if parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
             raise _error(422, "bad_helper_url", "Use an https:// address. Plain http:// is only allowed for a server on this computer.")
+        old = next((h for h in settings.helpers if h.id == hid), None)
+        if old is not None and not helper_mod.same_host(old.base_url, cfg.base_url):
+            secrets.delete(helper_mod.key_name(hid))  # a key was given for one server; never carry it to another
         if (body.add_helper.key or "").strip():
             try:
                 secrets.set(helper_mod.key_name(hid), body.add_helper.key)

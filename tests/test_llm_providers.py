@@ -164,6 +164,9 @@ class Runner:
 
     async def __call__(self, argv, stdin, cwd, env):
         self.calls.append((argv, stdin, cwd, env))
+        if "--system-prompt-file" in argv:  # read it now: the app deletes its temp folder after the call
+            from pathlib import Path
+            self.system = Path(argv[argv.index("--system-prompt-file") + 1]).read_text()
         return self.code, self.out, self.err
 
 
@@ -181,7 +184,7 @@ async def test_claude_code_runs_isolated_from_the_students_own_setup():
     for flag in ("--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"):
         assert flag in argv
     assert argv[argv.index("--tools") + 1] == "" and argv[argv.index("--setting-sources") + 1] == ""
-    assert argv[argv.index("--system-prompt") + 1] == "Be brief."
+    assert runner.system == "Be brief." and "Be brief." not in argv
     assert "Hello?" in stdin and "Be brief." not in argv[-1]
     assert cwd and "home" not in str(cwd).lower().split("/")[-1]
 
@@ -235,7 +238,7 @@ async def test_images_do_not_weaken_the_isolation_flags():
     for flag in ("--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"):
         assert flag in argv
     assert argv[argv.index("--tools") + 1] == "" and argv[argv.index("--setting-sources") + 1] == ""
-    assert argv[argv.index("--system-prompt") + 1] == "Be brief."
+    assert runner.system == "Be brief." and "Be brief." not in argv
     assert "ANTHROPIC_API_KEY" not in env
     assert str(PNG[:8]) not in " ".join(argv)            # the picture goes over stdin, never the command line
 
@@ -391,3 +394,21 @@ async def test_grok_failures_become_clear_reasons(out, code, err, reason):
     with pytest.raises(LlmUnavailable) as caught:
         await call_grok_cli(CliRunner(out, code, err), "default", "s", MSGS, None)
     assert caught.value.reason == reason
+
+
+@pytest.mark.asyncio
+async def test_a_windows_cmd_shim_gets_no_argument_cmd_exe_would_reinterpret(monkeypatch, tmp_path):
+    import supertutor.llm.providers as prov
+
+    monkeypatch.setattr(prov.shutil, "which", lambda name: f"C:\\npm\\{name}.cmd")
+    seen = []
+
+    async def spawn(*argv, **kw):
+        seen.append(argv)
+        raise FileNotFoundError
+
+    monkeypatch.setattr(prov.asyncio, "create_subprocess_exec", spawn)
+    code, _, err = await prov.default_runner(["claude", "-p", "--system-prompt-file", str(tmp_path / "s.txt")], "hi", str(tmp_path), {})
+    assert seen and seen[0][0].endswith("claude.cmd")  # a safe request still runs through the shim
+    code, _, err = await prov.default_runner(["grok", '--single=a" & calc'], "", str(tmp_path), {})
+    assert code == 1 and "Windows script" in err and len(seen) == 1
