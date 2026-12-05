@@ -84,7 +84,7 @@ class ImportJobs:
                 job.state, job.error = "error", getattr(exc, "hint", None) or str(exc)
             except Exception as exc:  # noqa: BLE001 - surface any failure on the job instead of losing it
                 logger.exception("bank import failed")
-                job.state, job.error = "error", f"Could not read this PDF: {exc}"
+                job.state, job.error = "error", "Could not read this PDF. It may be damaged, password-protected or not really a PDF. Try exporting it again."  # details are in the log
             finally:
                 if cleanup:
                     shutil.rmtree(cleanup, ignore_errors=True)
