@@ -216,3 +216,14 @@ def test_the_word_a_is_not_mistaken_for_choice_a():
     for reply in ("It is a good idea to sketch it.", "Pick a point on the line.", "Only a few steps.", "Choose a variable first."):
         assert not reveals_answer(reply, q), reply
     assert reveals_answer("It is A.", q) and reveals_answer("Pick A.", q)
+
+
+def test_naming_the_right_choice_alongside_another_is_not_giving_it_away():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="A")
+    for reply in ("Only A and C mention the date.", "Definitely A or C, not the others.", "Stick with A or B?", "Choice A it is not."):
+        assert not reveals_answer(reply, q), reply
+    assert reveals_answer("Only A survives.", q) and reveals_answer("Stick with A.", q)
