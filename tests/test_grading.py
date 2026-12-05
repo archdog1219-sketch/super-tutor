@@ -53,3 +53,13 @@ def test_thousands_separators_are_one_number_not_a_list():
     from supertutor.grading import grade
 
     assert grade(_grid("93,312"), "93312") and grade(_grid("93312"), "93,312") and not grade(_grid("93,312"), "93")
+
+
+def test_a_long_decimal_that_fills_the_box_is_accepted_cut_short_or_rounded():
+    q = grid(".1764, .1765, 3/17")
+    assert grade(q, "0.176") and grade(q, ".1765") and grade(q, ".1764")
+    assert not grade(q, ".176")    # does not fill the box
+    assert not grade(q, "0.177")   # neither cut short nor rounded
+    neg = grid("-2/3")
+    assert grade(neg, "-.6666") and grade(neg, "-.6667") and grade(neg, "-0.666") and grade(neg, "-0.667")
+    assert not grade(neg, "-.666")

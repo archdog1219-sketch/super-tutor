@@ -37,7 +37,7 @@ assert f == 15
 add("m2", "linear-functions", "easy", "The function $f$ is defined by $f(x) = 4x - 9$. What is the value of $f(6)$?", 15, [24, 33, 9],
     "Substitute 6 for $x$: $4(6) - 9 = 24 - 9 = 15$.")
 add("m3", "linear-equations-in-two-variables", "medium",
-    "A gym charges a one-time sign-up fee of $\\$25$ plus $\\$12$ per month. Which equation gives the total cost $C$, in dollars, after $m$ months?",
+    "A gym charges a one-time sign-up fee of \\$25 plus \\$12 per month. Which equation gives the total cost $C$, in dollars, after $m$ months?",
     "$C = 12m + 25$", ["$C = 25m + 12$", "$C = 37m$", "$C = 12m - 25$"],
     "The fee is paid once, so it is the constant term. The monthly charge is multiplied by the number of months: $C = 12m + 25$.")
 xs = (14 + 2) / 2
@@ -50,8 +50,8 @@ add("m5", "linear-inequalities-in-one-or-two-variables", "medium", "What is the 
     "Add 5: $3x > 21$. Divide by 3: $x > 7$. The smallest integer greater than 7 is 8. (7 itself gives equality, not 'greater than'.)")
 final = 80 * 0.75 * 1.10
 assert isclose(final, 66)
-add("m6", "percentages", "medium", "A jacket regularly costs $\\$80$. It is discounted by $25\\%$, and then $10\\%$ sales tax is added to the sale price. What is the final cost?",
-    "$\\$66.00$", ["$\\$68.00$", "$\\$64.00$", "$\\$70.00$"],
+add("m6", "percentages", "medium", "A jacket regularly costs \\$80. It is discounted by $25\\%$, and then $10\\%$ sales tax is added to the sale price. What is the final cost?",
+    "\\$66.00", ["\\$68.00", "\\$64.00", "\\$70.00"],
     "The sale price is $80(0.75) = 60$. Tax is added to that: $60(1.10) = 66$. Taking 25% off and adding 10% is not the same as taking 15% off.")
 gal = 450 / (180 / 6)
 assert gal == 15
