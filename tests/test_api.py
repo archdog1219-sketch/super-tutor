@@ -734,5 +734,7 @@ def test_a_quiz_id_in_another_spelling_is_not_found_and_a_locked_submit_saves_no
     for qid in ("algebra:cp01", "algebra:cp١", "algebra:cp+1"):
         assert client.post("/api/quiz/start", json={"quiz_id": qid}).status_code == 404
     before = len(services.attempts.all())
-    r = client.post("/api/quiz/submit", json={"quiz_id": "algebra:cp1", "answers": []})
-    assert r.status_code in (409, 422) and len(services.attempts.all()) == before
+    services.bank.add_many([q("lq1", "linear-functions", "hard")])
+    r = client.post("/api/quiz/submit", json={"quiz_id": "algebra:cp1", "answers": [{"question_id": "lq1", "answer": "B"}]})
+    assert r.status_code == 409 and len(services.attempts.all()) == before
+    assert client.post("/api/quiz/start", json={"quiz_id": "algebra:cp" + "9" * 5000}).status_code == 422

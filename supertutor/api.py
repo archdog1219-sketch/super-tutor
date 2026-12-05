@@ -645,7 +645,7 @@ def _next_for_mix(body: NextBody, services: SatServices):
 
 
 class QuizStartBody(BaseModel):
-    quiz_id: str
+    quiz_id: str = Field(max_length=80)
 
 
 def _quiz_lock(services: SatServices, spec: QuizSpec) ->list[str] | None:
@@ -680,7 +680,7 @@ class QuizAnswer(BaseModel):
 
 
 class QuizSubmitBody(BaseModel):
-    quiz_id: str
+    quiz_id: str = Field(max_length=80)
     answers: list[QuizAnswer] = Field(min_length=1, max_length=40)
 
 
