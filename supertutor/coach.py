@@ -125,7 +125,7 @@ def _int(value: Any) -> int | None:
         return None
     try:
         return int(float(value))
-    except ValueError:
+    except (ValueError, OverflowError):  # "inf", 1e999
         return None
 
 
