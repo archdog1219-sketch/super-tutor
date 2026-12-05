@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from supertutor.attempts import Attempt, AttemptStore
+from supertutor.attempts import Attempt, AttemptStore, Seconds
 from supertutor.pack import SAT_PACK, ExamPack, slug
 
 UNMAPPED = "unmapped"
@@ -31,7 +31,7 @@ class HistoryItem(BaseModel):
     correct_answer: str | None = None
     #: ``None`` means the question was left unanswered or unscored; such rows are skipped on import.
     correct: bool | None
-    time_seconds: float | None = None
+    time_seconds: Seconds = None
 
 
 class HistoryV1(BaseModel):
