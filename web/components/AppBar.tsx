@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ThemeToggle } from './ThemeToggle'
@@ -9,16 +9,19 @@ import { toggleTutor, useTutorState } from '@/lib/tutorStore'
 const LINKS = [
   { href: '/study', label: 'Study plan' },
   { href: '/practice', label: 'Free practice' },
-  { href: '/desmos', label: 'Desmos' },
-  { href: '/brain', label: 'Tutor brain' },
   { href: '/review', label: 'Review misses' },
+  { href: '/plan', label: 'Progress' },
+  { href: '/desmos', label: 'Desmos' },
+  { href: '/settings', label: 'Settings' },
+]
+/** The rest live under "More", so the bar fits a small window without hiding anything. */
+const MORE = [
+  { href: '/brain', label: 'Tutor brain' },
   { href: '/flagged', label: 'Flagged' },
   { href: '/gameplan', label: 'Test day plan' },
-  { href: '/plan', label: 'Progress' },
   { href: '/score', label: 'Predicted score' },
   { href: '/bank', label: 'Question bank' },
   { href: '/import', label: 'Add results' },
-  { href: '/settings', label: 'Settings' },
 ]
 
 function Logo() {
@@ -34,23 +37,45 @@ function Logo() {
 export function AppBar() {
   const path = usePathname() ?? ''
   const { open } = useTutorState()
+  const more = useRef<HTMLDetailsElement>(null)
   return (
-    <header className="sticky top-0 z-40 flex h-[52px] items-center gap-4 bg-[var(--bar)] px-5 text-white">
+    <header className="sticky top-0 z-40 flex h-[52px] items-center gap-3 bg-[var(--bar)] px-4 text-white">
       <Link href="/study" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-lg font-extrabold tracking-tight">
         <Logo />
-        Super Tutor
+        <span className="max-[1100px]:sr-only">Super Tutor</span>
       </Link>
-      <nav aria-label="Main" className="ml-auto flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
+      <nav aria-label="Main" className="ml-auto flex items-center gap-1">
         {LINKS.map(l => (
           <Link
             key={l.href}
             href={l.href}
             aria-current={path.startsWith(l.href) ? 'page' : undefined}
-            className={`shrink-0 whitespace-nowrap rounded px-2.5 py-1.5 text-sm font-medium ${path.startsWith(l.href) ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'}`}
+            className={`shrink-0 whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium ${path.startsWith(l.href) ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'}`}
           >
             {l.label}
           </Link>
         ))}
+        <details ref={more} className="relative">
+          <summary
+            className={`flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium ${MORE.some(l => path.startsWith(l.href)) ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            More
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" fill="none" /></svg>
+          </summary>
+          <div className="absolute right-0 top-full z-50 mt-1 min-w-44 rounded-md border border-[var(--border)] bg-[var(--card)] py-1 text-[var(--foreground)] shadow-lg">
+            {MORE.map(l => (
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={() => more.current?.removeAttribute('open')}
+                aria-current={path.startsWith(l.href) ? 'page' : undefined}
+                className={`block whitespace-nowrap px-3 py-1.5 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${path.startsWith(l.href) ? 'font-semibold' : ''}`}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </div>
+        </details>
       </nav>
       <button
         type="button"

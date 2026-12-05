@@ -23,8 +23,8 @@ it('a preset fills in the helper, Add to chain stores the key separately and the
   fireEvent.change(await screen.findByLabelText('Start from'), { target: { value: 'ollama' } })
   fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: 'sk-test-1234567890abcdef' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add to chain' }))
-  await waitFor(() => expect(api.saveLlm).toHaveBeenCalledWith({ add_helper: { id: 'ollama', base_url: 'http://localhost:11434/v1', model: 'gemma3:4b' } }))
-  expect(api.saveKey).toHaveBeenCalledWith('ollama', 'sk-test-1234567890abcdef')
+  await waitFor(() => expect(api.saveLlm).toHaveBeenCalledWith({ add_helper: { id: 'ollama', base_url: 'http://localhost:11434/v1', model: 'gemma3:4b', key: 'sk-test-1234567890abcdef' } }))
+  expect(api.saveKey).not.toHaveBeenCalled()  // the key travels with the helper, saved only if the address is accepted
   expect(await screen.findByRole('status')).toHaveTextContent('Added')
   expect(screen.getByLabelText(/^Key/)).toHaveValue('')
 })
