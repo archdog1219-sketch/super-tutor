@@ -65,20 +65,25 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
  * sign, at most 5 of those characters (the minus sign does not count against the 5). Typing past that is blocked
  * rather than silently accepted and then marked wrong. */
 export function clampGridIn(value: string): string {
+  // The real answer box takes digits, one leading minus, . and /, and 5 characters (6 with the minus). Anything else is
+  // refused as it is typed; a malformed answer like 1.2.3 is kept as typed and explained by gridInProblem, not rewritten.
   const cleaned = value.replace(/[^0-9./-]/g, '')
   const negative = cleaned.startsWith('-')
-  // Only one decimal point or fraction slash in all: later ones are dropped as they are typed.
-  let mark = false
-  const body = [...(negative ? cleaned.slice(1) : cleaned).replace(/-/g, '')].filter(ch => {
-    if (ch !== '.' && ch !== '/') return true
-    if (mark) return false
-    return (mark = true)
-  }).join('')
-  return (negative ? '-' : '') + body.slice(0, 5)
+  return (negative ? '-' : '') + (negative ? cleaned.slice(1) : cleaned).replace(/-/g, '').slice(0, 5)
+}
+
+/** Why a typed grid-in answer can't be submitted yet, or null when it is a number the real test would accept. */
+export function gridInProblem(value: string): string | null {
+  const v = value.trim()
+  if (!v || /^-?(\d+\.?\d*|\.\d+|\d+\/\d+)$/.test(v)) return null
+  if ((v.match(/[./]/g) ?? []).length > 1) return 'Use one decimal point or one fraction bar, not both or two.'
+  if (/\/$|^-?\//.test(v)) return 'Finish the fraction: a number on both sides of the /.'
+  return 'Enter a number, a decimal or a fraction like 3/4.'
 }
 
 export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft, number, onPick, correctAnswer }: Props) {
   const [answer, setAnswer] = useState(initial?.answer ?? '')
+  const [gridNote, setGridNote] = useState<string | null>(null)
   // A question picked up again keeps the seconds already spent on it, not the time the app was closed.
   const [startedAt] = useState(() => Date.now() - (initial?.elapsed ?? 0) * 1000)
   // Like the real test's toolbar, a tool you turn on stays on for the next question.
@@ -217,10 +222,20 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         inputMode="decimal"
         value={answer}
         disabled={disabled}
-        onChange={event => setAnswer(clampGridIn(event.target.value))}
+        onChange={event => {
+          const next = clampGridIn(event.target.value)
+          setGridNote(next !== event.target.value.replace(/\s/g, '') ? 'The answer box only takes digits, - . and /, and 5 characters (6 with a minus sign), like the real test.' : null)
+          setAnswer(next)
+        }}
+        aria-describedby="grid-in-note"
         className="w-40 rounded-md border border-[var(--border,#d1d5db)] bg-transparent px-3 py-2"
         placeholder="e.g. 3/4 or 0.75"
       />
+      {(gridInProblem(answer) ?? gridNote) && (
+        <span id="grid-in-note" role="status" className="block text-xs text-amber-700 dark:text-amber-400">
+          {gridInProblem(answer) ?? gridNote}
+        </span>
+      )}
     </label>
   )
   const answerArea = question.kind === 'mcq' ? choices : gridIn
@@ -329,7 +344,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         <button
           type="submit"
           data-bouncy
-          disabled={disabled || !answer.trim()}
+          disabled={disabled || !answer.trim() || (question.kind !== 'mcq' && gridInProblem(answer) !== null)}
           className="rounded-lg bg-[var(--primary)] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
         >
           {submitLabel}
