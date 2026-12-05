@@ -265,7 +265,7 @@ export function TutorWindow() {
       </div>
       {confirmDeep && (
         <DeepConfirm
-          title="Use Claude Opus for a deeper explanation?"
+          title="Use your most capable model for a deeper explanation?"
           onCancel={() => setConfirmDeep(false)}
           onConfirm={() => {
             setConfirmDeep(false)
