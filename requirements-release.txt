@@ -1,4 +1,5 @@
 # Exact versions for release builds (pip install -c requirements-release.txt). Regenerate: fresh venv, pip install . pyinstaller, pip freeze.
+# shortcut: versions are pinned but not hash-locked; switch to a hashed lock (pip-compile --generate-hashes per platform) if a dependency compromise becomes a concern.
 altgraph==0.17.5
 annotated-doc==0.0.7
 annotated-types==0.8.0
@@ -31,3 +32,6 @@ typing_extensions==4.16.0
 urllib3==2.8.0
 uvicorn==0.55.0
 youtube-transcript-api==1.2.6
+# Windows-only PyInstaller dependencies
+pefile==2024.8.26; sys_platform == "win32"
+pywin32-ctypes==0.2.3; sys_platform == "win32"
