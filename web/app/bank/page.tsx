@@ -7,7 +7,7 @@ export default function BankPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Question bank</h1>
       <p className="text-sm text-[var(--muted-foreground,#6b7280)]">
-        Upload a PDF of SAT questions you own. Claude reads it and files each question by skill.
+        Upload a PDF of SAT questions you own. Your AI tutor reads it and files each question by skill.
       </p>
       <BankUploader />
     </div>

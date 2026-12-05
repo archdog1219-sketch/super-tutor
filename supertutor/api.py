@@ -706,7 +706,7 @@ def _require_question(services: SatServices, qid: str) -> BankQuestion:
 async def practice_answer(body: AnswerBody, services: SatServices = Services):
     q = _require_question(services, body.question_id)
     correct = grade(q, body.answer)
-    note = _timing_note(services, q, correct, body.time_seconds)
+    note = _timing_note(services, q, correct, body.time_seconds, body.answer)
     attempt = Attempt(skill_id=q.skill_id, correct=correct, occurred_at=time.time(), source="practice",
                       question_ref=q.id, student_answer=body.answer, correct_answer=q.key,
                       time_seconds=body.time_seconds)
@@ -1099,7 +1099,7 @@ async def study_answer(body: StudyAnswerBody, services: SatServices = Services):
     if unit.stage != "practice":
         raise _error(409, "not_allowed", "Guided practice isn't open for this unit right now.")
     correct = grade(q, body.answer)
-    note = _timing_note(services, q, correct, body.time_seconds)
+    note = _timing_note(services, q, correct, body.time_seconds, body.answer)
     attempt = Attempt(skill_id=q.skill_id, correct=correct, occurred_at=time.time(), source="study", question_ref=q.id,
                       student_answer=body.answer, correct_answer=q.key, time_seconds=body.time_seconds)
     services.attempts.add_many([attempt])
@@ -1164,10 +1164,14 @@ async def review_missed(services: SatServices = Services):
     return {"items": items, "reviewed": sum(1 for i in items if i["reviewed"]), "total": len(items)}
 
 
-def _timing_note(services: SatServices, q: BankQuestion, correct: bool, seconds: float | None) -> dict | None:
-    """On time or too long for this kind of question, and a tip for it when it ran over. Counted before this answer is saved."""
+def _timing_note(services: SatServices, q: BankQuestion, correct: bool, seconds: float | None, answer: str = "") -> dict | None:
+    """On time or too long for this kind of question, and a tip for it when it ran over. Counted before this answer is saved.
+    None after "I don't know": skipping quickly is not rushing."""
+    from supertutor.explain import DONT_KNOW
     from supertutor.pace import par_seconds, question_timing
 
+    if answer == DONT_KNOW:
+        return None
     section = _section(q.skill_id)
     par = par_seconds(section, q.difficulty)
     slow_before = sum(1 for a in services.attempts.all() if a.skill_id == q.skill_id and a.time_seconds and a.time_seconds > par)

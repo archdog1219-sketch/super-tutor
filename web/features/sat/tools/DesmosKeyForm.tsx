@@ -45,7 +45,12 @@ export function DesmosKeyForm() {
       }}
     >
       <p className="text-sm text-[var(--muted-foreground)]">
-        {isSet ? `Desmos key saved (${hint}). Paste a new one to replace it.` : 'The calculator needs your Desmos API key. Paste it here once.'}
+        {isSet ? `Desmos key saved (${hint}). Paste a new one to replace it.` : (
+          <>
+            The calculator needs a Desmos API key, which Desmos gives out on request at{' '}
+            <a href="https://www.desmos.com/api" target="_blank" rel="noreferrer" className="underline">desmos.com/api</a>. Paste it here once.
+          </>
+        )}
       </p>
       <div className="flex gap-2">
         <input

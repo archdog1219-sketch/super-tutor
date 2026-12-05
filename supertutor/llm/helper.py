@@ -99,7 +99,8 @@ async def call_helper(client: httpx.AsyncClient, base_url: str, model: str, key:
     headers = {"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})}
     payload = {"model": model, "messages": [{"role": "system", "content": system}, *[{"role": m["role"], "content": str(m["content"])} for m in messages]], "stream": False}
     try:
-        response = await client.post(url, headers=headers, json=payload)
+        # A server that doesn't answer at all is given up on quickly, so a dead helper doesn't stall every hint.
+        response = await client.post(url, headers=headers, json=payload, timeout=httpx.Timeout(45, connect=5))
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:  # a malformed saved address must fall back, not crash
         raise HelperError("The helper model could not be reached.") from exc
     if response.status_code >= 400:

@@ -28,7 +28,9 @@ function backendCommand(port) {
     return { cmd: path.join(dir, WINDOWS ? 'super-tutor-server.exe' : 'super-tutor-server'), args: ['--port', String(port)] }
   }
   // Development: run from the repository (expects `pip install -e .` and `npm run build` in ../web).
-  const python = process.env.SUPERTUTOR_PYTHON || (WINDOWS ? 'python' : 'python3')
+  // The repository's own virtual environment if there is one (README), else SUPERTUTOR_PYTHON or the system Python.
+  const venv = path.join(__dirname, '..', '.venv', WINDOWS ? 'Scripts/python.exe' : 'bin/python')
+  const python = process.env.SUPERTUTOR_PYTHON || (fs.existsSync(venv) ? venv : WINDOWS ? 'python' : 'python3')
   return { cmd: python, args: ['-m', 'supertutor', '--port', String(port)], cwd: path.join(__dirname, '..') }
 }
 

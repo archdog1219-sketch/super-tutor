@@ -125,7 +125,7 @@ it('the key form saves a key, then shows only its last four characters', async (
   api.desmosConfig.mockResolvedValue({ key: null })
   api.desmosSetKey.mockResolvedValue({ set: true, hint: '…wxyz' })
   render(<DesmosKeyForm />)
-  await screen.findByText(/needs your Desmos API key/)
+  await screen.findByText(/needs a Desmos API key/)
   fireEvent.change(screen.getByLabelText('Desmos API key'), { target: { value: 'a'.repeat(28) + 'wxyz' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save key' }))
   expect(await screen.findByText(/Desmos key saved \(…wxyz\)/)).toBeInTheDocument()

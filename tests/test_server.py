@@ -11,7 +11,8 @@ UI = "http://127.0.0.1:18802"
 
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr("supertutor.server._default_webui", lambda: None)  # API only, even if web/out was built locally
     app = create_app(allowed_origins=[UI, "http://localhost:18802"])
     from supertutor import llm_api
     from supertutor.services import build_services

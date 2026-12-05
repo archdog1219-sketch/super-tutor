@@ -57,12 +57,16 @@ def _fills_the_box(answer: str, given: Fraction, key: str) -> bool:
         return False
     places = len(m.group(1))
     step = Fraction(1, 10**places)
-    for option in _alternatives(key):
+    options = _alternatives(key)
+    # Round from the exact value (a fraction like 3/17), not from an already-rounded decimal in the key like .1765.
+    exact_forms = [o for o in options if "." not in o] or options
+    for option in exact_forms:
         exact = _as_fraction(option)
         if exact is None or exact == given:
             continue
         cut = Fraction(int(exact / step)) * step  # toward zero, like truncating digits
-        rounded = Fraction(round(exact / step)) * step
+        q = exact / step
+        rounded = Fraction(int(q + Fraction(1, 2)) if q >= 0 else -int(-q + Fraction(1, 2))) * step  # half away from zero, as people round
         if given in (cut, rounded):
             return True
     return False

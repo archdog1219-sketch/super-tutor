@@ -25,7 +25,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
     "claude_code": ProviderInfo(
         "claude_code", "Claude (your Claude subscription)", False,
         {"fast": "haiku", "balanced": "sonnet", "deep": "opus"},
-        "Uses the Claude Code app you are already signed in to. No API key and no extra bill.",
+        "Uses the Claude Code app, signed in with your Claude subscription. No API key and no extra bill.",
     ),
     "chatgpt_cli": ProviderInfo(
         "chatgpt_cli", "ChatGPT (your ChatGPT subscription)", False,

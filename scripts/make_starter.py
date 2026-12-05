@@ -123,7 +123,7 @@ add("r1", "words-in-context", "easy", "Which choice completes the text with the 
     "Every later experiment produced the same results, so the findings were 'consistent'. 'Tentative' and 'ambiguous' suggest uncertainty, which the sentence rules out.",
     passage="The scientist's findings were ______: every later experiment, run by different teams in different countries, produced the same results.")
 add("r2", "boundaries", "medium", "Which choice completes the text so that it conforms to the conventions of Standard English?", "1952,", ["1952;", "1952:", "1952"],
-    "'Which opened in 1952' is a nonessential clause. It needs a comma on both sides, and the first comma comes after the clause's first word, so a comma is needed after 1952 to close it.",
+    "'Which opened in 1952' is a nonessential clause. It needs a comma on both sides. The first comma is already there before 'which', so a comma is needed after 1952 to close it.",
     passage="The Alder Street Museum, which opened in 1952 ______ houses more than 3,000 paintings.")
 add("r3", "form-structure-and-sense", "easy", "Which choice completes the text so that it conforms to the conventions of Standard English?", "is", ["are", "were", "have been"],
     "The subject is 'collection', which is singular, so the verb is 'is'. 'Of rare coins' is a phrase that modifies it and does not change the verb.",
@@ -140,7 +140,7 @@ add("r6", "text-structure-and-purpose", "medium", "Which choice best describes t
     "It gives an example that supports the claim made in the previous sentence.",
     ["It introduces a counterargument that the author goes on to accept.", "It defines a term that is used later in the text.", "It describes a problem that the author solves in the next sentence."],
     "The first sentence claims that small habits add up. The second sentence, 'Saving just two dollars a day yields more than 700 dollars in a year,' is a concrete example of that claim.",
-    passage="Small habits add up over time. _Saving just two dollars a day yields more than 700 dollars in a year._ Over a decade, the total grows even larger.")
+    passage="Small habits add up over time. <u>Saving just two dollars a day yields more than 700 dollars in a year.</u> Over a decade, the total grows even larger.")
 
 add("r7", "cross-text-connections", "hard",
     "Based on the texts, how would the author of Text 2 most likely respond to the claim in Text 1?",

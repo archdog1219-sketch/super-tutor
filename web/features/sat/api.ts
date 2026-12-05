@@ -178,6 +178,7 @@ export const satApi = {
   saveLlm: (body: {
     add_helper?: { id: string; base_url: string; model: string }
     remove_helper?: string
+    move_helper_up?: string
     provider?: ProviderId
     models?: Partial<Record<ProviderId, Partial<Record<Tier, string>>>>
     pin_tier?: Tier
@@ -190,7 +191,7 @@ export const satApi = {
   testLlm: (provider: ProviderId) =>
     call<{ ok: boolean; model: string }>('/llm/test', send('POST', { provider })),
   helperPresets: () => call<{ presets: HelperPreset[] }>('/llm/helper/presets'),
-  helperTest: (body: { base_url: string; model: string; id?: string }) => call<{ ok: boolean; model: string }>('/llm/helper/test', send('POST', body)),
+  helperTest: (body: { base_url: string; model: string; id?: string; key?: string }) => call<{ ok: boolean; model: string }>('/llm/helper/test', send('POST', body)),
   planStatus: () => call<{ limit_active: boolean; seconds_left: number; helper_set: boolean }>('/llm/plan-status'),
   llmModels: (provider: ProviderId) =>
     call<{ models: string[] }>(`/llm/models?provider=${provider}`),
