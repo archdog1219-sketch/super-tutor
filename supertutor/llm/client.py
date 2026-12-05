@@ -12,7 +12,7 @@ import httpx
 from supertutor.llm import helper as helper_mod
 from supertutor.llm import providers
 from supertutor.llm.secrets import SecretStore
-from supertutor.llm.settings import PROVIDERS, LlmSettings, load_settings, model_for
+from supertutor.llm.settings import PROVIDERS, HelperConfig, LlmSettings, load_settings, model_for
 from supertutor.llm.types import DEEP_TASKS, TASK_TIERS, Completion, DeepNotConfirmed, LlmUnavailable, Task
 
 
@@ -69,7 +69,7 @@ async def _complete_main(
         _log(usage, task, done)
         return done
 
-    if (settings.helper and task in helper_mod.HELPER_TASKS and not images) and (done := await _via_helper(settings, secrets, http, task, system, messages, usage)):
+    if (settings.helpers and task in helper_mod.HELPER_TASKS and not images) and (done := await _via_helper(settings, secrets, http, task, system, messages, usage)):
         return done
     provider = settings.provider
     info = PROVIDERS[provider]
@@ -109,13 +109,19 @@ def _log(usage: Any, task: Task, done: Completion) -> None:
 
 
 async def _via_helper(settings: LlmSettings, secrets: SecretStore | None, http: httpx.AsyncClient | None, task: Task, system: str, messages: list[dict[str, Any]], usage: Any) -> Completion | None:
-    """Ask the helper model. None means it could not answer, so the caller should use the main model."""
-    cfg = settings.helper
-    if not cfg or not cfg.base_url.strip() or not cfg.model.strip():
+    """Try each helper in order. None means none of them could answer, so the caller should use the main model."""
+    for cfg in settings.helpers:
+        if (done := await _try_one_helper(cfg, secrets, http, task, system, messages, usage)) is not None:
+            return done
+    return None
+
+
+async def _try_one_helper(cfg: HelperConfig, secrets: SecretStore | None, http: httpx.AsyncClient | None, task: Task, system: str, messages: list[dict[str, Any]], usage: Any) -> Completion | None:
+    if not cfg.base_url.strip() or not cfg.model.strip():
         return None
     from supertutor import paths
 
-    key = (secrets or SecretStore(paths.data_dir())).get("helper") or ""
+    key = (secrets or SecretStore(paths.data_dir())).get(cfg.id) or ""
     owned = http is None
     client = http or httpx.AsyncClient(timeout=45)
     try:
@@ -170,7 +176,7 @@ async def _complete_with_fallback(
     claude_runner: providers.Runner | None = None,
 ) -> Completion:
     settings = settings or load_settings()
-    can_fall_back = bool(settings.helper and not images and os.environ.get("SUPERTUTOR_FAKE_LLM") != "1")
+    can_fall_back = bool(settings.helpers and not images and os.environ.get("SUPERTUTOR_FAKE_LLM") != "1")
     if can_fall_back and helper_mod.limit_active() and (done := await _via_helper(settings, secrets, http, task, system, messages, usage)):
         return done
     try:

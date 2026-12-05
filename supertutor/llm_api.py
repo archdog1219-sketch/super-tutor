@@ -59,7 +59,7 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
         "recommended": found[0] if found else None,
         "provider": settings.provider,
         "pin_tier": settings.pin_tier,
-        "helper": {"base_url": settings.helper.base_url, "model": settings.helper.model, "key": secrets.status("helper")} if settings.helper else None,
+        "helpers": [{"id": cfg.id, "base_url": cfg.base_url, "model": cfg.model, "key": secrets.status(cfg.id)} for cfg in settings.helpers],
         "providers": [
             {
                 "id": info.id, "label": info.label, "needs_key": info.needs_key, "key_help": info.key_help,
@@ -85,13 +85,19 @@ async def get_llm(secrets: SecretStore = Depends(get_secrets)):
     return _payload(settings, secrets)
 
 
+class HelperIn(BaseModel):
+    id: str
+    base_url: str
+    model: str
+
+
 class SettingsBody(BaseModel):
     provider: str | None = None
     models: dict[str, dict[str, str]] | None = None
     pin_tier: str | None = None
     clear_pin: bool = False
-    helper: HelperConfig | None = None
-    clear_helper: bool = False
+    add_helper: HelperIn | None = None
+    remove_helper: str | None = None
 
 
 @router.put("")
@@ -107,11 +113,13 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
         settings.pin_tier = body.pin_tier  # type: ignore[assignment]
     if body.clear_pin:
         settings.pin_tier = None
-    if body.helper is not None:
-        settings.helper = HelperConfig(base_url=body.helper.base_url.strip(), model=body.helper.model.strip())
-    if body.clear_helper:
-        settings.helper = None
-        secrets.delete("helper")
+    if body.add_helper is not None:
+        hid = body.add_helper.id.strip() or "custom"
+        cfg = HelperConfig(id=hid, base_url=body.add_helper.base_url.strip(), model=body.add_helper.model.strip())
+        settings.helpers = [h for h in settings.helpers if h.id != hid] + [cfg]
+    if body.remove_helper is not None:
+        settings.helpers = [h for h in settings.helpers if h.id != body.remove_helper]
+        secrets.delete(body.remove_helper)
     for provider, tiers in (body.models or {}).items():
         if provider not in PROVIDERS:
             raise _error(422, "unknown_provider", "That AI service isn't one of the choices.")
@@ -158,19 +166,21 @@ async def helper_presets():
 @router.get("/plan-status")
 async def plan_status():
     """Is the student's AI plan out, and is a free helper standing in?"""
-    return {"limit_active": helper_mod.limit_active(), "seconds_left": helper_mod.seconds_left(), "helper_set": load_settings().helper is not None}
+    return {"limit_active": helper_mod.limit_active(), "seconds_left": helper_mod.seconds_left(), "helper_set": bool(load_settings().helpers)}
 
 
 class HelperTestBody(BaseModel):
     base_url: str
     model: str
+    id: str | None = None  #: when set, test with that preset's already-saved key
 
 
 @router.post("/helper/test")
 async def helper_test(body: HelperTestBody, secrets: SecretStore = Depends(get_secrets), http: httpx.AsyncClient = Depends(get_http)):
     """One tiny request to find out whether the helper works. Saves nothing."""
+    key = (secrets.get(body.id) or "") if body.id else ""
     try:
-        done = await helper_mod.call_helper(http, body.base_url, body.model, secrets.get("helper") or "", "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}])
+        done = await helper_mod.call_helper(http, body.base_url, body.model, key, "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}])
     except helper_mod.HelperError as exc:
         raise _error(502, "helper_failed", str(exc)) from exc
     finally:

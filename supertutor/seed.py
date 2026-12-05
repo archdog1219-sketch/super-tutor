@@ -32,6 +32,21 @@ def _fingerprint(path: Path) -> str:
     return hashlib.sha1(path.read_bytes()).hexdigest()
 
 
+def _index_images(images_dir: Path) -> dict[str, dict[str, Path]]:
+    """Every picture in a seed's images folder, grouped by question id. Filenames are "<id>.<kind>.png"; kind is
+    whatever follows the id (``question``, ``rationale``, ``figure``, ``eq0``, ``eq1``, ...), not a fixed list."""
+    out: dict[str, dict[str, Path]] = {}
+    if not images_dir.is_dir():
+        return out
+    for picture in images_dir.iterdir():
+        if picture.suffix != ".png":
+            continue
+        qid, _, kind = picture.stem.partition(".")
+        if kind:
+            out.setdefault(qid, {})[kind] = picture
+    return out
+
+
 def apply_seeds(store: BankStore, dirs: list[Path] | None = None) -> int:
     """Load every seed that has not been loaded in its current form. Returns how many questions were added."""
     db = store._path  # the same database file the bank lives in
@@ -47,6 +62,7 @@ def apply_seeds(store: BankStore, dirs: list[Path] | None = None) -> int:
             row = conn.execute("SELECT fingerprint FROM seeds_applied WHERE name=?", (str(folder.resolve()),)).fetchone()
         if row and row["fingerprint"] == digest:
             continue
+        images_by_id = _index_images(folder / "images")
         batch: list[tuple[BankQuestion, dict[str, bytes]]] = []
         for line in source.read_text(encoding="utf-8").splitlines():
             if not line.strip():
@@ -56,11 +72,7 @@ def apply_seeds(store: BankStore, dirs: list[Path] | None = None) -> int:
                 store.validate(question)
             except ValueError:
                 continue  # one bad line must not stop the rest
-            images = {}
-            for kind in ("question", "rationale"):
-                picture = folder / "images" / f"{question.id}.{kind}.png"
-                if picture.is_file():
-                    images[kind] = picture.read_bytes()
+            images = {kind: picture.read_bytes() for kind, picture in images_by_id.get(question.id, {}).items()}
             batch.append((question, images))
         added += store.add_with_images(batch) if batch else 0
         with connect(db) as conn:

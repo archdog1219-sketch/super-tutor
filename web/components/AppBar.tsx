@@ -15,6 +15,7 @@ const LINKS = [
   { href: '/flagged', label: 'Flagged' },
   { href: '/gameplan', label: 'Test day plan' },
   { href: '/plan', label: 'Progress' },
+  { href: '/score', label: 'Predicted score' },
   { href: '/bank', label: 'Question bank' },
   { href: '/import', label: 'Add results' },
   { href: '/settings', label: 'Settings' },
