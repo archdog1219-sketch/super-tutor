@@ -251,3 +251,14 @@ def test_removing_the_gemini_helper_keeps_the_main_gemini_key_and_bad_helper_url
     assert next(p for p in client.get("/api/llm").json()["providers"] if p["id"] == "gemini")["key"]["set"]
     bad = client.put("/api/llm", json={"add_helper": {"id": "groq", "base_url": "https://[api.groq.com/v1", "model": "m"}})
     assert bad.status_code == 422
+
+
+def test_a_helper_address_with_control_characters_is_refused(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from supertutor.server import create_app
+
+    monkeypatch.setenv("SUPERTUTOR_HOME", str(tmp_path))
+    client = TestClient(create_app(webui_dir=None), base_url="http://127.0.0.1")
+    bad = client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://x.example/v1\u0000", "model": "m"}})
+    assert bad.status_code == 422

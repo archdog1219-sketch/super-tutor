@@ -122,7 +122,7 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
         cfg = HelperConfig(id=hid, base_url=body.add_helper.base_url.strip(), model=body.add_helper.model.strip())
         try:
             parts = urlsplit(cfg.base_url)
-            ok = parts.scheme in ("http", "https") and bool(parts.hostname)
+            ok = parts.scheme in ("http", "https") and bool(parts.hostname) and not any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in cfg.base_url)
         except ValueError:
             ok = False
         if not ok:

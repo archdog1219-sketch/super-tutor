@@ -7,7 +7,7 @@ if [ "$files" = "all" ]; then list=$(git ls-files); else list=$(git diff --cache
 [ -z "$list" ] && exit 0
 bad=0
 check() { # pattern, description
-  hits=$(printf '%s\n' "$list" | grep -v -E '^(scripts/check-secrets.sh|tests/test_llm_secrets.py|tests/test_llm_providers.py|tests/test_llm_client.py|tests/test_llm_api.py|tests/test_server.py)$' | xargs grep -I -n -E -e "$1" 2>/dev/null || true)
+  hits=$(printf '%s\n' "$list" | grep -v -E '^(scripts/check-secrets.sh|tests/test_llm_secrets.py|tests/test_llm_providers.py|tests/test_llm_client.py|tests/test_llm_api.py|tests/test_server.py)$' | tr '\n' '\0' | xargs -0 grep -I -n -E -e "$1" 2>/dev/null || true)
   if [ -n "$hits" ]; then echo "BLOCKED: $2"; echo "$hits" | cut -c1-120 | head -5; bad=1; fi
 }
 check 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}' 'looks like an OpenAI/Anthropic API key'
