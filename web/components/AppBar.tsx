@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ThemeToggle } from './ThemeToggle'
@@ -38,6 +38,19 @@ export function AppBar() {
   const path = usePathname() ?? ''
   const { open } = useTutorState()
   const more = useRef<HTMLDetailsElement>(null)
+  useEffect(() => more.current?.removeAttribute('open'), [path]) // a new page closes the menu
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (!more.current?.open) return
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !more.current.contains(e.target as Node)) more.current.removeAttribute('open')
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [])
   return (
     <header className="sticky top-0 z-40 flex h-[52px] items-center gap-3 bg-[var(--bar)] px-4 text-white">
       <Link href="/study" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-lg font-extrabold tracking-tight">

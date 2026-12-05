@@ -239,6 +239,7 @@ async def test_connection(body: TestBody, secrets: SecretStore = Depends(get_sec
             raise _error(422, "unknown_provider", "That AI service isn't one of the choices.")
         settings.provider = body.provider
     settings.pin_tier = "fast"
+    settings.helpers = []  # test the provider itself: a helper answering would say "Working" for a bad key
     try:
         done = await llm_client.complete(
             Task.EXPLAIN, "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}],

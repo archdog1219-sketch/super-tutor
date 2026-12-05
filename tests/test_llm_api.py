@@ -311,3 +311,26 @@ def test_a_custom_helper_moved_to_another_server_does_not_take_its_old_key_along
     assert secrets.get("custom") == "custom-key-0123456789abcdef"  # same server: the key stays
     client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://other.example/v1", "model": "m"}})
     assert secrets.get("custom") is None
+
+
+def test_test_connection_checks_the_provider_even_when_a_helper_would_answer(env, monkeypatch):
+    client, secrets, holder = env
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
+    client.put("/api/llm", json={"add_helper": {"id": "ollama", "base_url": "http://localhost:11434/v1", "model": "m"}})
+    secrets.set("gemini", KEY)
+    holder["handler"] = lambda req: httpx.Response(403, json={"error": {"message": "bad key"}}) if "googleapis" in str(req.url) else httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}], "model": "m"})
+    r = client.post("/api/llm/test", json={"provider": "gemini"})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "invalid_key"
+
+
+def test_a_gemini_helper_from_before_its_own_key_slot_still_uses_the_main_gemini_key():
+    from supertutor.llm import helper
+
+    class S(dict):
+        def get(self, k):
+            return dict.get(self, k)
+
+    url = "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert helper.key_for(S(gemini="main"), "gemini", url) == "main"
+    assert helper.key_for(S(gemini="main", **{"helper-gemini": "own"}), "gemini", url) == "own"
+    assert helper.key_for(S(gemini="main"), "groq", "https://api.groq.com/openai/v1") == ""
