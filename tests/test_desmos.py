@@ -42,6 +42,14 @@ def test_a_question_that_refers_to_a_figure_this_pipeline_cannot_draw_is_dropped
     assert made == []
 
 
+def test_a_written_question_with_a_dollar_amount_as_math_is_stored_as_plain_text():
+    item = {**GOOD, "stem": r"A ride costs $\$4$ plus $\$0.25$ a minute. Which is the cost?",
+            "choices": [r"$\$4$", r"$\$5$", "$c = 4 + 0.25m$", r"$\$6$"], "answer": "C"}
+    q = parse_set(reply(item), limit=1, tool=None, source="tutor-ai")[0]
+    assert q.stem_latex == r"A ride costs \$4 plus \$0.25 a minute. Which is the cost?"
+    assert [c.text_latex for c in q.choices] == [r"\$4", r"\$5", "$c = 4 + 0.25m$", r"\$6"]
+
+
 def test_what_is_read_off_the_calculator_is_short_plain_and_bounded():
     assert clean_expressions(["y=2x+1", "  ", 5, "x" * 201, None, "y=x"]) == ["y=2x+1", "y=x"]
     assert clean_expressions("nope") == [] and len(clean_expressions([f"y={i}" for i in range(99)])) == 20

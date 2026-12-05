@@ -159,13 +159,15 @@ def _key_from_rationale(rationale: str, has_choices: bool) -> str:
 def _paragraphs(lines: list[str], tops: list[float | None]) -> list[str]:
     """Group wrapped lines into paragraphs using the vertical gap before each line."""
     gaps = [tops[i - 1] - tops[i] for i in range(1, len(lines)) if tops[i] is not None and tops[i - 1] is not None]
-    normal = statistics.median(gaps) if gaps else float("inf")
+    # the line spacing inside a paragraph: a low quartile, since in a short text the paragraph gaps can be half of all gaps
+    normal = sorted(gaps)[len(gaps) // 4] if gaps else float("inf")
     out: list[list[str]] = [[lines[0]]]
     for i in range(1, len(lines)):
         gap = (tops[i - 1] - tops[i]) if tops[i] is not None and tops[i - 1] is not None else normal
         alone = _EQ_TOKEN.fullmatch(lines[i]) or _EQ_TOKEN.fullmatch(lines[i - 1])   # an equation printed on its own line
         more = lines[i][:1].islower()   # a line that starts in lower case goes on with the sentence above it
-        if (gap > normal * 1.5 and not more) or alone or _ROMAN.match(lines[i]):
+        credit = lines[i].startswith("©") or lines[i - 1].startswith("©")   # a passage's copyright line stands on its own
+        if (gap > normal * 1.5 and not more) or alone or credit or _ROMAN.match(lines[i]):
             out.append([])
         out[-1].append(lines[i])
     return [" ".join(p).strip() for p in out if p]
@@ -468,7 +470,50 @@ def _math_layout(p: _Page) -> _Math | None:
         y0, y1 = min(a[1], b[1]), max(a[3], b[3])
         return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
 
-    inline = [_bounds([rest[k] for k in g]) for g in _union_boxes(rest, max(fs * 0.8, 5.0), 3.5, text_between)]   # 3.5: a small denominator can sit 3 points under its bar
+    def line_of(b: list[float]) -> float | None:
+        """The baseline of the line of words level with the middle of a shape, or None (a superscript, a fraction's top)."""
+        cy = (b[1] + b[3]) / 2
+        level = [c[2] for c in chars if c[2] - 0.5 <= cy <= c[4] + 0.5]
+        return statistics.median(level) if level else None
+
+    def by_line(group: list[int]) -> list[list[int]]:
+        """Equations on two lines of words ("I." and "II." each with its own) can sit close enough to join: split them again,
+        each shape going with the line it is level with, or the nearest one."""
+        lines: dict[float, list[int]] = {}
+        for k in group:
+            y = line_of(rest[k])
+            if y is not None:
+                lines.setdefault(next((u for u in lines if abs(u - y) < fs), y), []).append(k)
+        if len(lines) < 2:
+            return [group]
+        mid = {u: statistics.mean((rest[k][1] + rest[k][3]) / 2 for k in ks) for u, ks in lines.items()}
+        out: dict[float, list[int]] = {}
+        for k in group:
+            cy = (rest[k][1] + rest[k][3]) / 2
+            out.setdefault(min(mid, key=lambda u: abs(mid[u] - cy)), []).append(k)
+        return list(out.values())
+
+    def at_words(group: list[int]) -> list[list[float]]:
+        """Segment names with a bar over each ("ST, QP") join through the bars, which reach over the comma between them:
+        a printed character inside the group splits it there, each shape going to the side its middle is on, and each
+        picture stops at that character so it does not show the end of its neighbour."""
+        box = _bounds([rest[k] for k in group])
+        cuts = sorted((c[1], c[3]) for c in chars if box[0] < (c[1] + c[3]) / 2 < box[2] and c[2] < box[3] and c[4] > box[1])
+        if not cuts:
+            return [box]
+        parts: dict[int, list[int]] = {}
+        for k in group:
+            parts.setdefault(sum((l + r) / 2 < (rest[k][0] + rest[k][2]) / 2 for l, r in cuts), []).append(k)
+        out = []
+        for n, ks in sorted(parts.items()):
+            b = _bounds([rest[k] for k in ks])
+            # EQ_PAD in from the cut: the white margin added when the picture is cut out must not reach back over it
+            out.append([max(b[0], cuts[n - 1][1] + EQ_PAD) if n else b[0], b[1], min(b[2], cuts[n][0] - EQ_PAD) if n < len(cuts) else b[2], b[3]])
+        return out
+
+    groups = _union_boxes(rest, max(fs * 0.8, 5.0), 3.5, text_between)   # 3.5: a small denominator can sit 3 points under its bar
+    inline = [_bounds([rest[k] for k in g]) for g in groups]
+    shapes_of = {id(b): g for b, g in zip(inline, groups)}   # split only what is left once the figure has taken its share (a table's cells hold words too)
 
     # The printed lines of words (before the answers), each as (left, bottom, right, top). A graph's axis titles and tick
     # numbers are often real text, each on a line of its own.
@@ -513,12 +558,16 @@ def _math_layout(p: _Page) -> _Math | None:
                 # equation in the sentence under it may graze its edge; that is not "through".
                 common = max(min(b[2], figure[2]) - max(b[0], figure[0]), 0) * max(min(b[3], figure[3]) - max(b[1], figure[1]), 0)
                 overlaps = common > 0.5 * min((b[2] - b[0]) * (b[3] - b[1]), (figure[2] - figure[0]) * (figure[3] - figure[1]))
-                if overlaps or (near(b, unit * 1.5) and not beside_words(b)) or (near(b, unit * 3) and standalone(b, lambda c: inside(c[1:]))):
+                # words drawn inside its frame (a table's header cells) do not make it part of a sentence
+                enclosed = lambda c, b=b: inside(c[1:]) or (b[0] <= (c[1] + c[3]) / 2 <= b[2] and b[1] <= (c[2] + c[4]) / 2 <= b[3])  # noqa: E731
+                if overlaps or (near(b, unit * 1.5) and not beside_words(b)) or (near(b, unit * 3) and standalone(b, enclosed)):
                     grow(b)
                 else:
                     keep.append(b)
             for r in labels:
-                if near(r, unit * 2):
+                # an axis title sits further off, but level with the figure's side or centred under it
+                beside = figure[0] <= (r[0] + r[2]) / 2 <= figure[2] or figure[1] <= (r[1] + r[3]) / 2 <= figure[3]
+                if near(r, unit * 2) or (beside and near(r, unit * 4)):
                     grow(r)   # the whole label: a tick number half inside the frame ("15" with its "1" outside) is not cut
             inline = [b for b in keep if not inside(b)]
             if figure == before:
@@ -534,6 +583,7 @@ def _math_layout(p: _Page) -> _Math | None:
         figure = [big[0][0] - 0.6, big[0][1] - 0.6, big[0][2] + 0.6, big[0][3] + 0.6]   # a picture with no ruled lines, such as a pie chart
         inline = [b for b in inline if b is not big[0]]
         figure, inline = expand(figure, inline)   # the same figure, found a different way, can still have labels sitting just outside it
+    inline = [part for b in inline for line in by_line(shapes_of[id(b)]) for part in at_words(line)]
     inline += [b for b in small if not in_figure(b)] + [a for a, _dot in answers]
     if len(inline) > MAX_EQUATIONS:
         return None
@@ -613,7 +663,12 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
     return re.sub(EQ_END + r"[ \t]+(?=[.,;:?!)])", EQ_END, "".join(out))
 
 
-def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *, transparent: bool, pad: float = EQ_PAD) -> bytes | None:
+def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *, transparent: bool,
+              pad: float = EQ_PAD) -> tuple[bytes, tuple[float, float, float, float]] | None:
+    """The picture of ``box`` (with ``pad`` points around it) and the part of the page it shows, (left, bottom, right, top).
+
+    A transparent picture is trimmed to its ink: the white margin, see-through on the page, would show as a gap before the
+    comma or question mark that follows an equation."""
     l, b, r, t = box
     width, height = p.page.get_width(), p.page.get_height()
     l, b, r, t = max(l - pad, 0), max(b - pad, 0), min(r + pad, width), min(t + pad, height)
@@ -624,10 +679,15 @@ def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *,
     if transparent:   # black ink on a see-through background, so it also reads on a dark page
         image = Image.new("RGBA", gray.size, (0, 0, 0, 0))
         image.putalpha(ImageChops.invert(gray))
+        ink = image.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+        if ink:
+            sx, sy = (r - l) / gray.width, (t - b) / gray.height
+            image = image.crop(ink)
+            l, b, r, t = l + ink[0] * sx, t - ink[3] * sy, l + ink[2] * sx, t - ink[1] * sy
         image.save(out, format="PNG", optimize=True)
     else:
         gray.save(out, format="PNG", optimize=True)
-    return out.getvalue()
+    return out.getvalue(), (l, b, r, t)
 
 
 @contextmanager
@@ -653,19 +713,16 @@ def _equation_images(p: _Page, m: _Math) -> tuple[dict[str, bytes], list[tuple[f
     meta: list[tuple[float, float]] = []
     with _words_hidden(p.page):
         pngs = [_crop_png(p, box, EQ_SCALE, transparent=True, pad=m.pad(n)) for n, box in enumerate(m.equations)]
-    for n, box in enumerate(m.equations):
-        pad = m.pad(n)
-        png = pngs[n]
-        if png is None:
+    for n, crop in enumerate(pngs):
+        if crop is None:
             raise ValueError("could not cut an equation out of the page")
-        images[f"eq{n}"] = png
-        l, b, r, t = box
+        images[f"eq{n}"], (l, b, r, t) = crop   # the part of the page the trimmed picture shows
         cy = (b + t) / 2
         line_bottoms = sorted(c[2] for c in chars if c[2] - 3 <= cy <= c[4] + 3)
         baseline = line_bottoms[len(line_bottoms) // 2] if line_bottoms else b + 0.25 * (t - b)
         if n in m.anchors:
             baseline = p.textpage.get_charbox(m.anchors[n] - 1)[1]   # level with its answer letter
-        meta.append((round(EQ_SHOW * (t - b + 2 * pad) / m.fs, 3), round(EQ_SHOW * (b - pad - baseline) / m.fs, 3)))
+        meta.append((round(EQ_SHOW * (t - b) / m.fs, 3), round(EQ_SHOW * (b - baseline) / m.fs, 3)))
     return images, meta
 
 
@@ -697,17 +754,18 @@ def _first_box(tp, raw: str, pattern: str, group: int = 0):
 
 
 def _content_bounds(p: _Page) -> tuple[float, float]:
-    """(top_y, bottom_y) in PDF space of the text on the page; the whole page when it has no text (picture-only)."""
-    raw, tp = p.raw, p.textpage
-    page_top = p.page.get_height()
-    first = next((i for i, c in enumerate(raw) if not c.isspace()), None)
-    last = next((i for i in range(len(raw) - 1, -1, -1) if not raw[i].isspace()), None)
-    if first is None or last is None:
-        return page_top, 0.0
-    try:
-        return tp.get_charbox(first)[3] + 2, max(tp.get_charbox(last)[1] - 6, 0)
-    except pdfium.PdfiumError:
-        return page_top, 0.0
+    """(top_y, bottom_y) in PDF space of the text and drawings on the page; the whole page when it has no text (picture-only).
+
+    A graph can sit above the first words of a page (an answer choice printed as a graph with its letter under it), and the
+    last words in reading order need not be the lowest (a graph's axis labels come after the letter printed under it)."""
+    boxes = [box for row in _line_tops(p).values() for box in row]
+    if not boxes:
+        return p.page.get_height(), 0.0
+    top, bottom = max(b[3] for b in boxes) + 2, max(min(b[1] for b in boxes) - 6, 0)
+    shapes = [b for _kind, b in _page_shapes(p)]
+    if shapes:
+        top, bottom = max(top, max(b[3] for b in shapes) + 2), max(min(bottom, min(b[1] for b in shapes) - 2), 0)
+    return top, bottom
 
 
 def _render(p: _Page, y_hi: float, y_lo: float) -> Image.Image | None:
@@ -880,6 +938,8 @@ class CbResult:
     copies: dict[str, str] = field(default_factory=dict)    # question id left out -> the question it is a copy of
 
 
+# where the question ends: "Correct Answer:" can be the first line of a page, with no line break before it
+_ANSWER_LINE = r"(?:^|\n)(Correct Answer:|Rationale)\n?"
 _MATH_ERROR = re.compile(r"Math (?:output|Processing) error", re.I)
 _EQ_LINK = re.compile(r"!\[equation\]\(/api/bank/image/[^/]+/(eq\d+)\?[^)]*\)")
 
@@ -930,7 +990,7 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
         images.update(eq_images)
     stem, passage, choices = "", None, None
     if image_mode:
-        data = _stack(_pieces(pages, r"\n(Question)\r?\n", r"\n(Correct Answer:|Rationale)\n?"))
+        data = _stack(_pieces(pages, r"\n(Question)\r?\n", _ANSWER_LINE))
         if not data:
             raise ValueError("could not cut the question out of the page")
         images["question"] = data
@@ -970,14 +1030,14 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
             fig = _crop_png(pages[0], math.figure, 2.6, transparent=False, pad=0.0)   # tight, so no neighbouring words creep into the picture
             if fig is None:
                 raise ValueError("could not cut the graph out of the page")
-            images["figure"] = fig
+            images["figure"] = fig[0]
         # the whole question as it is printed, kept for the tutor (which reads pictures) and as the fallback
-        whole = _stack(_pieces(pages, r"\n(Question)\r?\n", r"\n(Correct Answer:|Rationale)\n?"))
+        whole = _stack(_pieces(pages, r"\n(Question)\r?\n", _ANSWER_LINE))
         if whole:
             images["question"] = whole
     rationale_text, rationale_img = None, False
     if image_mode or math is not None:
-        data = _stack(_pieces(pages, r"\n(Rationale)\r?\n", None))
+        data = _stack(_pieces(pages, r"(?:^|\n)(Rationale)\r?\n", None))
         if data:
             images["rationale"], rationale_img = data, True
     else:

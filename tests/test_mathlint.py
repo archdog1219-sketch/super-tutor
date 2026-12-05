@@ -52,3 +52,8 @@ def test_spaced_multiplication_in_prose_is_never_left_raw():
 def test_linting_is_idempotent(text):
     once = lint_math(text).text
     assert lint_math(once).text == once
+
+
+def test_a_dollar_amount_written_as_math_is_flagged_and_made_plain_text():
+    r = lint_math(r"A ticket costs $\$12$ and a snack $\$3.50$; solve $2x = 7$.")
+    assert r.fixed and r.issues and r.text == r"A ticket costs \$12 and a snack \$3.50; solve $2x = 7$."

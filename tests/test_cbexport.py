@@ -453,7 +453,8 @@ def test_an_equation_picture_holds_only_the_equation_and_its_punctuation_stays_i
     assert q.equation_images == 1
     assert "parallel to ![equation](" in q.stem_latex and "), what is x?" in q.stem_latex   # "to" whole, the comma once
     alpha = Image.open(io.BytesIO(store.get_image(q.id, "eq0"))).getchannel("A")
-    left, top = end - 3, 683   # the picture's corner: 1.5 points of white around the bar
+    left, top = end - 1.5, 681.5   # the picture's corner: trimmed to the bar's ink, no see-through margin
+    assert alpha.point(lambda v: 255 if v > 8 else 0).getbbox() == (0, 0, alpha.width, alpha.height)
     ink = [x for x in range(alpha.width) for y in range(alpha.height) if alpha.getpixel((x, y)) > 40 and y > (top - 680.5) * 4]
     assert ink and all((letters - 0.5 - left) * 4 <= x <= (letters + 20.5 - left) * 4 for x in ink)   # under the bar: only the letters
 
@@ -555,3 +556,126 @@ def test_repair_leaves_no_answer_pointing_at_equation_pictures_the_question_no_l
     assert q.question_image and refs == q.equation_images == 0
     with connect(db) as conn:
         assert conn.execute("SELECT count(*) FROM bank_images WHERE question_id=? AND kind LIKE 'eq%'", (q.id,)).fetchone()[0] == 0
+
+
+# ---- axis titles, table rows, choice graphs, I./II. equations, short passages, segment names --------------------------
+
+def _first_page(pdf):
+    import pypdfium2 as pdfium
+
+    from supertutor.cbexport import _Page, _aligned_raw
+
+    doc = pdfium.PdfDocument(str(pdf))
+    return [_Page(i, doc[i], doc[i].get_textpage(), _aligned_raw(doc[i].get_textpage())) for i in range(len(doc))]
+
+
+def test_axis_titles_printed_further_off_beside_or_under_the_graph_stay_in_the_picture(tmp_path):
+    rows = [*_head("a1a2a3a4", "Problem-Solving and Data Analysis Two-variable data: Models and scatterplots Easy"),
+            (672, 36, "Each point shows the rain in one month."),
+            (556, 140, "Rainfall"),    # about 21 points left of the axes, level with them
+            (450, 286, "Month"),       # about 22 points under the axes, centred on them
+            (420, 36, "Which month had the most rain?"), *_tail(380)]
+    store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "g.pdf", [(rows, "199.6 500 200 0.8 re f 219.6 480 0.8 160 re f")]))
+    text = (q.passage_latex or "") + " " + q.stem_latex
+    assert "Rainfall" not in text and "Month" not in text
+    assert "Each point shows the rain in one month." in text and "Which month had the most rain?" in text
+    assert q.figure_image and store.get_image(q.id, "figure")
+
+
+def test_a_tables_header_and_total_rows_with_words_in_their_cells_stay_in_the_picture(tmp_path):
+    from supertutor.cbexport import _math_layout
+
+    cols = (100, 160, 220)
+    body = " ".join(f"{x} 500 0.8 60 re f" for x in cols) + " " + " ".join(f"100 {y} 120.8 0.8 re f" for y in (500, 530, 560))
+    header = " ".join(f"{x} 560 0.8 20 re f" for x in cols) + " 100 580 120.8 0.8 re f"   # short rules: not found as the table
+    total = " ".join(f"{x} 480 0.8 20 re f" for x in cols) + " 100 480 120.8 0.8 re f"
+    rows = [*_head("b1b2b3b4", "Problem-Solving and Data Analysis Percentages Easy"),
+            (672, 36, "The table shows the hats sold."), (566, 110, "Size"), (566, 170, "Count"),
+            (536, 110, "Small"), (506, 110, "Large"), (486, 110, "Total"), (486, 170, "12"),
+            (440, 36, "How many hats were sold?"), *_tail(400)]
+    pdf = _pages_pdf(tmp_path / "t.pdf", [(rows, f"{body} {header} {total}")])
+    m = _math_layout(_first_page(pdf)[0])
+    assert m.figure[1] <= 480 and m.figure[3] >= 580.8   # the header row and the bottom rule of the total row are in it
+    _store, q = _import_one(tmp_path, pdf)
+    text = (q.passage_latex or "") + " " + q.stem_latex
+    assert not any(word in text for word in ("Size", "Count", "Total", "12"))
+    assert q.figure_image and q.equation_images == 0
+
+
+def test_a_graph_printed_above_its_answer_letter_on_the_next_page_is_kept(tmp_path):
+    from supertutor.cbexport import _content_bounds
+
+    first = ([*_head("c1c2c3c4"), (672, 36, "Which graph fits the data?"), (640, 36, "Answer")], "")
+    graphs = ([(590, 36, "A."), (440, 36, "B."), *_tail(400, "A")], "60 600 200 100 re f 60 450 200 100 re f")
+    pages = _first_page(_pages_pdf(tmp_path / "c.pdf", [first, graphs]))
+    top, _bottom = _content_bounds(pages[1])
+    assert top >= 700   # the first graph sits above the page's first words
+
+
+def test_equations_of_numbered_statements_on_close_lines_are_separate_pictures(tmp_path):
+    rows = [*_head("d1d2d3d4", "Advanced Math Nonlinear functions Hard"), (672, 36, "Which of these is true?"),
+            (640, 36, "I."), (625, 36, "II."), (600, 36, "Answer"), (585, 36, "A. I only"), (570, 36, "B. II only"),
+            (555, 36, "C. I and II"), (540, 36, "D. Neither"), *_tail(510, "A")]
+    # each line's equation, and a superscript of the second that sits 1.5 points under the first
+    shapes = "50 638 40 9 re f 50 623 30 9 re f 82 633.5 6 3 re f"
+    _store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "s.pdf", [(rows, shapes)]))
+    text = (q.passage_latex or "") + "\n" + q.stem_latex
+    assert q.equation_images == 2
+    assert "I. ![equation](" in text and "II. ![equation](" in text
+
+
+def test_a_short_text_with_a_credit_line_is_split_from_its_question():
+    body = ("This text is adapted from an old diary.\nThe writer is at a fair.\nThe stalls are so set out that every\n"
+            "visitor finds the way with ease, and\nno one asks for a map.\n©1901 by A Small Press\nAs used in the text, what does the word most nearly mean?")
+    passage, stem = split_passage(body, [650, 636, 613, 598, 584, 561, 535])
+    assert stem == "As used in the text, what does the word most nearly mean?"
+    assert passage.endswith("©1901 by A Small Press") and passage.count("\n\n") == 2
+    # printed with no extra space around the credit line: the line itself still ends the passage
+    passage, stem = split_passage(body, [650 - 14 * n for n in range(7)])
+    assert passage.endswith("©1901 by A Small Press") and stem.startswith("As used in the text")
+
+
+def test_segment_names_with_bars_reaching_over_the_commas_are_separate_pictures(tmp_path):
+    rows = [*_head("e1e2e3e4"), (672, 36, "Sides"), (672, 150, ","), (672, 184, ","), (672, 192, "and"), (672, 238, "are equal."),
+            *_tail()]
+    letters = "125 672 22 8 re f 157 672 22 8 re f 214 672 18 8 re f"
+    bars = "124 682 28 0.6 re f 155 682 31 0.6 re f 213 682 20 0.6 re f"   # the first two end over the comma after them
+    _store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "o.pdf", [(rows, f"{letters} {bars}")]))
+    assert q.equation_images == 3 and q.stem_latex.count("![equation]") == 3
+    assert ", ," not in q.stem_latex and "), ![equation](" in q.stem_latex and "), and ![equation](" in q.stem_latex
+
+
+def test_repair_brings_in_a_changed_picture_and_fixes_money_written_as_math(tmp_path, monkeypatch):
+    import runpy
+    import sys
+    from pathlib import Path
+
+    from supertutor.bank import BankQuestion, Choice
+
+    rows = [*_head("f1f2f3f4", "Problem-Solving and Data Analysis Two-variable data: Models and scatterplots Easy"),
+            (672, 36, "Each point is one day."), (420, 36, "What is the slope?"), *_tail(380)]
+    pdf = _pages_pdf(tmp_path / "g.pdf", [(rows, "199.6 500 200 0.8 re f 219.6 480 0.8 160 re f")])
+    fresh_store = BankStore(tmp_path / "fresh.db", SAT_PACK)
+    fresh = import_cb_export(pdf, fresh_store).questions[0]
+    written = BankQuestion(id="tz-0000aaaa", skill_id=fresh.skill_id, kind="mcq", stem_latex=r"A pen costs $\$2$. Which is it?",
+                           choices=[Choice(label=c, text_latex=rf"$\${n}$") for n, c in enumerate("ABCD", 1)], key="B",
+                           source="tutor-ai", generated=True)
+    db = tmp_path / "user.db"
+    store = BankStore(db, SAT_PACK)
+    store.add_with_images([(fresh, {"figure": b"an older crop"}), (written, {})])   # the same words, an older picture
+    script = Path(__file__).resolve().parent.parent / "scripts" / "repair-underlines.py"
+    monkeypatch.setattr(sys, "argv", [str(script), "--db", str(db), str(pdf)])
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(script), run_name="__main__")
+    assert store.get_image(fresh.id, "figure") == fresh_store.get_image(fresh.id, "figure")
+    fixed = store.get("tz-0000aaaa")
+    assert fixed.stem_latex == r"A pen costs \$2. Which is it?" and fixed.choices[1].text_latex == r"\$2"
+
+
+def test_the_question_picture_stops_at_an_answer_line_that_starts_the_next_page(tmp_path):
+    from supertutor.cbexport import _ANSWER_LINE, _pieces
+
+    first = ([*_head("a9b8c7d6"), (672, 36, "Which table fits?"), (640, 36, "Answer"), (620, 36, "A."), (600, 36, "B.")], "")
+    after = ([(760, 36, "Correct Answer: B"), (740, 36, "Rationale"), (724, 36, "Choice B is correct.")], "")
+    pages = _first_page(_pages_pdf(tmp_path / "p.pdf", [first, after]))
+    assert len(_pieces(pages, r"\n(Question)\r?\n", _ANSWER_LINE)) == 1   # nothing of page two

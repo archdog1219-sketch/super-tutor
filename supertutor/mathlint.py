@@ -101,6 +101,15 @@ def _lint_line(line: str, issues: list[str]) -> tuple[str, bool, bool]:
     return prefix + "".join(out), fixed, rewrite
 
 
+# "$\$35$": the page's markdown reads "\$" as an escaped dollar, so the math never closes and the rest of the line garbles
+_MONEY_MATH = re.compile(r"\$\\\$(\d[\d,]*(?:\.\d+)?)\$")
+
+
+def unwrap_money(text: str) -> str:
+    """A dollar amount written as math becomes plain text: ``$\\$35$`` -> ``\\$35``."""
+    return _MONEY_MATH.sub(r"\\$\1", text)
+
+
 def lint_math(text: str) -> LintResult:
     saved: list[str] = []
 
@@ -108,11 +117,14 @@ def lint_math(text: str) -> LintResult:
         saved.append(m.group())
         return _MASK.format(len(saved) - 1)
 
-    work = text
+    issues: list[str] = []
+    work = unwrap_money(text)
+    money = work != text
+    if money:
+        issues.append("a dollar amount was written as math ($\\$35$); it is shown as plain text (\\$35)")
     for pattern in _PROTECTED:
         work = pattern.sub(mask, work)
-    issues: list[str] = []
-    lines, fixed, rewrite = [], False, False
+    lines, fixed, rewrite = [], money, False
     for line in work.split("\n"):
         new, f, r = _lint_line(line, issues)
         lines.append(new)
