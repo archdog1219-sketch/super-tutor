@@ -68,3 +68,13 @@ def test_a_long_decimal_that_fills_the_box_is_accepted_cut_short_or_rounded():
 def test_halves_round_away_from_zero():
     assert grade(grid("1/16"), "0.063") and grade(grid("5/16"), "0.313") and grade(grid("-1/16"), "-0.063")
     assert grade(grid("1/16"), "0.062")  # cut short is fine too
+
+
+def test_exponent_and_overlong_answers_are_wrong_at_once():
+    import time
+
+    from supertutor.grading import _as_fraction
+
+    start = time.monotonic()
+    assert _as_fraction("1e99999999") is None and _as_fraction("9" * 5000) is None
+    assert time.monotonic() - start < 0.1 and _as_fraction("3/4") == _as_fraction("0.75")
