@@ -738,3 +738,17 @@ def test_a_quiz_id_in_another_spelling_is_not_found_and_a_locked_submit_saves_no
     r = client.post("/api/quiz/submit", json={"quiz_id": "algebra:cp1", "answers": [{"question_id": "lq1", "answer": "B"}]})
     assert r.status_code == 409 and len(services.attempts.all()) == before
     assert client.post("/api/quiz/start", json={"quiz_id": "algebra:cp" + "9" * 5000}).status_code == 422
+
+
+def test_an_impossible_answer_time_is_treated_as_unknown_everywhere(env):
+    from supertutor.attempts import Attempt as A
+
+    client, services = env[0], env[1]
+    services.bank.add_many([q("nt1", "linear-functions", "easy")])
+    for bad in ("NaN", "Infinity", "-1", "1e400"):
+        body = '{"question_id": "nt1", "answer": "B", "time_seconds": %s}' % bad
+        r = client.post("/api/practice/answer", content=body, headers={"content-type": "application/json"})
+        assert r.status_code == 200, (bad, r.text)
+    assert all(a.time_seconds is None for a in services.attempts.all() if a.question_ref == "nt1")
+    assert A(skill_id="s", correct=True, occurred_at=1, source="t", time_seconds=float("inf")).time_seconds is None
+    assert client.post("/api/coach/chat", json={"message": "how am I doing?"}).status_code != 500

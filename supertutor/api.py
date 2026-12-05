@@ -17,7 +17,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, field_validator
 
 from supertutor import profile as sat_profile
-from supertutor.attempts import Attempt
+from supertutor.attempts import Attempt, Seconds
 from supertutor import desmos as desmosmod
 from supertutor import brain as brainmod
 from supertutor import youtube as youtubemod
@@ -414,7 +414,7 @@ async def diagnostic(services: SatServices = Services):
 class DiagnosticAnswer(BaseModel):
     question_id: str
     answer: str = Field(min_length=1)
-    time_seconds: float | None = None
+    time_seconds: Seconds = None
 
 
 class DiagnosticSubmit(BaseModel):
@@ -676,7 +676,7 @@ async def quiz_start(body: QuizStartBody, services: SatServices = Services):
 class QuizAnswer(BaseModel):
     question_id: str
     answer: str = Field(min_length=1)
-    time_seconds: float | None = None
+    time_seconds: Seconds = None
 
 
 class QuizSubmitBody(BaseModel):
@@ -710,7 +710,7 @@ async def quiz_submit(body: QuizSubmitBody, services: SatServices = Services):
 class AnswerBody(BaseModel):
     question_id: str
     answer: str
-    time_seconds: float | None = None
+    time_seconds: Seconds = None
 
 
 def _require_question(services: SatServices, qid: str) -> BankQuestion:
@@ -1105,7 +1105,7 @@ class StudyAnswerBody(BaseModel):
     skill_id: str
     question_id: str
     answer: str
-    time_seconds: float | None = None
+    time_seconds: Seconds = None
 
 
 @router.post("/study/answer")

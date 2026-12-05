@@ -3,11 +3,25 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from pathlib import Path
+from typing import Annotated, Any
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, BeforeValidator, computed_field
 
 from supertutor.db import connect
+
+
+def _sane_seconds(value: Any) -> Any:
+    """A time that can't be real (NaN, infinite, negative) is treated as unknown rather than stored or shown. Long but real
+    times are kept: the game plan and timing notes already cap outliers."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and not (math.isfinite(value) and value >= 0):
+        return None
+    return value
+
+
+#: Seconds spent on a question, from the page or a saved row.
+Seconds = Annotated[float | None, BeforeValidator(_sane_seconds)]
 
 
 class Attempt(BaseModel):
@@ -18,7 +32,7 @@ class Attempt(BaseModel):
     question_ref: str | None = None
     student_answer: str | None = None
     correct_answer: str | None = None
-    time_seconds: float | None = None
+    time_seconds: Seconds = None
     #: When set, identifies the attempt instead of the timestamp (imports with stable content ids).
     dedupe_seed: str | None = None
 
