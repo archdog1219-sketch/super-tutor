@@ -47,7 +47,7 @@ HINT_SYSTEM = (
 )
 MAX_HISTORY = 8
 #: Phrases that would give the answer away; a hint containing one is replaced rather than shown.
-_GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**(?-i:[A-D])\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b(?!\)?\s*(?:/|or\b|and\b))", re.I)
+_GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|'s|would be|should be|:)\s*\(?\**(?-i:[A-D])\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b(?!\)?\s*(?:/|or\b|and\b))", re.I)
 _NUMBER = re.compile(r"\\frac\{(-?\d+)\}\{(-?\d+)\}|(-?\d+(?:\.\d+)?)\s*/\s*(\d+)(?!\d|\.\d)|(-?\d*\.\d+|-?\d+)")
 _RESULT = re.compile(r"(?:=|\bis\b|\bequals\b|\bgives\b|\bget\b|\bmakes\b|\bcomes to\b|\bworks out to\b)\s*\$?\s*$", re.I)
 
@@ -117,7 +117,7 @@ def reveals_answer(reply: str, q) -> bool:
         letter = rf"(?:choice\s+|option\s+|answer\s+)?\(?(?-i:{k})\)?(?!\s*(?:/|or\b|and\b)\s*(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b(?!\)?\s*(?:is|was|isn't|wasn't|'s\s+(?:not|wrong|out|off|incorrect|a\s+trap|close|tempting)|fails|loses|doesn't)\b))"  # the letter itself only in capitals: "it is a start" is not choice A
         if re.search(rf"\b{letter}\s*(?:is|'s|looks|seems|would be|should be|works|fits)\s+(?:the\s+)?(?:correct|right|best|one|answer|it)\b", reply, re.I) \
            or re.search(rf"\b(?:it's|it is|its|that's|answer:?|go with|go for|pick|choose|select|choosing|picking|stick with|lock in|definitely|only)\s+{letter}\b", reply, re.I) \
-           or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?\s+it is\b(?!\s+not)", reply, re.I) \
+           or re.search(rf"(?:\b(?:choice|option)\s+)?(?<![A-Za-z'])\(?(?-i:{k})\)?\s+it is\b(?!\s+not)", reply, re.I) \
            or re.search(rf"\b{k}\b[^.?!]{{0,40}}\b(?:right one|correct one|is right|is correct)\b", reply) \
            or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?[^.?!]{{0,30}}\b(?:right|correct)\b", reply, re.I):
             return True
@@ -181,18 +181,19 @@ class ExplanationService:
         return f"{q.id}|{bucket}|{'deep' if deep else 'std'}|{style}"
 
     @staticmethod
-    def _prompt(q: BankQuestion, student_answer: str | None) -> str:
+    def _prompt(q: BankQuestion, student_answer: str | None, with_key: bool = True) -> str:
         choices = "\n".join(f"{c.label}. {c.text_latex}" for c in q.choices or [])
         if student_answer == DONT_KNOW:
             picked = "The student said they did not know the answer and has not picked a choice."
         else:
             picked = f"The student answered: {student_answer}." if student_answer else "The student did not answer."
         passage = f"Passage:\n{q.passage_latex}\n" if q.passage_latex else ""
+        answer_line = f"Correct answer: {q.key}.\n" if with_key else ""
         if q.question_image or q.equation_images:
             # the equations are pictures, so the tutor is given the whole question as one picture instead of text with gaps
-            return f"The question and its answer choices are in the attached image.\nCorrect answer: {q.key}.\n{picked}"
+            return f"The question and its answer choices are in the attached image.\n{answer_line}{picked}"
         graphic = "A graph or table for this question is in the attached image.\n" if q.figure_image else ""
-        return f"{graphic}{passage}Question:\n{q.stem_latex}\n{choices}\nCorrect answer: {q.key}.\n{picked}"
+        return f"{graphic}{passage}Question:\n{q.stem_latex}\n{choices}\n{answer_line}{picked}"
 
     async def explain(
         self,
@@ -244,13 +245,15 @@ class ExplanationService:
         talk = "\n".join(f"{'Student' if t['role'] == 'user' else 'Tutor'}: {t['content']}" for t in history[-MAX_HISTORY:])
         leaning = f"The student is currently leaning towards choice {picked}.\n" if picked else ""
         prompt = (
-            f"{self._prompt(q, None)}\n(Keep the correct answer to yourself.)\n{leaning}{calculator_note(calculator or [])}\n"
+            # A hint is never given the key: what it doesn't know it can't give away (the reply check is a second guard).
+            f"{self._prompt(q, None, with_key=False)}\n{leaning}{calculator_note(calculator or [])}\n"
             f"{'Conversation so far:' + chr(10) + talk + chr(10) + chr(10) if talk else ''}Student: {message}\nTutor:"
         )
         course = vault_note(q.skill_id, 1500)
         course_block = f"\nCourse notes for this kind of question (teach the method from these; never use them to reveal this question's answer):\n{course}" if course else ""
         course_block += f"\n{extra_notes}" if extra_notes else ""
-        done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}{course_block}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
+        hint_rules = f"{HINT_SYSTEM}\nThese hint rules come first: anything below about explaining an answer does not apply here."
+        done = await self._llm(Task.HINT, f"{hint_rules}\n{style_system(style)}{course_block}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
         text = hint_fallback(q) if reveals_answer(done.text, q) else done.text
         linted = lint_math(text)
         return Explanation(text=linted.text, model=done.model, cached=False)

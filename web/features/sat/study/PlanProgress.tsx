@@ -13,7 +13,7 @@ export function PlanProgress({ state }: { state: StudyState }) {
   return (
     <section aria-label="Your progress" className="space-y-3 rounded border bg-[var(--card)] px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg font-bold">{unit ? `Area ${state.done + 1} of ${state.total}: ${unit.name}` : 'Your plan is complete'}</h2>
+        <h2 className="text-lg font-bold">{unit ? `Skill ${state.done + 1} of ${state.total}: ${unit.name}` : 'Your plan is complete'}</h2>
         <p className="text-sm text-[var(--muted-foreground)]">{`${state.done} of ${state.total} areas finished`}</p>
       </div>
       <div

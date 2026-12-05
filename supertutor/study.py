@@ -110,7 +110,7 @@ def order_skills(pack: ExamPack, skill_map: dict[str, SkillState], bank_counts: 
     seen: set[str] = set()
     for row in (ai or {}).get("order", []) if isinstance(ai, dict) else []:
         sid = row.get("skill_id") if isinstance(row, dict) else None
-        if sid in usable and sid not in seen:
+        if isinstance(sid, str) and sid in usable and sid not in seen:
             seen.add(sid)
             reason = row.get("reason")
             chosen.append((sid, reason.strip() if isinstance(reason, str) and reason.strip() else None))
@@ -202,13 +202,18 @@ class Prefs:
 
     @staticmethod
     def from_dict(d: dict | None) -> "Prefs":
-        d = d or {}
-        levels = tuple(x for x in LEVELS if x in (d.get("levels") or []))
+        d = d if isinstance(d, dict) else {}
+
+        def listed(key: str) -> list:  # the model may send a number or true where a list belongs: that means nothing
+            value = d.get(key)
+            return [value] if isinstance(value, str) else value if isinstance(value, list) else []
+
+        levels = tuple(x for x in LEVELS if x in listed("levels"))
         section = d.get("section") if d.get("section") in ("math", "rw") else None
         mu = d.get("max_units")
-        return Prefs(levels, section, tuple(a for a in (d.get("areas") or []) if isinstance(a, str)),
+        return Prefs(levels, section, tuple(a for a in listed("areas") if isinstance(a, str)),
                      mu if isinstance(mu, int) and 1 <= mu <= 60 else None,
-                     tuple(a for a in (d.get("skills") or []) if isinstance(a, str)), bool(d.get("slow_first")), bool(d.get("slow_only")))
+                     tuple(a for a in listed("skills") if isinstance(a, str)), bool(d.get("slow_first")), bool(d.get("slow_only")))
 
     @property
     def empty(self) -> bool:

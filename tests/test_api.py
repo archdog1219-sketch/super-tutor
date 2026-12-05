@@ -698,6 +698,8 @@ def test_a_hint_is_a_nudge_that_keeps_the_answer_to_itself(env):
     task, system, messages, _ = spy.calls[0]
     assert task.value == "hint"            # a small nudge: the cheap, fast model tier
     assert "NEVER say which choice is correct" in system and "choice B" in messages[-1]["content"]
+    assert "Correct answer" not in messages[-1]["content"]  # the hint model is never told the key
+    assert system.index("You are giving a HINT") < system.index("Explain the key step")  # hint rules come first
 
 
 def test_a_hint_that_gives_the_answer_away_is_replaced(env):
@@ -767,3 +769,11 @@ def test_the_model_asking_for_an_infinite_number_is_ignored():
     from supertutor.coach import _int
 
     assert _int("inf") is None and _int(1e999) is None and _int("1e400") is None and _int("7") == 7
+
+
+def test_next_question_never_repeats_the_one_just_shown_while_another_exists(env):
+    client, services = env[0], env[1]
+    services.bank.add_many([q("r1", "linear-functions", "easy"), q("r2", "linear-functions", "easy")])
+    for shown in (["r1", "r2"], ["r2", "r1"]):
+        got = client.post("/api/practice/next", json={"skill_ids": ["linear-functions"], "exclude": shown}).json()
+        assert got["id"] != shown[-1]

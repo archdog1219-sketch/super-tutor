@@ -114,7 +114,7 @@ export function StudyScreen() {
     return satApi.studyLessonDone(unit.skill_id)
   }
   const nextArea = state.units.find(u => u.status === 'locked')
-  const stepLabel = step === 'learn' ? 'Go over the idea' : step === 'done' ? (nextArea ? `Area finished. Next: ${nextArea.name}` : 'Area finished. See your plan') : undefined
+  const stepLabel = step === 'learn' ? 'Go over the idea' : step === 'done' ? (nextArea ? `Skill finished. Next: ${nextArea.name}` : 'Skill finished. See your plan') : undefined
   const onStep = step === 'learn' ? () => setStep(null) : step === 'done' ? load : undefined
   return (
     <div className="space-y-5">

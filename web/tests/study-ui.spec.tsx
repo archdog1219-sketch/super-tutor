@@ -92,7 +92,7 @@ it('shows one plain bar for the plan and how the current area is going', async (
   const bar = await screen.findByRole('progressbar', { name: 'Plan progress' })
   expect(bar).toHaveAttribute('aria-valuenow', '2')
   expect(bar).toHaveAttribute('aria-valuetext', '2 of 29 areas finished')
-  expect(screen.getByRole('heading', { name: 'Area 3 of 29: Circles' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Skill 3 of 29: Circles' })).toBeInTheDocument()
   expect(screen.getByText(/get 4 of your last 5 right, mostly on medium and hard questions/)).toBeInTheDocument()
   expect(screen.getByText(/a harder question next/)).toBeInTheDocument()
   expect(screen.getAllByTestId('pip').map(p => p.getAttribute('data-result'))).toEqual(['right', 'wrong', 'right', 'none', 'none'])
@@ -255,7 +255,7 @@ it('a failed quiz that locks again stays on the shelf saying what opens it, and 
   fireEvent.click(screen.getByRole('button', { name: 'Back to your plan' }))
   const after = await screen.findByRole('region', { name: 'Checkpoints and area tests' })
   expect(await within(after).findByText(/practise Linear functions to open it again/)).toBeInTheDocument()
-  expect(within(after).getByText(/practise Linear functions, Systems to open it again/)).toBeInTheDocument()
+  expect(within(after).getByText(/practise Linear functions; Systems to open it again/)).toBeInTheDocument()
   expect(within(after).queryByRole('button', { name: /Take Algebra/ })).toBeNull()
 })
 
@@ -274,8 +274,8 @@ it('finishing an area shows its last answer first, then moves on to the next are
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
   await screen.findByText(/Correct answer: B/)
   api.study.mockResolvedValue(state({ done: 3, current: unit({ skill_id: 'c', name: 'Transitions' }) }))
-  fireEvent.click(screen.getByRole('button', { name: 'Area finished. Next: Transitions' }))
-  await screen.findByRole('heading', { name: 'Area 4 of 29: Transitions' })
+  fireEvent.click(screen.getByRole('button', { name: 'Skill finished. Next: Transitions' }))
+  await screen.findByRole('heading', { name: 'Skill 4 of 29: Transitions' })
 })
 
 // ---- telling the tutor how to study now happens in the tutor window ------------------------

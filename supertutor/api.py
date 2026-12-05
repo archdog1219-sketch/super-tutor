@@ -584,15 +584,16 @@ async def practice_next(body: NextBody, services: SatServices = Services):
             raise _error(404, "unknown_set", "That set isn't saved any more.")
         answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
         order = [i for i in chosen["question_ids"] if services.bank.get(i) is not None]
-        left = [i for i in order if i not in set(body.exclude) | answered] or [i for i in order if i not in set(body.exclude)] or order
+        last = set(body.exclude[-1:])  # when everything has been seen, start over, but never with the question just shown
+        left = [i for i in order if i not in set(body.exclude) | answered] or [i for i in order if i not in set(body.exclude)] or [i for i in order if i not in last] or order
         if not left:
             raise _error(404, "bank_empty", "That set has no questions left.")
         return _public(services.bank.get(left[0]), services)
     if body.tool is not None:
         answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
-        found = services.bank.pick_tool(body.tool, exclude=set(body.exclude) | answered) or services.bank.pick_tool(body.tool, exclude=set(body.exclude)) or services.bank.pick_tool(body.tool, exclude=set())
+        found = services.bank.pick_tool(body.tool, exclude=set(body.exclude) | answered) or services.bank.pick_tool(body.tool, exclude=set(body.exclude)) or services.bank.pick_tool(body.tool, exclude=set(body.exclude[-1:])) or services.bank.pick_tool(body.tool, exclude=set())
         if not found:
-            raise _error(404, "bank_empty", "No Desmos questions yet. Make a set on the Desmos page.")
+            raise _error(404, "bank_empty", "No Desmos questions yet. Use Make questions to write some first.")
         return _public(found[0], services)
     if body.mix is not None and body.section is not None:
         return _next_for_mix(body, services)
@@ -612,7 +613,7 @@ async def practice_next(body: NextBody, services: SatServices = Services):
         return []
 
     # Prefer questions never answered; once the bank is used up, recycle rather than report it empty.
-    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set())
+    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set(body.exclude[-1:])) or pick(set())
     if not found:
         raise _error(404, "bank_empty", "No questions yet. Upload a question-bank PDF in the Bank tab.")
     return _public(found[0], services)
@@ -638,7 +639,7 @@ def _next_for_mix(body: NextBody, services: SatServices):
                     return found
         return []
 
-    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set())
+    found = pick(set(body.exclude) | answered) or pick(set(body.exclude)) or pick(set(body.exclude[-1:])) or pick(set())
     if not found:
         raise _error(404, "bank_empty", "No questions yet. Upload a question-bank PDF in the Bank tab.")
     return _public(found[0], services)
@@ -662,7 +663,7 @@ async def quiz_start(body: QuizStartBody, services: SatServices = Services):
         raise _error(404, "quiz_not_found", "That quiz doesn't exist.")
     needs = _quiz_lock(services, spec)
     if needs is not None:
-        raise _error(409, "quiz_locked", f"This quiz opens once these skills are done (4 of their last 5 right): {', '.join(needs)}.")
+        raise _error(409, "quiz_locked", f"This quiz opens once these skills are done (4 of their last 5 right): {'; '.join(needs)}.")
     questions = build_quiz(services.bank, spec)
     if not questions:
         raise _error(404, "bank_empty", "There are no questions for this topic yet. Add some in the Question bank.")

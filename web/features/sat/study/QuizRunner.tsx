@@ -99,7 +99,7 @@ export function QuizRunner({ quizId, onExit, onFinished }: Props) {
         </ul>
         {result.locked && (
           <p className="text-sm">
-            {`These answers count as practice, so this quiz is locked again. Practise ${result.needs?.join(', ') || 'its skills'} until each is done (4 of the last 5 right) to open it again.`}
+            {`These answers count as practice, so this quiz is locked again. Practise ${result.needs?.join('; ') || 'its skills'} until each is done (4 of the last 5 right) to open it again.`}
           </p>
         )}
         <div className="flex flex-wrap gap-2">

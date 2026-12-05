@@ -281,3 +281,33 @@ def test_possessives_are_not_dismissals_and_curly_apostrophes_are_read():
     for reply in ("Only A and C's graphs cross.", "Only A and B's units match."):
         assert not reveals_answer(reply, q), reply
     assert reveals_answer("It\u2019s A.", q) and reveals_answer("It's A and B's wrong.", q)
+
+
+def test_a_broken_json_reply_is_never_shown_raw_or_acted_on():
+    from supertutor.coach import parse_reply
+
+    assert parse_reply('{"reply": "Good question about slopes') [1] == []
+    assert parse_reply('{"reply": "Slopes compare rise to run.", "x": [1') == ("Slopes compare rise to run.", [])
+    text, actions = parse_reply('{"reply": "Made you a set!", "actions": [{"type": "make_set"')
+    assert actions == [] and "Made you a set" not in text and "nothing was changed" in text
+    text, actions = parse_reply('{"actions": [{"type": "make_set", "count": 3}], "rep')
+    assert actions == [] and "{" not in text
+    assert parse_reply("Plain words.") == ("Plain words.", [])
+
+
+def test_the_answers_c_and_c_it_is_count():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="C")
+    assert reveals_answer("The answer's C.", q) and reveals_answer("C it is.", q) and reveals_answer("(C) it is!", q)
+    assert not reveals_answer("C it is not.", q) and not reveals_answer("ABC it is a start.", q)
+
+
+def test_the_model_sending_the_wrong_type_where_a_list_belongs_is_ignored():
+    from supertutor.study import Prefs
+
+    p = Prefs.from_dict({"levels": True, "areas": 5, "skills": 1.5, "max_units": "x"})
+    assert p.levels == () and p.areas == () and p.skills == () and p.max_units is None
+    assert Prefs.from_dict({"levels": "hard"}).levels == ("hard",) and Prefs.from_dict([1, 2]).empty
