@@ -168,6 +168,21 @@ export interface MasteryView {
   skill_window: number
   domains: RoadmapArea[]
 }
+export interface QuizStart {
+  quiz_id: string
+  title: string
+  n: number
+  pass_needed: number
+  questions: PublicQuestion[]
+}
+export interface QuizResult {
+  quiz_id: string
+  correct: number
+  n: number
+  needed: number
+  passed: boolean
+  results: { question_id: string; correct: boolean; correct_answer: string }[]
+}
 export interface MistakeSummary {
   by_reason: Record<string, number>
   by_domain: Record<string, Record<string, number>>

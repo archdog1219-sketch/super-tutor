@@ -7,6 +7,8 @@ import type {
   Explanation,
   HistoryPreview,
   MasteryView,
+  QuizResult,
+  QuizStart,
   MixChoice,
   MixView,
   PracticeTrack,
@@ -152,6 +154,9 @@ export const satApi = {
   diagnosticSubmit: (answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
     call<DiagnosticResult>('/diagnostic/submit', send('POST', { answers })),
   mastery: (track: PracticeTrack = 'mixed') => call<MasteryView>(`/mastery?track=${track}`),
+  quizStart: (quizId: string) => call<QuizStart>('/quiz/start', send('POST', { quiz_id: quizId })),
+  quizSubmit: (quizId: string, answers: { question_id: string; answer: string; time_seconds?: number }[]) =>
+    call<QuizResult>('/quiz/submit', send('POST', { quiz_id: quizId, answers })),
   study: () => call<StudyState>('/study'),
   studyPlan: (body: { force?: boolean; confirmed?: boolean }) => call<StudyState>('/study/plan', send('POST', body)),
   studyLesson: (skillId: string) =>
@@ -165,6 +170,7 @@ export const satApi = {
   studyTipsClear: () => call<StudyState>('/study/tips/clear', send('POST', {})),
   resumeGet: (scope: string) => call<{ question: PublicQuestion | null; state: ResumeState }>(`/resume?scope=${encodeURIComponent(scope)}`),
   resumeSave: (scope: string, question_id: string, state: ResumeState) => call<{ ok: boolean }>('/resume', send('PUT', { scope, question_id, state })),
+  resumeClear: (scope: string) => call<{ ok: boolean }>(`/resume?scope=${encodeURIComponent(scope)}`, { method: 'DELETE' }),
   gameplan: () => call<Gameplan>('/gameplan'),
   gameplanExplain: () => call<{ text: string }>('/gameplan/explain', send('POST', {})),
   setFlag: (question_id: string, flagged: boolean) => call<{ flagged: boolean }>('/flags', send('POST', { question_id, flagged })),

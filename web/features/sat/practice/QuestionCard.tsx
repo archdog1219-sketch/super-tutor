@@ -28,6 +28,8 @@ interface Props {
   number?: number
   /** Called whenever the picked choice changes, so a hint can say what the student is leaning towards. */
   onPick?: (choice: string) => void
+  /** Once the question is answered: the right choice, marked green (and a wrong pick red). */
+  correctAnswer?: string
 }
 
 const toolButton = (on: boolean) =>
@@ -75,7 +77,7 @@ export function clampGridIn(value: string): string {
   return (negative ? '-' : '') + body.slice(0, 5)
 }
 
-export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft, number, onPick }: Props) {
+export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtra, submitLabel = 'Submit', onDontKnow, initial, onDraft, number, onPick, correctAnswer }: Props) {
   const [answer, setAnswer] = useState(initial?.answer ?? '')
   // A question picked up again keeps the seconds already spent on it, not the time the app was closed.
   const [startedAt] = useState(() => Date.now() - (initial?.elapsed ?? 0) * 1000)
@@ -137,14 +139,20 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
       {(question.choices ?? []).map(choice => {
         const out = eliminated.includes(choice.label)
         const picked = answer === choice.label
+        const mark = correctAnswer === undefined ? null : choice.label === correctAnswer ? 'correct' : picked ? 'wrong' : null
         const part = choice.label as 'A' | 'B' | 'C' | 'D'
         return (
           <div key={choice.label} className="flex items-stretch gap-2">
             <label
               data-testid={`row-${choice.label}`}
               data-eliminated={out ? 'true' : 'false'}
+              data-mark={mark ?? undefined}
               className={`relative flex flex-1 cursor-pointer items-center gap-3 rounded-[10px] border-[1.5px] px-3.5 py-2.5 transition-all duration-150 ${
-                picked
+                mark === 'correct'
+                  ? 'border-green-600 bg-green-600/10 shadow-[0_0_0_1px_theme(colors.green.600)_inset]'
+                  : mark === 'wrong'
+                  ? 'border-red-500 bg-red-500/10 shadow-[0_0_0_1px_theme(colors.red.500)_inset]'
+                  : picked
                   ? 'border-[var(--primary)] bg-[var(--primary-soft)] shadow-[0_0_0_1px_var(--primary)_inset]'
                   : 'border-[var(--foreground)]/70 hover:bg-[var(--muted)]'
               } ${rowsFromPicture ? (out ? 'bg-neutral-100 text-neutral-900' : 'bg-white text-neutral-900') : out ? 'bg-[var(--muted,#f3f4f6)]' : ''} ${out ? 'opacity-60' : ''}`}
@@ -167,6 +175,11 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
               >
                 {choice.label}
               </span>
+              {mark && (
+                <span className={`order-last ml-auto shrink-0 text-xs font-semibold ${mark === 'correct' ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {mark === 'correct' ? '✓ Correct answer' : '✗ Your answer'}
+                </span>
+              )}
               {rowsFromPicture ? (
                 <div className="flex-1"><TrimmedImage src={bankPartUrl(question.id, part)} alt={`Choice ${choice.label}`} onSize={w => setChoiceWidths(p => (p[choice.label] === w ? p : { ...p, [choice.label]: w }))} className="!bg-transparent" /></div>
               ) : (

@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   study: vi.fn(), studyPlan: vi.fn(), studyLesson: vi.fn(), studyLessonDone: vi.fn(), studyNext: vi.fn(), studyAnswer: vi.fn(),
   studyTips: vi.fn(), studyTipsClear: vi.fn(), studyDefer: vi.fn(), explain: vi.fn(), chat: vi.fn(), predict: vi.fn(),
   tagMistake: vi.fn(), profile: vi.fn(), tutorLog: vi.fn(), tutorChat: vi.fn(), tutorClear: vi.fn(),
+  resumeGet: vi.fn(), resumeSave: vi.fn(), resumeClear: vi.fn(), mastery: vi.fn(), quizStart: vi.fn(), quizSubmit: vi.fn(),
 }))
 vi.mock('@/features/sat/api', async () => {
   const actual = await vi.importActual<typeof import('@/features/sat/api')>('@/features/sat/api')
@@ -13,7 +14,7 @@ vi.mock('@/features/sat/api', async () => {
 })
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
 
-import { StudyScreen } from '@/features/sat/study/StudyScreen'
+import { StudyScreen, levelAfterLesson } from '@/features/sat/study/StudyScreen'
 import { TutorWindow } from '@/features/sat/tutor/TutorWindow'
 import { resetTutorStore } from '@/lib/tutorStore'
 import { resetTutorPresence } from '@/lib/tutorPresence'
@@ -164,6 +165,69 @@ it('struggling: the wrong answer is explained first, then the tutor offers the l
   fireEvent.click(screen.getByRole('button', { name: 'Back to practice' }))
   await waitFor(() => expect(api.studyLessonDone).toHaveBeenCalledWith('circles'))
   await screen.findByRole('button', { name: 'Review the lesson' })
+})
+
+it('back from the lesson comes a new question, not the one just missed, and the lesson promises what the plan will give', async () => {
+  // a working place-to-resume store, like the server's
+  let saved: { question: ReturnType<typeof question>; state: object } | null = null
+  api.resumeSave.mockImplementation(async (_scope: string, id: string, st: object) => {
+    saved = { question: question(id), state: st }
+    return { ok: true }
+  })
+  api.resumeGet.mockImplementation(async () => saved ?? { question: null, state: {} })
+  api.resumeClear.mockImplementation(async () => {
+    saved = null
+    return { ok: true }
+  })
+  api.studyNext.mockResolvedValueOnce(question('q1')).mockResolvedValueOnce(question('q2'))
+  // the student only allows medium and hard, so after the lesson it is another medium one, not an easier one
+  const tips = { ...noTips, prefs: { ...noTips.prefs, levels: ['medium', 'hard'], empty: false } }
+  api.study.mockResolvedValue(state({ tips }))
+  api.studyAnswer.mockResolvedValue({ attempt_id: 'a1', correct: false, correct_answer: 'B', unit: unit({ stage: 'learn', practice: practice({ n: 2, recent: [false, false], levels: ['medium', 'medium'] }) }) })
+  api.studyLessonDone.mockResolvedValue(state({ tips, current: unit({ lessons: 1, practice: practice({ next_level: 'medium' }) }) }))
+  render(<Study />)
+  await screen.findByText('Stem q1')
+  fireEvent.click(screen.getByLabelText(/option A/))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Go over the idea' }))
+  await screen.findByText(/The key idea is the radius/)
+  expect(screen.getByText(/Let's slow down/).closest('p')).toHaveTextContent('Then you try another medium problem.')
+  fireEvent.click(screen.getByRole('button', { name: 'Back to practice' }))
+  expect(await screen.findByText('Stem q2')).toBeInTheDocument()
+  expect(screen.queryByText('Stem q1')).toBeNull()
+  expect(screen.queryByText(/Correct answer: B/)).toBeNull()
+  expect(api.resumeClear).toHaveBeenCalledWith('study:circles')
+})
+
+it('the lesson promises an easier problem when one will come', () => {
+  expect(levelAfterLesson(['medium', 'hard'], [])).toBe('medium')
+  expect(levelAfterLesson(['medium'], [])).toBe('easy')
+  expect(levelAfterLesson(['easy'], [])).toBe('easy')
+  expect(levelAfterLesson([], [])).toBe('easy')
+  expect(levelAfterLesson(['medium'], ['medium', 'hard'])).toBe('medium')
+  expect(levelAfterLesson(['easy'], ['hard'])).toBe('hard')
+})
+
+it('an earned checkpoint is offered on the plan, runs as a quiz, and shows the result', async () => {
+  const item = (kind: string, id: string, status: string) => ({ kind, id, name: id, status, recent_correct: 0, recent_n: 0, recent: [], quiz_id: kind === 'skill' ? null : id })
+  api.mastery.mockResolvedValue({
+    track: 'mixed', current: 'algebra', course_percent: 10, skill_needed: 4, skill_window: 5,
+    domains: [{ id: 'algebra', name: 'Algebra', section: 'math', status: 'learning', current_skill: null,
+      items: [item('skill', 's1', 'done'), item('checkpoint', 'algebra:cp1', 'ready'), item('test', 'algebra:test', 'locked')] }],
+  })
+  api.quizStart.mockResolvedValue({ quiz_id: 'algebra:cp1', title: 'Algebra checkpoint 1', n: 1, pass_needed: 1, questions: [question('z1')] })
+  api.quizSubmit.mockResolvedValue({ quiz_id: 'algebra:cp1', correct: 1, n: 1, needed: 1, passed: true, results: [{ question_id: 'z1', correct: true, correct_answer: 'B' }] })
+  render(<StudyScreen />)
+  const shelf = await screen.findByRole('region', { name: 'Checkpoints and area tests' })
+  expect(within(shelf).queryByRole('button', { name: /area test/ })).toBeNull() // locked: not offered yet
+  fireEvent.click(within(shelf).getByRole('button', { name: 'Take Algebra checkpoint 1' }))
+  expect(await screen.findByText('Algebra checkpoint 1')).toBeInTheDocument()
+  fireEvent.click(screen.getByLabelText(/option B/))
+  fireEvent.click(screen.getByRole('button', { name: 'Finish quiz' }))
+  expect(await screen.findByText('You passed!')).toBeInTheDocument()
+  expect(api.quizSubmit).toHaveBeenCalledWith('algebra:cp1', [expect.objectContaining({ question_id: 'z1', answer: 'B' })])
+  fireEvent.click(screen.getByRole('button', { name: 'Back to your plan' }))
+  expect(await screen.findByText('Stem q1')).toBeInTheDocument()
 })
 
 it('a unit that is already in the lesson stage (after a reload) opens on the lesson', async () => {

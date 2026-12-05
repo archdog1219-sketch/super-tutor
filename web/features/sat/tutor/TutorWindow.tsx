@@ -6,8 +6,9 @@ import { SatMath } from '../SatMath'
 import { DeepConfirm } from '../DeepConfirm'
 import { OfficialExplanation } from '../practice/OfficialExplanation'
 import { Bubble, Thinking, TutorBadge, useStickToBottom } from '../chat/ChatParts'
-import { clearTutor, closeTutor, explainQuestion, sendTutorMessage, useTutorState, type TutorMsg } from '@/lib/tutorStore'
+import { clearTutor, closeTutor, explainQuestion, sendTutorMessage, useTutorState, type Answered, type TutorMsg } from '@/lib/tutorStore'
 import { useTutorPresence } from '@/lib/tutorPresence'
+import { raiseWindow, useWindowLayer } from '@/lib/windowStack'
 
 const SUGGESTIONS = [
   { label: 'Build me a study plan', text: 'Build me a study plan that starts with my weakest areas.' },
@@ -37,7 +38,7 @@ function Card({ children, className = '', delay = 0 }: { children: React.ReactNo
   )
 }
 
-function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: () => void }) {
+function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: (target: Answered) => void }) {
   if (msg.role === 'user')
     return (
       <div className="anim-msg ml-auto max-w-[85%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-[var(--muted)] px-4 py-2.5 text-[15px] leading-7">
@@ -84,10 +85,10 @@ function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: () => void }) {
         <Card className="bg-[var(--primary-soft)]">
           <p className="mb-2 font-medium">Want it explained another way?</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void explainQuestion(false)} className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:brightness-110 active:scale-[0.97]">
+            <button type="button" onClick={() => void explainQuestion(false, { questionId: msg.questionId, answer: msg.answer })} className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:brightness-110 active:scale-[0.97]">
               Explain with AI
             </button>
-            <button type="button" onClick={onDeeper} className="rounded-lg border bg-[var(--card)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)]">
+            <button type="button" onClick={() => onDeeper({ questionId: msg.questionId, answer: msg.answer })} className="rounded-lg border bg-[var(--card)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)]">
               Explain deeper
             </button>
           </div>
@@ -132,10 +133,11 @@ const closeTutorOnNarrow = () => {
 export function TutorWindow() {
   const { open, messages, busy, error, screen } = useTutorState()
   const [draft, setDraft] = useState('')
-  const [confirmDeep, setConfirmDeep] = useState(false)
+  const [confirmDeep, setConfirmDeep] = useState<Answered | null>(null) // the question an "Explain deeper" offer belongs to
   const scroller = useStickToBottom(`${messages.length}:${busy}`)
   const box = useRef<HTMLTextAreaElement>(null)
   useTutorPresence(open, 'tutor')
+  const layer = useWindowLayer('tutor-window', open)
 
   useEffect(() => {
     document.body.dataset.tutor = open ? 'open' : ''
@@ -166,7 +168,9 @@ export function TutorWindow() {
     <aside
       data-tutor-window
       aria-label="Tutor"
-      className="anim-drawer fixed bottom-0 right-0 top-[52px] z-30 flex w-[min(440px,100vw)] flex-col border-l bg-[var(--card)] shadow-[var(--shadow)]"
+      onPointerDownCapture={() => raiseWindow('tutor-window')}
+      style={{ zIndex: layer }}
+      className="anim-drawer fixed bottom-0 right-0 top-[52px] flex w-[min(440px,100vw)] flex-col border-l bg-[var(--card)] shadow-[var(--shadow)]"
     >
       <header className="flex items-center gap-2.5 border-b px-4 py-3">
         <TutorBadge size={28} />
@@ -213,7 +217,7 @@ export function TutorWindow() {
           </div>
         )}
         {messages.map(m => (
-          <Message key={m.id} msg={m} onDeeper={() => setConfirmDeep(true)} />
+          <Message key={m.id} msg={m} onDeeper={setConfirmDeep} />
         ))}
         {busy && <Thinking />}
         {error && (
@@ -266,10 +270,10 @@ export function TutorWindow() {
       {confirmDeep && (
         <DeepConfirm
           title="Use your most capable model for a deeper explanation?"
-          onCancel={() => setConfirmDeep(false)}
+          onCancel={() => setConfirmDeep(null)}
           onConfirm={() => {
-            setConfirmDeep(false)
-            void explainQuestion(true)
+            setConfirmDeep(null)
+            void explainQuestion(true, confirmDeep)
           }}
         />
       )}

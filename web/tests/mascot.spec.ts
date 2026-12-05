@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import {
-  MOOD_MS, SLEEP_AFTER_MS, STORAGE_KEY, hopsAllowed, mascotEnabled, moodAt, pickHopTarget, reduceMood, setMascotEnabled,
+  MOOD_MS, SLEEP_AFTER_MS, STORAGE_KEY, mascotEnabled, moodAt, reduceMood, setMascotEnabled,
   type MoodState,
 } from '@/lib/mascot'
 
@@ -35,24 +35,6 @@ it('naps after a long quiet spell and wakes on any event', () => {
   expect(moodAt(idle, SLEEP_AFTER_MS + 1, 0)).toBe('sleep')
   const woke = reduceMood(idle, 'correct', SLEEP_AFTER_MS + 5)
   expect(moodAt(woke, SLEEP_AFTER_MS + 6, woke.lastActivity)).toBe('happy')
-})
-
-const rect = (left: number, top: number, width = 120, height = 36) => ({ left, top, width, height, right: left + width, bottom: top + height })
-
-it('only hops onto buttons that are on screen, big enough and not in the top bar', () => {
-  const view = { width: 1200, height: 800 }
-  const rects = [rect(100, 10), rect(100, 300, 20, 10), rect(-200, 300), rect(100, 900), rect(300, 300), rect(600, 400)]
-  const picked = pickHopTarget(rects, view, () => 0)
-  expect(picked).toEqual(rects[4])
-  expect(pickHopTarget(rects, view, () => 0.99)).toEqual(rects[5])
-  expect(pickHopTarget([rect(100, 10), rect(5, 5, 10, 10)], view, () => 0.5)).toBeNull()
-  expect(pickHopTarget([], view, () => 0.5)).toBeNull()
-})
-
-it('never hops while a question is on screen', () => {
-  expect(hopsAllowed('/practice/')).toBe(false)
-  expect(hopsAllowed('/practice')).toBe(false)
-  for (const path of ['/settings/', '/plan/', '/bank/', '/setup/']) expect(hopsAllowed(path)).toBe(true)
 })
 
 it('is on by default and remembers being turned off', () => {

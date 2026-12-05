@@ -83,7 +83,7 @@ export function TutorPanel({
       <header className="flex items-center gap-2.5 border-b px-4 py-3">
         <TutorBadge />
         <div className="leading-tight">
-          <h3 className="text-sm font-semibold">Tutor</h3>
+          <h3 className="text-sm font-semibold">Hint</h3>
           <p className="text-xs text-[var(--muted-foreground)]">Hints for this question</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close hint tutor" className="ml-auto rounded-md px-2 text-lg leading-none text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]">

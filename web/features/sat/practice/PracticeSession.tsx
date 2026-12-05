@@ -241,6 +241,7 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
               onDraft={state => save(question.id, state)}
               number={mode === 'diagnostic' ? index + 1 : seen.current.length}
               onPick={onPick}
+              correctAnswer={result?.correct_answer}
               toolbarExtra={
                 <>
                   {question.section !== 'rw' && (
