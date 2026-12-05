@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import json
 
 from fastapi import FastAPI
@@ -530,7 +532,8 @@ def test_a_failed_quiz_does_not_master_and_a_retry_can_still_pass(env):
     assert "Linear functions" in refused.json()["detail"]["hint"]
     good = [{"question_id": x["id"], "answer": "B"} for x in start["questions"]]
     assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": good}).status_code == 409  # still locked
-    _unlock(services)  # the skills are practised again, so it reopens
+    # the skill is practised again (newer than the quiz's misses), so it reopens
+    services.attempts.add_many([Attempt(skill_id="linear-functions", correct=True, occurred_at=time.time() + i, source="t", dedupe_seed=f"again{i}") for i in range(5)])
     assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": good}).json()["passed"] is True
     assert client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).status_code == 200      # a pass can always be retaken
 
