@@ -198,7 +198,14 @@ class HelperTestBody(BaseModel):
 @router.post("/helper/test")
 async def helper_test(body: HelperTestBody, secrets: SecretStore = Depends(get_secrets), http: httpx.AsyncClient = Depends(get_http)):
     """One tiny request to find out whether the helper works. Saves nothing."""
-    key = (body.key or "").strip() or helper_mod.key_for(secrets, body.id, body.base_url)
+    key = (body.key or "").strip()
+    if not key and body.id == "custom":
+        # The saved custom key only goes to the saved custom server, never to an address typed just for a test.
+        saved = next((h for h in load_settings().helpers if h.id == "custom"), None)
+        same = saved is not None and helper_mod.same_host(saved.base_url, body.base_url)
+        key = (secrets.get("custom") or "") if same else ""
+    elif not key:
+        key = helper_mod.key_for(secrets, body.id, body.base_url)
     try:
         done = await helper_mod.call_helper(http, body.base_url, body.model, key, "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}])
     except helper_mod.HelperError as exc:

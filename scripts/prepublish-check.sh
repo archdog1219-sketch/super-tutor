@@ -3,6 +3,7 @@
 # Needs: gitleaks, trufflehog (brew install gitleaks trufflehog).
 # Put anything personal you must never publish (your own email, name, home folder) in PERSONAL_PATTERNS, a regex.
 set -u
+set -o pipefail  # a scanner that fails must not look like a clean result
 fail=0
 say() { printf '\n== %s\n' "$1"; }
 

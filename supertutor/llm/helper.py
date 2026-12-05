@@ -36,6 +36,13 @@ PRESETS: list[dict[str, Any]] = [
 PRESET_IDS = frozenset(p["id"] for p in PRESETS)
 
 
+def same_host(a: str, b: str) -> bool:
+    try:
+        return bool(urlsplit(a).hostname) and urlsplit(a).hostname == urlsplit(b).hostname and urlsplit(a).port == urlsplit(b).port
+    except ValueError:
+        return False
+
+
 def key_for(secrets: Any, helper_id: str | None, base_url: str) -> str:
     """The saved key for a helper preset, but only when it goes to that preset's own host, so a key can never be
     pointed at another server (and a main provider's key is never used as a helper key)."""

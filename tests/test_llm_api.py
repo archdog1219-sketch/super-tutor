@@ -268,3 +268,25 @@ def test_a_helper_address_with_control_characters_is_refused(tmp_path, monkeypat
     client = TestClient(create_app(webui_dir=None), base_url="http://127.0.0.1")
     bad = client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://x.example/v1\u0000", "model": "m"}})
     assert bad.status_code == 422
+
+
+def test_the_saved_custom_key_is_never_sent_to_an_address_typed_only_for_a_test(env):
+    client, secrets, holder = env
+    client.put("/api/llm", json={"add_helper": {"id": "custom", "base_url": "https://mine.example/v1", "model": "m"}})
+    client.put("/api/llm/key", json={"provider": "custom", "key": "custom-key-0123456789abcdef"})
+    sent: list[str | None] = []
+
+    async def fake_call(http, base_url, model, key, system, messages):
+        sent.append(key)
+        from supertutor.llm.types import Completion
+        return Completion("OK", model, 1, 1)
+
+    import supertutor.llm.helper as helper_mod
+    original = helper_mod.call_helper
+    helper_mod.call_helper = fake_call
+    try:
+        client.post("/api/llm/helper/test", json={"id": "custom", "base_url": "https://other.example/v1", "model": "m"})
+        client.post("/api/llm/helper/test", json={"id": "custom", "base_url": "https://mine.example/v1", "model": "m"})
+    finally:
+        helper_mod.call_helper = original
+    assert sent == ["", "custom-key-0123456789abcdef"]

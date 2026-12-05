@@ -176,3 +176,20 @@ def test_stating_the_correct_value_of_an_open_question_counts_as_giving_it_away(
     assert reveals_answer("S matches Z, and angle S is given as 135°.", q)
     assert not reveals_answer("Compare the choices 45, 90, 120 and 135 degrees.", q)
     assert not reveals_answer("Corresponding angles of similar triangles are equal.", q)
+
+
+def test_the_official_working_of_a_numeric_starter_question_is_never_shown_before_it_is_answered():
+    import json
+    from pathlib import Path
+
+    from supertutor.bank import BankQuestion
+    from supertutor.explain import reveals_answer
+
+    rows = [json.loads(l) for l in (Path(__file__).parents[1] / "supertutor/seed/starter/questions.jsonl").read_text().splitlines() if l.strip()]
+    for row in rows:
+        q = BankQuestion(**{k: v for k, v in row.items() if k in BankQuestion.model_fields})
+        if q.id.startswith("starter-m") and q.id != "starter-m16":  # m16's answer is a sentence: left to the prompt rules
+            assert reveals_answer(q.rationale_text or "", q), q.id
+        assert reveals_answer(f"{q.key} is correct.", q) and reveals_answer(f"It's {q.key}.", q), q.id
+        others = ", ".join(c for c in "ABCD" if c != q.key)
+        assert reveals_answer(f"Rule out {others}.", q), q.id
