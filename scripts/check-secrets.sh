@@ -16,5 +16,6 @@ check 'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' 'looks like a Gi
 check '-----BEGIN [A-Z ]*PRIVATE KEY-----' 'contains a private key'
 check '/Users/[A-Za-z0-9._-]+/|/home/[a-z][A-Za-z0-9._-]+/|C:\\Users\\' 'contains a personal file path'
 check 'compassprep\.com/[^ ]*[0-9a-f]{8,}|student[_-]?id=' "contains a student account link"
-if printf "%s\n" "$list" | grep -E "(^|/)(\.env|secrets\.json|[^/]*\.pem|[^/]*\.db)$|^seed-local/" >/dev/null; then echo "BLOCKED: a secrets or data file is staged"; bad=1; fi
+check '"source": *"collegeboard|"id": *"cb-' 'contains College Board question records (not ours to publish)'
+if printf "%s\n" "$list" | grep -E "(^|/)(\.env|secrets\.json|[^/]*\.pem|[^/]*\.db|[^/]*\.pdf)$|^(seed-local|dev-data|desktop/stage)/" >/dev/null; then echo "BLOCKED: a secrets or data file is staged"; bad=1; fi
 exit $bad

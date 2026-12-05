@@ -1,11 +1,14 @@
 name: Release
-# Builds the installers for Mac and Windows when a version tag is pushed (git tag v0.1.0 && git push --tags).
+# Builds the installers for Mac and Windows on clean GitHub machines when a version tag is pushed
+# (git tag v0.1.0 && git push --tags), then attaches them, with SHA-256 checksums and build provenance, to a draft release.
 # The installers are NOT signed or notarized: macOS and Windows will show a security warning on first open.
 on:
   push: { tags: ["v*"] }
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
   build:
+    # Builds run with a read-only token: nothing installed from npm or PyPI can touch the repository or its releases.
+    permissions: { contents: read }
     strategy:
       fail-fast: false
       matrix:
@@ -15,10 +18,11 @@ jobs:
           - { os: windows-latest, script: dist:win, arch: x64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: "22" }
       - name: Build the pages
         working-directory: web
@@ -28,9 +32,9 @@ jobs:
       - name: Freeze the server
         shell: bash
         run: |
-          pip install -e ".[keychain]" pyinstaller
+          pip install -e . pyinstaller  # no keychain in installers: see SECURITY.md
           pyinstaller --noconfirm --onedir --name super-tutor-server --distpath desktop/stage/backend --paths . \
-            --collect-submodules uvicorn --collect-submodules keyring --collect-all pypdfium2 \
+            --collect-submodules uvicorn --collect-all pypdfium2 \
             --add-data "supertutor/seed${PATHSEP:-:}supertutor/seed" --add-data "supertutor/assets${PATHSEP:-:}supertutor/assets" \
             supertutor/__main__.py
         env:
@@ -39,13 +43,33 @@ jobs:
         working-directory: desktop
         shell: bash
         run: |
-          npm ci || npm install
+          npm ci
           node scripts/stage.mjs
           npm run ${{ matrix.script }} -- --${{ matrix.arch }}
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          draft: true
-          files: |
+          name: installer-${{ matrix.os }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
             desktop/dist/*.dmg
             desktop/dist/*.exe
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: out, merge-multiple: true }
+      - name: Checksums
+        working-directory: out
+        run: sha256sum *.dmg *.exe | tee SHA256SUMS.txt
+      - name: Record where each download came from (build provenance)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with: { subject-path: "out/*.dmg\nout/*.exe" }
+      - name: Attach the downloads to a draft release
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" --notes "Unsigned builds. Check downloads against SHA256SUMS.txt; see SECURITY.md."
+          gh release upload "$TAG" out/*.dmg out/*.exe out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber

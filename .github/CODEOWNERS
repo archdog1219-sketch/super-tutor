@@ -1,0 +1,7 @@
+# Anything that can run code in CI or ship in a release needs the owner's review.
+/.github/ @archdog1219-sketch
+/desktop/ @archdog1219-sketch
+/scripts/ @archdog1219-sketch
+/SECURITY.md @archdog1219-sketch
+/supertutor/server.py @archdog1219-sketch
+/supertutor/llm/ @archdog1219-sketch

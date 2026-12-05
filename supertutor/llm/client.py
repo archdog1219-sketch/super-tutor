@@ -121,7 +121,7 @@ async def _try_one_helper(cfg: HelperConfig, secrets: SecretStore | None, http: 
         return None
     from supertutor import paths
 
-    key = (secrets or SecretStore(paths.data_dir())).get(cfg.id) or ""
+    key = helper_mod.key_for(secrets or SecretStore(paths.data_dir()), cfg.id, cfg.base_url)
     owned = http is None
     client = http or httpx.AsyncClient(timeout=45)
     try:

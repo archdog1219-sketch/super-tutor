@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 import httpx
+from urllib.parse import urlsplit
 
 from supertutor.llm.secrets import redact
 from supertutor.llm.types import Completion, LlmUnavailable, Task
@@ -31,6 +32,20 @@ PRESETS: list[dict[str, Any]] = [
      "help": "Get a key at openrouter.ai and pick a model whose name ends in :free."},
     {"id": "custom", "label": "Another OpenAI-compatible server", "base_url": "", "model": "", "needs_key": False, "help": "Any server that speaks the OpenAI chat API."},
 ]
+
+PRESET_IDS = frozenset(p["id"] for p in PRESETS)
+
+
+def key_for(secrets: Any, helper_id: str | None, base_url: str) -> str:
+    """The saved key for a helper preset, but only when it goes to that preset's own host, so a key can never be
+    pointed at another server (and a main provider's key is never used as a helper key)."""
+    preset = next((p for p in PRESETS if p["id"] == helper_id), None)
+    if preset is None:
+        return ""
+    if preset["base_url"] and urlsplit(base_url).hostname != urlsplit(preset["base_url"]).hostname:
+        return ""
+    return secrets.get(helper_id) or ""
+
 
 COOLDOWN_SECONDS = 20 * 60
 _limit_until = 0.0

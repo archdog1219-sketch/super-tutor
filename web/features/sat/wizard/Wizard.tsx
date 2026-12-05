@@ -38,7 +38,7 @@ export function Wizard() {
         <section className="space-y-4">
           <h2 className="text-lg font-semibold">Choose your AI</h2>
           <p className="max-w-prose text-sm text-[var(--muted-foreground)]">
-            Super Tutor sends your questions to the AI service you pick, and nowhere else. You can change this later in Settings.
+            Super Tutor sends your questions to the AI service you pick (and to any free helper model you add later). You can change this later in Settings.
           </p>
           <ProviderSettings onChanged={setLlm} />
           <button

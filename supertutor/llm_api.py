@@ -115,6 +115,8 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
         settings.pin_tier = None
     if body.add_helper is not None:
         hid = body.add_helper.id.strip() or "custom"
+        if hid not in helper_mod.PRESET_IDS:
+            raise _error(422, "unknown_helper", "That helper isn't one of the choices.")
         cfg = HelperConfig(id=hid, base_url=body.add_helper.base_url.strip(), model=body.add_helper.model.strip())
         settings.helpers = [h for h in settings.helpers if h.id != hid] + [cfg]
     if body.remove_helper is not None:
@@ -178,7 +180,7 @@ class HelperTestBody(BaseModel):
 @router.post("/helper/test")
 async def helper_test(body: HelperTestBody, secrets: SecretStore = Depends(get_secrets), http: httpx.AsyncClient = Depends(get_http)):
     """One tiny request to find out whether the helper works. Saves nothing."""
-    key = (secrets.get(body.id) or "") if body.id else ""
+    key = helper_mod.key_for(secrets, body.id, body.base_url)
     try:
         done = await helper_mod.call_helper(http, body.base_url, body.model, key, "Reply with the single word OK.", [{"role": "user", "content": "Say OK."}])
     except helper_mod.HelperError as exc:

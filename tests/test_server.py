@@ -106,3 +106,14 @@ def test_the_apps_own_origin_may_make_changes_without_being_listed(with_ui):
 
 def test_without_a_pages_folder_the_server_is_api_only(client):
     assert client.get("/").status_code == 404
+
+
+def test_no_dev_origin_is_trusted_by_default_and_pages_cannot_be_framed():
+    from fastapi.testclient import TestClient
+
+    client = TestClient(create_app(webui_dir=None))
+    blocked = client.put("/api/llm", json={}, headers={"origin": "http://localhost:3000"})
+    assert blocked.status_code == 403
+    ok = client.get("/health")
+    assert ok.headers["x-frame-options"] == "SAMEORIGIN" and "frame-ancestors 'self'" in ok.headers["content-security-policy"]
+    assert client.get("/health", headers={"host": "[evil.example]"}).status_code == 421

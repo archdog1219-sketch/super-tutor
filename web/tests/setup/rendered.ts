@@ -1,3 +1,5 @@
+// Copyright HKUDS/DeepTutor contributors. Licensed under the Apache License, Version 2.0
+// (http://www.apache.org/licenses/LICENSE-2.0). Modified for Super Tutor: clears localStorage between tests. See NOTICE.
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";

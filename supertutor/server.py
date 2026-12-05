@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse
 
 from supertutor import api
 
-LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1", "testserver"}
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -22,7 +22,7 @@ def _default_origins() -> list[str]:
     configured = os.environ.get("SUPERTUTOR_ALLOWED_ORIGINS", "")
     if configured.strip():
         return [o.strip() for o in configured.split(",") if o.strip()]
-    return [f"http://{host}:{port}" for host in ("127.0.0.1", "localhost") for port in (3000, 18802)]
+    return []  # the app's own page is always allowed; a dev server elsewhere must be named in SUPERTUTOR_ALLOWED_ORIGINS
 
 
 def _default_webui() -> Path | None:
@@ -39,14 +39,22 @@ def create_app(allowed_origins: Iterable[str] | None = None, webui_dir: Path | N
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        host = (request.headers.get("host") or "").rsplit(":", 1)[0] if not (request.headers.get("host") or "").startswith("[") else "[::1]"
+        try:
+            host = urlsplit(f"//{request.headers.get('host') or ''}").hostname or ""
+        except ValueError:  # e.g. "[evil.example]": not an address at all
+            host = ""
         if host not in LOCAL_HOSTS:
             return JSONResponse({"detail": {"code": "bad_host", "hint": "This server only answers requests for this computer."}}, status_code=421)
         origin = request.headers.get("origin")
         own = f"http://{request.headers.get('host', '')}"  # the app's own pages are served from this same address
         if origin is not None and request.method not in SAFE_METHODS and origin not in origins and origin != own:
             return JSONResponse({"detail": {"code": "bad_origin", "hint": "Requests must come from the Super Tutor app."}}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        # No other site may frame the app (clickjacking), when it runs in a plain browser from source.
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return response
 
     app.add_middleware(
         CORSMiddleware, allow_origins=origins, allow_credentials=False,

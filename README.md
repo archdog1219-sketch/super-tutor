@@ -11,7 +11,7 @@ own computer (Mac or Windows): no account, no website, nothing hosted.
 - **Your own questions.** A small original starter set is included. Upload PDFs of questions you own and the app files
   them by skill.
 - **Your AI, your key.** Use your Claude subscription (through the Claude Code app), or an API key for Claude, OpenAI or
-  Gemini. Keys are kept in your computer's keychain. See [SECURITY.md](SECURITY.md).
+  Gemini. Keys stay on your computer in a file only you can read. See [SECURITY.md](SECURITY.md).
 
 ![Practice](docs/screenshots/practice.png)
 
@@ -19,7 +19,7 @@ own computer (Mac or Windows): no account, no website, nothing hosted.
 
 ## Run from source
 ```
-pip install -e ".[keychain]"
+pip install -e .                # add ".[keychain]" to keep AI keys in your keychain instead
 cd web && npm ci && npm run build && cd ..
 python -m supertutor            # then open http://127.0.0.1:18801
 ```
