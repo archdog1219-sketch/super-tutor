@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { MistakePanel } from '@/features/sat/home/MistakePanel'
 import { TimePanel } from '@/features/sat/home/TimePanel'
 import { SkillMapView } from '@/features/sat/home/SkillMapView'
-import { ScoreCardLoader } from '@/features/sat/study/ScoreCard'
 
 export default function ProgressPage() {
   return (
@@ -20,7 +19,6 @@ export default function ProgressPage() {
           </Link>
         </div>
       </div>
-      <ScoreCardLoader />
       <TimePanel />
       <MistakePanel />
       <section className="space-y-3">

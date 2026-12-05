@@ -176,21 +176,21 @@ export const satApi = {
   usage: () => call<UsageTotals>('/usage'),
   llm: () => call<LlmView>('/llm'),
   saveLlm: (body: {
-    helper?: { base_url: string; model: string }
-    clear_helper?: boolean
+    add_helper?: { id: string; base_url: string; model: string }
+    remove_helper?: string
     provider?: ProviderId
     models?: Partial<Record<ProviderId, Partial<Record<Tier, string>>>>
     pin_tier?: Tier
     clear_pin?: boolean
   }) => call<LlmView>('/llm', send('PUT', body)),
-  saveKey: (provider: ProviderId, key: string) =>
+  saveKey: (provider: ProviderId | string, key: string) =>
     call<LlmView['providers'][number]['key']>('/llm/key', send('PUT', { provider, key })),
-  removeKey: (provider: ProviderId) =>
+  removeKey: (provider: ProviderId | string) =>
     call<LlmView['providers'][number]['key']>(`/llm/key/${provider}`, { method: 'DELETE' }),
   testLlm: (provider: ProviderId) =>
     call<{ ok: boolean; model: string }>('/llm/test', send('POST', { provider })),
   helperPresets: () => call<{ presets: HelperPreset[] }>('/llm/helper/presets'),
-  helperTest: (body: { base_url: string; model: string }) => call<{ ok: boolean; model: string }>('/llm/helper/test', send('POST', body)),
+  helperTest: (body: { base_url: string; model: string; id?: string }) => call<{ ok: boolean; model: string }>('/llm/helper/test', send('POST', body)),
   planStatus: () => call<{ limit_active: boolean; seconds_left: number; helper_set: boolean }>('/llm/plan-status'),
   llmModels: (provider: ProviderId) =>
     call<{ models: string[] }>(`/llm/models?provider=${provider}`),

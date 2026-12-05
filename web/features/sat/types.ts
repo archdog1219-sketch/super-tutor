@@ -200,12 +200,13 @@ export interface HelperPreset {
   help: string
 }
 export interface HelperView {
+  id: string
   base_url: string
   model: string
   key: { set: boolean; source: string | null; hint: string | null }
 }
 export interface LlmView {
-  helper?: HelperView | null
+  helpers: HelperView[]
   /** What is already on this computer: a signed-in Claude Code, and any saved API keys. */
   found: ProviderId[]
   recommended: ProviderId | null

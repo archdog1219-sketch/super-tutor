@@ -77,6 +77,15 @@ def test_export_then_apply_round_trips_questions_and_pictures(tmp_path):
     assert dst.get_image("a", "question") == PNG and dst.get_image("a", "rationale") == PNG + b"2" and dst.get("b").key == "B"
 
 
+def test_a_seed_loads_figure_and_numbered_equation_pictures_too_not_just_question_and_rationale(tmp_path):
+    write_seed(tmp_path / "seed", [q("a")], {"a.figure.png": PNG, "a.eq0.png": PNG + b"0", "a.eq10.png": PNG + b"10"})
+    bank = store(tmp_path)
+    assert apply_seeds(bank, [tmp_path / "seed"]) == 1
+    assert bank.get_image("a", "figure") == PNG
+    assert bank.get_image("a", "eq0") == PNG + b"0"
+    assert bank.get_image("a", "eq10") == PNG + b"10"
+
+
 def test_the_students_own_seed_folder_comes_from_the_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("SUPERTUTOR_SEED_DIR", str(tmp_path / "mine"))
     assert tmp_path / "mine" in seed_dirs()

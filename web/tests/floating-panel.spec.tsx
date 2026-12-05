@@ -28,7 +28,7 @@ it('floats without a backdrop or modal lock, so the app behind it stays usable',
   const panel = screen.getByTestId('floating-panel')
   expect(panel).toHaveAttribute('role', 'dialog')
   expect(panel).not.toHaveAttribute('aria-modal')
-  expect(panel.style.resize).toBe('both')
+  expect(panel.querySelectorAll('[data-resize]')).toHaveLength(8)   // an edge or corner to grab on every side
   expect(panel.className).not.toMatch(/inset-0/)
   fireEvent.click(screen.getByRole('button', { name: 'Behind' }))
 })
@@ -62,7 +62,7 @@ it('never lets the window be lost off the edge of the screen or shrunk to nothin
   expect(clampRect({ x: 5000, y: 5000, w: 400, h: 400 }, view)).toMatchObject({ x: 920, y: 660 })
   expect(clampRect({ x: -5000, y: -50, w: 400, h: 400 }, view).x).toBeGreaterThan(-400)
   expect(clampRect({ x: 0, y: 0, w: 10, h: 10 }, view)).toMatchObject({ w: 280, h: 200 })
-  expect(clampRect({ x: 0, y: 0, w: 9999, h: 9999 }, view)).toMatchObject({ w: 992, h: 692 })
+  expect(clampRect({ x: 0, y: 0, w: 9999, h: 9999 }, view)).toMatchObject({ w: 1000, h: 700 })
 })
 
 it('the reference sheet stays open while you answer and move to the next question', async () => {
@@ -120,4 +120,27 @@ it('still moves and lets go cleanly when the browser says the pointer is already
   fireEvent.pointerMove(bar, { clientX: 500, clientY: 300, pointerId: 1 })
   fireEvent.pointerUp(bar, { clientX: 500, clientY: 300, pointerId: 1 })
   expect(panel.style.left).not.toBe(before)
+})
+
+it('can be pulled bigger from its top-left corner, and "Fill screen" takes the whole window and goes back', () => {
+  window.localStorage.setItem('big', JSON.stringify({ x: 300, y: 200, w: 400, h: 300 }))
+  render(
+    <FloatingPanel title="Calculator" onClose={() => undefined} storageKey="big">
+      <p>Graph</p>
+    </FloatingPanel>
+  )
+  const panel = screen.getByTestId('floating-panel')
+  const corner = panel.querySelector('[data-resize="nw"]') as HTMLElement
+  fireEvent.pointerDown(corner, { clientX: 300, clientY: 200, pointerId: 1 })
+  fireEvent.pointerMove(corner, { clientX: 250, clientY: 150, pointerId: 1 })
+  fireEvent.pointerUp(corner, { pointerId: 1 })
+  expect(panel.style.left).toBe('250px')
+  expect(panel.style.width).toBe('450px')
+  expect(panel.style.height).toBe('350px')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Fill screen with calculator' }))
+  expect(panel.style.left).toBe('0px')
+  expect(panel.style.width).toBe(`${window.innerWidth}px`)
+  fireEvent.click(screen.getByRole('button', { name: 'Shrink calculator' }))
+  expect(panel.style.width).toBe('450px')
 })

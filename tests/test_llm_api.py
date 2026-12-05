@@ -194,14 +194,24 @@ def test_chatgpt_and_grok_subscriptions_are_choices_with_their_sign_in_status(en
 
 def test_helper_is_saved_with_its_key_kept_out_of_the_settings_and_the_page(env):
     client, secrets, _ = env
-    r = client.put("/api/llm", json={"helper": {"base_url": "http://localhost:11434/v1", "model": "gemma3:4b"}})
-    assert r.json()["helper"]["model"] == "gemma3:4b"
-    assert client.put("/api/llm/key", json={"provider": "helper", "key": KEY}).status_code == 200
-    got = client.get("/api/llm").json()["helper"]
+    r = client.put("/api/llm", json={"add_helper": {"id": "ollama", "base_url": "http://localhost:11434/v1", "model": "gemma3:4b"}})
+    assert r.json()["helpers"] == [{"id": "ollama", "base_url": "http://localhost:11434/v1", "model": "gemma3:4b", "key": {"set": False, "source": None, "hint": None}}]
+    assert client.put("/api/llm/key", json={"provider": "ollama", "key": KEY}).status_code == 200
+    got = client.get("/api/llm").json()["helpers"][0]
     assert got["key"]["set"] is True and KEY not in json.dumps(client.get("/api/llm").json())
     assert KEY not in llm_settings._path().read_text()
-    client.put("/api/llm", json={"clear_helper": True})
-    assert client.get("/api/llm").json()["helper"] is None and secrets.get("helper") is None
+    client.put("/api/llm", json={"remove_helper": "ollama"})
+    assert client.get("/api/llm").json()["helpers"] == [] and secrets.get("ollama") is None
+
+
+def test_several_helpers_form_an_ordered_fallback_chain(env):
+    client, _, _ = env
+    for hid, model in (("groq", "g1"), ("gemini", "g2"), ("nvidia", "g3")):
+        client.put("/api/llm", json={"add_helper": {"id": hid, "base_url": f"http://{hid}/v1", "model": model}})
+    r = client.get("/api/llm").json()
+    assert [h["id"] for h in r["helpers"]] == ["groq", "gemini", "nvidia"]
+    client.put("/api/llm", json={"remove_helper": "gemini"})
+    assert [h["id"] for h in client.get("/api/llm").json()["helpers"]] == ["groq", "nvidia"]
 
 
 def test_helper_presets_and_connection_test(env):

@@ -500,8 +500,10 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
         if n in m.anchors:   # an answer picture goes straight after its letter, however tall it is
             inserts.setdefault(m.anchors[n] + 1, []).append(f" {EQ_START}{n}{EQ_END}")
             continue
-        cy = (b + t) / 2
-        line = [c for c in kept if c[2] - 3 <= cy <= c[4] + 3]
+        # A short glyph right beside the equation (a choice letter's period, a comma) can sit entirely below the
+        # equation's vertical center when the equation is much taller than a line of text (a stacked fraction, a tall
+        # numeral) - so "on this line" is an overlap with the equation's own height, not nearness to its center point.
+        line = [c for c in kept if c[4] >= b - 3 and c[2] <= t + 3]
         before = [c for c in line if c[3] <= l + 1.5]
         after = [c for c in line if c[1] >= r - 1.5]
         lead = bool(before) and (l - max(c[3] for c in before)) > 1.5

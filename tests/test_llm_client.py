@@ -191,7 +191,7 @@ async def _plan_runs_out(*a, **k):
 async def test_quick_jobs_go_to_the_helper_and_hard_ones_do_not(monkeypatch):
     monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
     _helper.clear()
-    settings = _LlmSettings(provider="claude_code", helper=_HelperConfig(base_url="http://x/v1", model="gemma3"))
+    settings = _LlmSettings(provider="claude_code", helpers=[_HelperConfig(base_url="http://x/v1", model="gemma3")])
     from supertutor.llm import providers
 
     async def plan(*a, **k):
@@ -210,7 +210,7 @@ async def test_quick_jobs_go_to_the_helper_and_hard_ones_do_not(monkeypatch):
 async def test_when_the_plan_runs_out_the_helper_takes_over_and_stays_until_the_cooldown_ends(monkeypatch):
     monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
     _helper.clear()
-    settings = _LlmSettings(provider="claude_code", helper=_HelperConfig(base_url="http://x/v1", model="gemma3"))
+    settings = _LlmSettings(provider="claude_code", helpers=[_HelperConfig(base_url="http://x/v1", model="gemma3")])
     from supertutor.llm import providers
 
     calls = []
@@ -236,9 +236,32 @@ async def test_no_helper_means_the_limit_error_is_shown_and_pictures_never_go_to
     monkeypatch.setattr(providers, "call_claude_code", _plan_runs_out)
     with pytest.raises(_Unavailable):
         await complete(_Task.COACH, "s", [{"role": "user", "content": "hi"}], settings=_LlmSettings(provider="claude_code"), usage=_Log())
-    with_helper = _LlmSettings(provider="claude_code", helper=_HelperConfig(base_url="http://x/v1", model="gemma3"))
+    with_helper = _LlmSettings(provider="claude_code", helpers=[_HelperConfig(base_url="http://x/v1", model="gemma3")])
     with pytest.raises(_Unavailable):
         await complete(_Task.IMPORT_VISION, "s", [{"role": "user", "content": "hi"}], images=[b"x"], settings=with_helper, http=_helper_http(), usage=_Log())
+    _helper.clear()
+
+
+@pytest.mark.asyncio
+async def test_a_dead_helper_falls_through_to_the_next_one_in_the_chain(monkeypatch):
+    """Several free tiers back each other up: the first one failing moves to the second, not to an error."""
+    monkeypatch.delenv("SUPERTUTOR_FAKE_LLM", raising=False)
+    _helper.clear()
+    from supertutor.llm import providers
+
+    monkeypatch.setattr(providers, "call_claude_code", _plan_runs_out)
+    settings = _LlmSettings(provider="claude_code", helpers=[
+        _HelperConfig(id="groq", base_url="http://dead/v1", model="g1"),
+        _HelperConfig(id="gemini", base_url="https://x/v1", model="g2"),
+    ])
+
+    def route(req):
+        if "dead" in str(req.url):
+            return httpx.Response(500, text="down")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "second helper answered"}}], "model": "g2"})
+
+    out = await complete(_Task.COACH, "s", [{"role": "user", "content": "hi"}], settings=settings, http=httpx.AsyncClient(transport=httpx.MockTransport(route)), usage=_Log())
+    assert out.text == "second helper answered" and out.model == "helper:g2"
     _helper.clear()
 
 

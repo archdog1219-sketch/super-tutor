@@ -60,12 +60,15 @@ DEFAULT_PROVIDER = "claude_code"
 class HelperConfig(BaseModel):
     """A free or local OpenAI-compatible model for quick jobs. Its key is kept in the secret store, never here."""
 
+    id: str = "custom"  #: preset id (or "custom"); also the name its key is saved under
     base_url: str
     model: str
 
 
 class LlmSettings(BaseModel):
-    helper: HelperConfig | None = None
+    #: A fallback chain, tried in order: quick jobs go to the first entry; if the main plan runs out, every
+    #: entry is tried in turn until one answers, so several free tiers back each other up.
+    helpers: list[HelperConfig] = []
     provider: str = DEFAULT_PROVIDER
     #: Per-provider overrides of the default model for a tier.
     models: dict[str, dict[str, str]] = {}
