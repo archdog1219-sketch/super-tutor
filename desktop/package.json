@@ -74,5 +74,8 @@
       "onlyLoadAppFromAsar": true,
       "resetAdHocDarwinSignature": true
     }
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
