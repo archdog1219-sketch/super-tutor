@@ -10,6 +10,7 @@ import base64
 from collections.abc import Awaitable, Callable
 import json
 import os
+import re
 import shutil
 import tempfile
 from typing import Any
@@ -37,7 +38,7 @@ def _fail(label: str, status: int, body: str, model: str, key: str) -> LlmUnavai
     except (ValueError, AttributeError):
         message = body
     message = redact(str(message), key)[:200]
-    if status in (401, 403):
+    if status in (401, 403) or (status == 400 and re.search(r"api[ _-]?key", message, re.I)):  # Gemini answers a bad key with 400
         return LlmUnavailable("invalid_key", f"{label} rejected the API key. Check it in Settings.")
     if status == 429:
         return LlmUnavailable("rate_limited", f"{label} says you've reached a rate or quota limit. Wait a little, or switch provider in Settings.")
@@ -123,6 +124,12 @@ Runner = Callable[[list[str], str, str, dict[str, str]], Awaitable[tuple[int, st
 
 
 async def default_runner(argv: list[str], stdin: str, cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+    # Find the program the way a terminal would (on Windows that includes npm's claude.cmd). A .cmd/.bat program is run by
+    # cmd.exe, which re-reads its arguments, so it is only allowed arguments with no characters cmd.exe treats specially.
+    found = shutil.which(argv[0])
+    if found and found.lower().endswith((".cmd", ".bat")) and any(re.search(r'[%^&|<>"!\r\n]', a) for a in argv[1:]):
+        return 1, "", f"{argv[0]} is a Windows script and this request can't be passed to it safely. Pick another provider in Settings."
+    argv = [found or argv[0], *argv[1:]]
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=cwd, env=env

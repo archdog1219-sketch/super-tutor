@@ -176,7 +176,7 @@ export const satApi = {
   usage: () => call<UsageTotals>('/usage'),
   llm: () => call<LlmView>('/llm'),
   saveLlm: (body: {
-    add_helper?: { id: string; base_url: string; model: string }
+    add_helper?: { id: string; base_url: string; model: string; key?: string }
     remove_helper?: string
     move_helper_up?: string
     provider?: ProviderId

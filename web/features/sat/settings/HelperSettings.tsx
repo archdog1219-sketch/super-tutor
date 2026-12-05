@@ -47,8 +47,7 @@ export function HelperSettings() {
   const add = () =>
     run(async () => {
       const id = preset || 'custom'
-      if (key.trim()) await satApi.saveKey(id, key)
-      const v = await satApi.saveLlm({ add_helper: { id, base_url: baseUrl.trim(), model: model.trim() } })
+      const v = await satApi.saveLlm({ add_helper: { id, base_url: baseUrl.trim(), model: model.trim(), ...(key.trim() ? { key } : {}) } })
       setHelpers(v.helpers ?? [])
       setPreset('')
       setBaseUrl('')
@@ -128,7 +127,7 @@ export function HelperSettings() {
             <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} className="w-full max-w-md rounded-md border border-[var(--border)] bg-transparent px-3 py-2" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy || !ready} onClick={() => void test()} className="rounded-md border px-3 py-2">
+            <button type="button" disabled={busy || !ready} onClick={() => void test()} className="rounded-md border px-3 py-2 disabled:opacity-50">
               Test it
             </button>
             <button type="button" disabled={busy || !ready} onClick={() => void add()} className="rounded-md bg-[var(--primary)] px-3 py-2 font-medium text-white disabled:opacity-50">

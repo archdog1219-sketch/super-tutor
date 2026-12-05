@@ -290,3 +290,15 @@ def test_the_saved_custom_key_is_never_sent_to_an_address_typed_only_for_a_test(
     finally:
         helper_mod.call_helper = original
     assert sent == ["", "custom-key-0123456789abcdef"]
+
+
+def test_the_gemini_helper_has_its_own_key_slot_and_a_refused_helper_saves_no_key(env):
+    client, secrets, _ = env
+    client.put("/api/llm/key", json={"provider": "gemini", "key": "AIza-main-key-0000000000000"})
+    gem = {"id": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "g", "key": "AIza-helper-key-999999999999"}
+    assert client.put("/api/llm", json={"add_helper": gem}).status_code == 200
+    assert secrets.get("gemini") == "AIza-main-key-0000000000000" and secrets.get("helper-gemini") == "AIza-helper-key-999999999999"
+    client.put("/api/llm", json={"remove_helper": "gemini"})
+    assert secrets.get("gemini") == "AIza-main-key-0000000000000" and secrets.get("helper-gemini") is None
+    refused = {"id": "groq", "base_url": "http://remote.example/v1", "model": "m", "key": "gsk-should-not-be-saved-123"}
+    assert client.put("/api/llm", json={"add_helper": refused}).status_code == 422 and secrets.get("groq") is None

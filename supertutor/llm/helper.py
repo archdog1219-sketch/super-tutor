@@ -36,6 +36,11 @@ PRESETS: list[dict[str, Any]] = [
 PRESET_IDS = frozenset(p["id"] for p in PRESETS)
 
 
+def key_name(helper_id: str | None) -> str:
+    """Where a helper's key is kept. The Gemini helper has a slot of its own, so it never overwrites the main Gemini key."""
+    return "helper-gemini" if helper_id == "gemini" else (helper_id or "")
+
+
 def same_host(a: str, b: str) -> bool:
     try:
         return bool(urlsplit(a).hostname) and urlsplit(a).hostname == urlsplit(b).hostname and urlsplit(a).port == urlsplit(b).port
@@ -54,7 +59,7 @@ def key_for(secrets: Any, helper_id: str | None, base_url: str) -> str:
             return ""
     except ValueError:  # not a valid address: send no key
         return ""
-    return secrets.get(helper_id) or ""
+    return secrets.get(key_name(helper_id)) or ""
 
 
 COOLDOWN_SECONDS = 20 * 60

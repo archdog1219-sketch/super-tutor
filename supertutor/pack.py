@@ -80,6 +80,6 @@ SAT_PACK = ExamPack(
             "Two-variable data models and scatterplots", "Probability and conditional probability",
             "Inference from sample statistics and margin of error", "Evaluating statistical claims"]),
         _domain("Geometry and Trigonometry", "math", [
-            "Area and volume", "Lines angles and triangles", "Right triangles and trigonometry", "Circles"]),
+            "Area and volume", "Lines, angles, and triangles", "Right triangles and trigonometry", "Circles"]),
     ),
 )

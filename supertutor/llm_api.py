@@ -61,7 +61,7 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
         "recommended": found[0] if found else None,
         "provider": settings.provider,
         "pin_tier": settings.pin_tier,
-        "helpers": [{"id": cfg.id, "base_url": cfg.base_url, "model": cfg.model, "key": secrets.status(cfg.id)} for cfg in settings.helpers],
+        "helpers": [{"id": cfg.id, "base_url": cfg.base_url, "model": cfg.model, "key": secrets.status(helper_mod.key_name(cfg.id))} for cfg in settings.helpers],
         "providers": [
             {
                 "id": info.id, "label": info.label, "needs_key": info.needs_key, "key_help": info.key_help,
@@ -91,6 +91,7 @@ class HelperIn(BaseModel):
     id: str
     base_url: str
     model: str
+    key: str | None = Field(default=None, max_length=2000)  #: saved only once the address has been accepted
 
 
 class SettingsBody(BaseModel):
@@ -130,11 +131,17 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
             raise _error(422, "bad_helper_url", "The helper's server address must be a full http:// or https:// address.")
         if parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
             raise _error(422, "bad_helper_url", "Use an https:// address. Plain http:// is only allowed for a server on this computer.")
+        if (body.add_helper.key or "").strip():
+            try:
+                secrets.set(helper_mod.key_name(hid), body.add_helper.key)
+            except InvalidKey as exc:
+                raise _error(422, "invalid_key", str(exc)) from None
+        llm_client._helper_resting_until.pop(hid, None)  # a re-added helper gets a fresh try
         settings.helpers = [h for h in settings.helpers if h.id != hid] + [cfg]
     if body.remove_helper is not None:
         settings.helpers = [h for h in settings.helpers if h.id != body.remove_helper]
-        if body.remove_helper not in PROVIDERS:  # the Gemini helper shares the main Gemini key: removing the helper keeps it
-            secrets.delete(body.remove_helper)
+        if body.remove_helper in helper_mod.PRESET_IDS:
+            secrets.delete(helper_mod.key_name(body.remove_helper))  # the helper's own slot; never a main provider's key
     if body.move_helper_up is not None:
         ids = [h.id for h in settings.helpers]
         if body.move_helper_up in ids and (i := ids.index(body.move_helper_up)) > 0:
@@ -212,6 +219,7 @@ async def helper_test(body: HelperTestBody, secrets: SecretStore = Depends(get_s
         raise _error(502, "helper_failed", str(exc)) from exc
     finally:
         await http.aclose()
+    llm_client._helper_resting_until.pop(body.id or "", None)  # it works now, so stop skipping it
     return {"ok": True, "model": done.model}
 
 
@@ -268,7 +276,7 @@ async def list_models(provider: str = Query(...), secrets: SecretStore = Depends
         raise _error(503, "network", f"Couldn't reach {info.label}. Check your internet connection.") from None
     finally:
         await http.aclose()
-    if r.status_code in (401, 403):
+    if r.status_code in (401, 403) or (r.status_code == 400 and "api key" in r.text.lower().replace("_", " ")):
         raise _error(503, "invalid_key", f"{info.label} rejected the API key. Check it in Settings.")
     if r.status_code >= 400:
         raise _error(503, "other", redact(f"{info.label} had a problem (HTTP {r.status_code}).", key))
