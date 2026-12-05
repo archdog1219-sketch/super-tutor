@@ -9,6 +9,21 @@ import { BuildPlan } from './BuildPlan'
 import { LessonStep } from './LessonStep'
 import { PlanOutline } from './PlanOutline'
 import { PlanProgress } from './PlanProgress'
+import { QuizRunner } from './QuizRunner'
+import { QuizShelf } from './QuizShelf'
+
+const LEVELS = ['easy', 'medium', 'hard'] as const
+type Level = (typeof LEVELS)[number]
+const rank = (l: string) => LEVELS.indexOf(l as Level)
+
+/** The level after a lesson, the same rule as the server's finish_lesson: one step easier than the last question, kept within the levels the student allows. */
+export function levelAfterLesson(levels: string[], allowed: string[]): Level {
+  const last = rank(levels.at(-1) ?? 'medium')
+  const i = Math.max(0, (last < 0 ? 1 : last) - 1)
+  const ok = allowed.filter(l => rank(l) >= 0) as Level[]
+  if (!ok.length || ok.includes(LEVELS[i])) return LEVELS[i]
+  return ok.reduce((best, l) => (Math.abs(rank(l) - i) < Math.abs(rank(best) - i) || (Math.abs(rank(l) - i) === Math.abs(rank(best) - i) && rank(l) > rank(best)) ? l : best))
+}
 
 /** The study plan: the areas your tutor picked, worked through problem by problem. A lesson only appears if you struggle. */
 export function StudyScreen() {
@@ -17,6 +32,8 @@ export function StudyScreen() {
   const [step, setStep] = useState<StudyStage | null>(null) // what the tutor does after this answer is read: a lesson, or the next area
   const [showLesson, setShowLesson] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [quiz, setQuiz] = useState<string | null>(null) // a checkpoint or area test in progress
+  const [quizzesSeen, setQuizzesSeen] = useState(0) // bumped after a quiz or an answer so the list of quizzes refreshes
 
   const load = useCallback(() => {
     setError(null)
@@ -34,6 +51,7 @@ export function StudyScreen() {
   }
   // After an answer the unit may flip to a lesson or to done; keep the answer on screen until the student moves on.
   const onUnit = (unit: StudyUnit) => {
+    setQuizzesSeen(n => n + 1)
     setState(prev => (prev ? { ...prev, current: unit } : prev))
     setStep(unit.stage === 'practice' ? null : unit.stage)
   }
@@ -51,6 +69,18 @@ export function StudyScreen() {
 
   if (!state) return error ? <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm">{error}</p> : <p className="text-sm">Loading your plan…</p>
   if (!state.has_plan) return <BuildPlan state={state} onBuilt={apply} />
+  if (quiz)
+    return (
+      <QuizRunner
+        quizId={quiz}
+        onExit={() => {
+          setQuiz(null)
+          load()
+        }}
+        onFinished={() => setQuizzesSeen(n => n + 1)}
+      />
+    )
+  const shelf = <QuizShelf onStart={setQuiz} refresh={quizzesSeen} />
 
   const unit = state.current
   if (!unit)
@@ -69,11 +99,20 @@ export function StudyScreen() {
             </button>
           </div>
         </section>
+        {shelf}
       </div>
     )
 
   // A lesson is its own screen, but only once the student has read what the tutor said about their last answer.
   const lessonOpen = unit.stage === 'learn' && step === null
+  const before = unit.practice.levels.at(-1) ?? 'medium'
+  const after = levelAfterLesson(unit.practice.levels, state.tips?.prefs?.levels ?? [])
+  const promise = rank(after) < rank(before) ? 'try again with an easier problem' : `try another ${after} problem`
+  // Back from the lesson: a fresh question, not the one just missed (which is saved as this unit's place to resume).
+  const lessonDone = async () => {
+    await Promise.resolve(satApi.resumeClear?.(`study:${unit.skill_id}`)).catch(() => undefined)
+    return satApi.studyLessonDone(unit.skill_id)
+  }
   const nextArea = state.units.find(u => u.status === 'locked')
   const stepLabel = step === 'learn' ? 'Go over the idea' : step === 'done' ? (nextArea ? `Area finished. Next: ${nextArea.name}` : 'Area finished. See your plan') : undefined
   const onStep = step === 'learn' ? () => setStep(null) : step === 'done' ? load : undefined
@@ -98,9 +137,9 @@ export function StudyScreen() {
       {lessonOpen ? (
         <>
           <p className="max-w-[64ch] text-[15px]">
-            <b>Let&apos;s slow down.</b> A couple of those went wrong, so here is a short lesson on the idea. Then you try again with an easier problem.
+            <b>Let&apos;s slow down.</b> A couple of those went wrong, so here is a short lesson on the idea. Then you {promise}.
           </p>
-          <LessonStep key={`${unit.skill_id}-${unit.lessons}`} skillId={unit.skill_id} name={unit.name} onDone={() => void act(() => satApi.studyLessonDone(unit.skill_id))} />
+          <LessonStep key={`${unit.skill_id}-${unit.lessons}`} skillId={unit.skill_id} name={unit.name} onDone={() => void act(lessonDone)} />
         </>
       ) : (
         <>
@@ -115,6 +154,7 @@ export function StudyScreen() {
           <PracticeSession key={unit.skill_id} mode="practice" studySkill={unit.skill_id} onStudyUnit={onUnit} stepLabel={stepLabel} onStep={onStep} />
         </>
       )}
+      {shelf}
       <PlanOutline units={state.units} />
     </div>
   )

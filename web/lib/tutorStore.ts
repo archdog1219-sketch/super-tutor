@@ -22,7 +22,7 @@ export type TutorMsg =
   | { id: number; role: 'assistant'; kind: 'timing'; verdict: string; message: string; tip?: string | null }
   | { id: number; role: 'assistant'; kind: 'official'; questionId: string; result: AnswerResult }
   | { id: number; role: 'assistant'; kind: 'method'; text: string }
-  | { id: number; role: 'assistant'; kind: 'offer'; questionId: string }
+  | { id: number; role: 'assistant'; kind: 'offer'; questionId: string; answer: string }
   | { id: number; role: 'assistant'; kind: 'changes'; changes: string[] }
   | { id: number; role: 'assistant'; kind: 'set'; set: TutorSet }
 
@@ -118,14 +118,23 @@ export async function sendTutorMessage(text: string) {
   })
 }
 
-/** Writes the AI explanation of the question on screen (shown as a message and remembered for follow-ups). */
-export async function explainQuestion(deep = false) {
+export interface Answered {
+  questionId: string
+  answer: string
+}
+
+/**
+ * Writes the AI explanation of an answered question (shown as a message and remembered for follow-ups).
+ * `target` is the question an offer card belongs to, which may no longer be on screen; by default, the answered question on screen.
+ */
+export async function explainQuestion(deep = false, target?: Answered) {
   const screen = state.screen
-  if (!screen || screen.answer === null || state.busy) return
+  const t = target ?? (screen && screen.answer !== null ? { questionId: screen.question.id, answer: screen.answer } : null)
+  if (!t || state.busy) return
   await busy(async () => {
-    const got = await satApi.explain({ question_id: screen.question.id, answer: screen.answer as string, deep, ...(deep ? { confirmed: true } : {}) })
+    const got = await satApi.explain({ question_id: t.questionId, answer: t.answer, deep, ...(deep ? { confirmed: true } : {}) })
     push({ role: 'assistant', kind: 'explanation', text: got.text })
-    set({ screen: state.screen && state.screen.question.id === screen.question.id ? { ...state.screen, explanation: got.text } : state.screen })
+    set({ screen: state.screen && state.screen.question.id === t.questionId ? { ...state.screen, explanation: got.text } : state.screen })
   })
 }
 
@@ -143,7 +152,7 @@ export async function startReview(screen: TutorScreen) {
   if (result.timing) push({ role: 'assistant', kind: 'timing', verdict: result.timing.verdict, message: result.timing.message, tip: result.timing.tip ?? null })
   if (result.rationale_text || result.rationale_image) push({ role: 'assistant', kind: 'official', questionId: question.id, result })
   if (result.desmos_method) push({ role: 'assistant', kind: 'method', text: result.desmos_method })
-  if (result.correct) push({ role: 'assistant', kind: 'offer', questionId: question.id })
+  if (result.correct && screen.answer !== null) push({ role: 'assistant', kind: 'offer', questionId: question.id, answer: screen.answer })
   else await explainQuestion(false)
 }
 

@@ -69,6 +69,16 @@ it('a wrong answer opens the tutor and explains it by itself, once', async () =>
   expect(api.answer).toHaveBeenCalledWith(expect.objectContaining({ question_id: 'q1', answer: 'A' }))
 })
 
+it('after answering, the card marks the correct choice and the wrong pick', async () => {
+  render(<Screen />)
+  expect(await screen.findByTestId('row-B')).not.toHaveAttribute('data-mark') // nothing given away while the question is open
+  await answerWith('A')
+  expect(screen.getByTestId('row-B')).toHaveAttribute('data-mark', 'correct')
+  expect(screen.getByTestId('row-B')).toHaveTextContent('Correct answer')
+  expect(screen.getByTestId('row-A')).toHaveAttribute('data-mark', 'wrong')
+  expect(screen.getByTestId('row-C')).not.toHaveAttribute('data-mark')
+})
+
 it('a right answer opens the tutor but only explains when asked, once', async () => {
   api.answer.mockResolvedValue({ correct: true, correct_answer: 'B' })
   render(<Screen />)

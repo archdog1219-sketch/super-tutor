@@ -136,6 +136,23 @@ it('after a right answer the tutor offers an explanation instead of writing one'
   expect(screen.getByRole('button', { name: 'Explain with AI' })).toBeInTheDocument()
 })
 
+it('an old "Explain with AI" / "Explain deeper" offer still explains its own question after moving on to the next one', async () => {
+  api.answer.mockResolvedValue({ attempt_id: 'a1', correct: true, correct_answer: 'B' })
+  api.next.mockResolvedValueOnce(question).mockResolvedValueOnce({ ...question, id: 'q2', stem_latex: 'Second stem' })
+  render(<Screen />)
+  await screen.findByText(/option A/)
+  pickAndSubmit('B')
+  await screen.findByText(/That one is right/)
+  fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
+  await screen.findByText('Second stem')
+  fireEvent.click(screen.getByRole('button', { name: 'Explain with AI' }))
+  await screen.findByText('Subtract 1 from both sides.')
+  expect(api.explain).toHaveBeenLastCalledWith({ question_id: 'q1', answer: 'B', deep: false })
+  fireEvent.click(screen.getByRole('button', { name: 'Explain deeper' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Use Opus|Continue|Yes/ }))
+  await waitFor(() => expect(api.explain).toHaveBeenLastCalledWith({ question_id: 'q1', answer: 'B', deep: true, confirmed: true }))
+})
+
 it('the student can type to the tutor about a question after it is over, whether or not it was explained', async () => {
   api.answer.mockResolvedValue({ attempt_id: 'a1', correct: true, correct_answer: 'B' })
   render(<Screen />)

@@ -49,6 +49,7 @@ it('has no chat open to begin with, and the Hint button opens one beside the que
   expect(screen.queryByLabelText('Hint tutor')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /^Hint/ }))
   expect(screen.getByLabelText('Hint tutor')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Hint' })).toBeInTheDocument() // titled apart from the top-bar Tutor window
   expect(screen.getByText(/I won.t give the answer away/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Close hint tutor' }))
   expect(screen.queryByLabelText('Hint tutor')).toBeNull()

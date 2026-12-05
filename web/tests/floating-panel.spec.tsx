@@ -59,10 +59,67 @@ it('is dragged by its title bar, stays on screen, and the new place is remembere
 
 it('never lets the window be lost off the edge of the screen or shrunk to nothing', () => {
   const view = { w: 1000, h: 700 }
-  expect(clampRect({ x: 5000, y: 5000, w: 400, h: 400 }, view)).toMatchObject({ x: 920, y: 660 })
-  expect(clampRect({ x: -5000, y: -50, w: 400, h: 400 }, view).x).toBeGreaterThan(-400)
+  // far right: the title stays on screen; far down: the bottom edge and its resize handles stay on screen
+  expect(clampRect({ x: 5000, y: 5000, w: 400, h: 400 }, view)).toMatchObject({ x: 840, y: 300 })
+  // far left: the buttons plus a strip of title bar to drag by stay on screen; never over the 52 px top bar
+  expect(clampRect({ x: -5000, y: -50, w: 400, h: 400 }, view)).toMatchObject({ x: -160, y: 52 })
   expect(clampRect({ x: 0, y: 0, w: 10, h: 10 }, view)).toMatchObject({ w: 280, h: 200 })
-  expect(clampRect({ x: 0, y: 0, w: 9999, h: 9999 }, view)).toMatchObject({ w: 1000, h: 700 })
+  expect(clampRect({ x: 0, y: 0, w: 9999, h: 9999 }, view)).toMatchObject({ w: 1000, h: 648, y: 52 })
+})
+
+it('a small browser window fits the panel for display but keeps its saved size', () => {
+  window.localStorage.setItem('fit', JSON.stringify({ x: 100, y: 80, w: 600, h: 500 }))
+  render(
+    <FloatingPanel title="Reference" onClose={() => undefined} storageKey="fit">
+      <p>x</p>
+    </FloatingPanel>
+  )
+  const panel = screen.getByTestId('floating-panel')
+  const [w0, h0] = [window.innerWidth, window.innerHeight]
+  act(() => {
+    Object.assign(window, { innerWidth: 320, innerHeight: 300 })
+    window.dispatchEvent(new Event('resize'))
+  })
+  expect(panel.style.width).toBe('320px')
+  expect(panel.style.height).toBe('248px')
+  act(() => {
+    Object.assign(window, { innerWidth: w0, innerHeight: h0 })
+    window.dispatchEvent(new Event('resize'))
+  })
+  expect(panel.style.width).toBe('600px')
+  expect(panel.style.height).toBe('500px')
+  expect(JSON.parse(window.localStorage.getItem('fit') ?? 'null')).toMatchObject({ w: 600, h: 500 })
+})
+
+it('the newest panel is on top, and clicking a panel brings it to the front', () => {
+  render(
+    <FloatingPanel title="Calculator" onClose={() => undefined} storageKey="z1">
+      <p>Graph</p>
+    </FloatingPanel>
+  )
+  render(
+    <FloatingPanel title="Reference" onClose={() => undefined} storageKey="z2">
+      <p>Formulas</p>
+    </FloatingPanel>
+  )
+  const [calc, ref] = screen.getAllByTestId('floating-panel')
+  expect(Number(ref.style.zIndex)).toBeGreaterThan(Number(calc.style.zIndex))
+  expect(parseInt(ref.style.top, 10)).toBeGreaterThan(parseInt(calc.style.top, 10)) // offset, so the one underneath keeps its title bar in view
+  fireEvent.pointerDown(screen.getByText('Graph'))
+  expect(Number(calc.style.zIndex)).toBeGreaterThan(Number(ref.style.zIndex))
+  expect(Number(calc.style.zIndex)).toBeLessThan(40) // still under Otto and the top bar
+})
+
+it('opens beside the tutor window, not over it', () => {
+  document.body.dataset.tutor = 'open'
+  render(
+    <FloatingPanel title="Calculator" onClose={() => undefined} storageKey="beside">
+      <p>Graph</p>
+    </FloatingPanel>
+  )
+  const panel = screen.getByTestId('floating-panel')
+  expect(parseInt(panel.style.left, 10) + parseInt(panel.style.width, 10)).toBeLessThanOrEqual(window.innerWidth - 440)
+  document.body.dataset.tutor = ''
 })
 
 it('the reference sheet stays open while you answer and move to the next question', async () => {

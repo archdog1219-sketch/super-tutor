@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { raiseWindow, useWindowLayer } from '@/lib/windowStack'
 
 interface Rect {
   x: number
@@ -11,6 +12,10 @@ interface Rect {
 
 const MIN_W = 280
 const MIN_H = 200
+const TOP = 52 // the top bar's height: panels stay below it
+const KEEP_LEFT = 240 // pushed off the left edge, the buttons and a strip of grabbable title bar stay on screen
+const KEEP_RIGHT = 160 // pushed off the right edge, the title stays on screen
+const TUTOR_W = 440
 
 const read = (key: string): Rect | null => {
   try {
@@ -49,11 +54,25 @@ const HANDLES: Array<[string, string]> = [
   ['se', 'bottom-0 right-0 h-4 w-4 cursor-nwse-resize'],
 ]
 
-/** Keep the panel on screen, with at least its title bar reachable. */
+/**
+ * Where the panel is drawn in this window: below the top bar, its title bar reachable for dragging, its bottom edge
+ * (and the resize handles there) on screen. Used for display only, so a small window never overwrites the saved size.
+ */
 export function clampRect(rect: Rect, viewport: { w: number; h: number }): Rect {
   const w = Math.min(Math.max(rect.w, MIN_W), Math.max(MIN_W, viewport.w))
-  const h = Math.min(Math.max(rect.h, MIN_H), Math.max(MIN_H, viewport.h))
-  return { w, h, x: Math.min(Math.max(rect.x, 4 - w + 80), viewport.w - 80), y: Math.min(Math.max(rect.y, 0), viewport.h - 40) }
+  const h = Math.min(Math.max(rect.h, MIN_H), Math.max(MIN_H, viewport.h - TOP))
+  const x = Math.min(Math.max(rect.x, KEEP_LEFT - w), viewport.w - KEEP_RIGHT)
+  const y = Math.max(TOP, Math.min(rect.y, viewport.h - h))
+  return { w, h, x, y }
+}
+
+const viewport = () => ({ w: window.innerWidth, h: window.innerHeight })
+/** Opens beside the tutor window rather than over it, and a little down and left of any panel already open so both title bars show. */
+const firstRect = (vw: number, vh: number): Rect => {
+  const w = Math.min(520, vw - 24)
+  const open = typeof document === 'undefined' ? 0 : document.querySelectorAll('[data-testid="floating-panel"]').length
+  const right = typeof document !== 'undefined' && document.body.dataset.tutor === 'open' ? vw - TUTOR_W : vw
+  return { w, h: Math.min(560, vh - 80), x: Math.max(12, right - w - 20 - 40 * open), y: 64 + 40 * open }
 }
 
 /**
@@ -61,12 +80,11 @@ export function clampRect(rect: Rect, viewport: { w: number; h: number }): Rect 
  * Its place and size are remembered. It has no backdrop, so clicks outside it go straight through to the app.
  */
 export function FloatingPanel({ title, onClose, storageKey, children, bare = false }: { title: string; onClose: () => void; storageKey: string; children: ReactNode; /** Fill the whole window with the content (a calculator) instead of padding and scrolling it. */ bare?: boolean }) {
-  const [rect, setRect] = useState<Rect>(() => {
-    const vw = typeof window === 'undefined' ? 1200 : window.innerWidth
-    const vh = typeof window === 'undefined' ? 800 : window.innerHeight
-    const saved = typeof window === 'undefined' ? null : read(storageKey)
-    return clampRect(saved ?? { w: Math.min(520, vw - 24), h: Math.min(560, vh - 80), x: Math.max(12, vw - 540), y: 64 }, { w: vw, h: vh })
-  })
+  const [vp, setVp] = useState(() => (typeof window === 'undefined' ? { w: 1200, h: 800 } : viewport()))
+  // `rect` is what the student chose and what is saved; `shown` is that, fitted into the current window.
+  const [rect, setRect] = useState<Rect>(() => (typeof window === 'undefined' ? firstRect(1200, 800) : read(storageKey) ?? firstRect(window.innerWidth, window.innerHeight)))
+  const shown = clampRect(rect, vp)
+  const z = useWindowLayer(storageKey)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const sizing = useRef<{ edges: string; startX: number; startY: number; from: Rect } | null>(null)
@@ -75,23 +93,27 @@ export function FloatingPanel({ title, onClose, storageKey, children, bare = fal
 
   const commit = useCallback(
     (next: Rect) => {
-      const fixed = clampRect(next, { w: window.innerWidth, h: window.innerHeight })
-      setRect(fixed)
-      write(storageKey, fixed)
+      setRect(next)
+      write(storageKey, next)
     },
     [storageKey]
   )
+  /** Move to (x, y) as far as the window allows, keeping the saved size. */
+  const moved = (prev: Rect, x: number, y: number): Rect => {
+    const fit = clampRect({ ...prev, x, y }, viewport())
+    return { ...prev, x: fit.x, y: fit.y }
+  }
 
-  // A smaller window must not strand the panel off screen.
+  // A smaller window must not strand the panel off screen; it is fitted when drawn, and the saved size is kept.
   useEffect(() => {
-    const onResize = () => setRect(prev => clampRect(prev, { w: window.innerWidth, h: window.innerHeight }))
+    const onResize = () => setVp(viewport())
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
   const startSize = (edges: string) => (e: React.PointerEvent) => {
     e.preventDefault()
-    sizing.current = { edges, startX: e.clientX, startY: e.clientY, from: rect }
+    sizing.current = { edges, startX: e.clientX, startY: e.clientY, from: shown }
     setFilled(false)
     safely(() => (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId))
   }
@@ -111,7 +133,7 @@ export function FloatingPanel({ title, onClose, storageKey, children, bare = fal
       x = nx
     }
     if (g.edges.includes('n')) {
-      const ny = Math.max(0, Math.min(g.from.y + dy, g.from.y + g.from.h - MIN_H))
+      const ny = Math.max(TOP, Math.min(g.from.y + dy, g.from.y + g.from.h - MIN_H))
       h = g.from.h + (g.from.y - ny)
       y = ny
     }
@@ -131,14 +153,14 @@ export function FloatingPanel({ title, onClose, storageKey, children, bare = fal
       return
     }
     before.current = rect
-    commit({ x: 0, y: 52, w: window.innerWidth, h: window.innerHeight - 52 })
+    commit({ x: 0, y: TOP, w: window.innerWidth, h: window.innerHeight - TOP })
     setFilled(true)
   }
 
   const startDrag = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return
     if (filled) return
-    drag.current = { dx: e.clientX - rect.x, dy: e.clientY - rect.y }
+    drag.current = { dx: e.clientX - shown.x, dy: e.clientY - shown.y }
     safely(() => (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId))
   }
   const moveDrag = (e: React.PointerEvent) => {
@@ -146,7 +168,7 @@ export function FloatingPanel({ title, onClose, storageKey, children, bare = fal
     const grab = drag.current
     if (!grab) return
     const { clientX, clientY } = e
-    setRect(prev => clampRect({ ...prev, x: clientX - grab.dx, y: clientY - grab.dy }, { w: window.innerWidth, h: window.innerHeight }))
+    setRect(prev => moved(prev, clientX - grab.dx, clientY - grab.dy))
   }
   const endDrag = (e: React.PointerEvent) => {
     if (!drag.current) return
@@ -160,7 +182,7 @@ export function FloatingPanel({ title, onClose, storageKey, children, bare = fal
     const d = delta[e.key]
     if (d) {
       e.preventDefault()
-      commit({ ...rect, x: rect.x + d[0], y: rect.y + d[1] })
+      commit(moved(rect, shown.x + d[0], shown.y + d[1]))
     }
   }
 
@@ -170,8 +192,9 @@ export function FloatingPanel({ title, onClose, storageKey, children, bare = fal
       role="dialog"
       aria-label={title}
       data-testid="floating-panel"
-      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, minWidth: MIN_W, minHeight: MIN_H }}
-      className="fixed z-40 flex flex-col overflow-hidden rounded-lg border bg-[var(--background,#fff)] shadow-2xl"
+      onPointerDownCapture={() => raiseWindow(storageKey)}
+      style={{ left: shown.x, top: shown.y, width: shown.w, height: shown.h, minWidth: MIN_W, minHeight: MIN_H, zIndex: z, margin: 0 }}
+      className="fixed flex flex-col overflow-hidden rounded-lg border bg-[var(--background,#fff)] shadow-2xl"
     >
       <div
         onPointerDown={startDrag}
