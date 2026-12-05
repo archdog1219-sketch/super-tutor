@@ -267,7 +267,8 @@ def test_naming_the_right_choice_by_position_or_as_your_answer_counts():
 
     q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
                      choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="C")
-    assert reveals_answer("Go with the third choice.", q) and reveals_answer("C is your answer.", q)
+    assert reveals_answer("Go with the third choice.", q) and reveals_answer("C is your answer.", q) and reveals_answer("C's your answer.", q)
+    assert not reveals_answer("Is C your answer? Check.", q)
     assert not reveals_answer("Compare the first choice with the third choice.", q)
 
 

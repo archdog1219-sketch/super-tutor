@@ -125,7 +125,7 @@ def reveals_answer(reply: str, q) -> bool:
         named = {o for o in ordinals if re.search(rf"\b{o}\s+(?:choice|option|answer)\b", reply, re.I)}
         if named == {ordinals["ABCD".index(k)]}:  # "the third choice", when no other choice is named that way
             return True
-        if re.search(rf"\b(?-i:{k})\)?\s+(?:is|'s)\s+(?:your|the|our)\s+(?:answer|pick|choice)\b", reply, re.I):
+        if re.search(rf"\b(?-i:{k})\)?(?:\s+is|'s)\s+(?:your|the|our)\s+(?:answer|pick|choice)\b", reply, re.I):
             return True
         others = [c for c in "ABCD" if c != k]
         for sentence in re.split(r"(?<=[.!?])\s+", reply):
