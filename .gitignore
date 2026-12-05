@@ -37,3 +37,4 @@ desktop/dist/
 desktop/stage/
 dev-data/
 web/tsconfig.tsbuildinfo
+.claude/
