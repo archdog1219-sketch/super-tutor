@@ -56,6 +56,8 @@ export function HelperSettings() {
       setNote({ kind: 'ok', text: 'Added. It joins the fallback chain below, tried in the order shown.' })
     })
   const test = () => run(async () => setNote({ kind: 'ok', text: `It works. The helper answered (${(await satApi.helperTest({ base_url: baseUrl, model, id: preset || 'custom', ...(key.trim() ? { key } : {}) })).model}).` }))
+  const testSaved = (h: HelperView) =>
+    run(async () => setNote({ kind: 'ok', text: `It works. ${presets.find(p => p.id === h.id)?.label ?? h.id} answered (${(await satApi.helperTest({ base_url: h.base_url, model: h.model, id: h.id })).model}).` }))
   const moveUp = (id: string) =>
     run(async () => {
       const v = await satApi.saveLlm({ move_helper_up: id })
@@ -83,8 +85,14 @@ export function HelperSettings() {
                 <span>
                   <span className="font-medium">{i + 1}. {presets.find(p => p.id === h.id)?.label ?? h.id}</span>
                   <span className="text-[var(--muted-foreground)]"> &mdash; {h.model} {h.key.set && `(key ending ${h.key.hint?.replace('…', '')})`}</span>
+                  {presets.find(p => p.id === h.id)?.needs_key && !h.key.set && (
+                    <span className="block text-xs text-amber-700 dark:text-amber-400">No key saved: it can&apos;t answer. Remove it and add it again with its key.</span>
+                  )}
                 </span>
                 <span className="flex shrink-0 gap-1">
+                  <button type="button" disabled={busy} onClick={() => void testSaved(h)} className="rounded-md border px-2 py-1 text-xs disabled:opacity-50">
+                    Test
+                  </button>
                   {i > 0 && (
                     <button type="button" disabled={busy} onClick={() => void moveUp(h.id)} aria-label={`Try ${presets.find(p => p.id === h.id)?.label ?? h.id} earlier`} className="rounded-md border px-2 py-1 text-xs">
                       Move up
@@ -112,6 +120,7 @@ export function HelperSettings() {
             </select>
           </label>
           {chosen && <p className="text-[var(--muted-foreground)]">{chosen.help}</p>}
+          {chosen?.needs_key && !key.trim() && <p className="text-amber-700 dark:text-amber-400">This one needs a key: paste it below before adding it.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1">
               <span className="block font-medium">Server address</span>

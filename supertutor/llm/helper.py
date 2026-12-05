@@ -59,7 +59,8 @@ def key_for(secrets: Any, helper_id: str | None, base_url: str) -> str:
             return ""
     except ValueError:  # not a valid address: send no key
         return ""
-    return secrets.get(key_name(helper_id)) or ""
+    # A Gemini helper set up before it had its own key slot used the main Gemini key; it goes to the same Google server.
+    return secrets.get(key_name(helper_id)) or (secrets.get("gemini") if helper_id == "gemini" else "") or ""
 
 
 COOLDOWN_SECONDS = 20 * 60
@@ -119,6 +120,8 @@ async def call_helper(client: httpx.AsyncClient, base_url: str, model: str, key:
         response = await client.post(url, headers=headers, json=payload, timeout=httpx.Timeout(45, connect=5))
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:  # a malformed saved address must fall back, not crash
         raise HelperError("The helper model could not be reached.") from exc
+    if response.status_code in (401, 403) or (response.status_code == 400 and "api key" in response.text.lower().replace("_", " ")):
+        raise HelperError("The helper rejected its API key. Check the key in Settings.")
     if response.status_code >= 400:
         raise HelperError(redact(f"The helper model answered with an error (HTTP {response.status_code}).", key))
     try:
