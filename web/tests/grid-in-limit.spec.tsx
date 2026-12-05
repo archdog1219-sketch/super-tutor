@@ -29,3 +29,9 @@ it('the rendered answer box cannot be typed past the real limit', () => {
   fireEvent.change(box, { target: { value: '123456789' } })
   expect(box).toHaveValue('12345')
 })
+
+it('takes only one decimal point or fraction slash', () => {
+  expect(clampGridIn('1.2.3')).toBe('1.23')
+  expect(clampGridIn('1/2/3')).toBe('1/23')
+  expect(clampGridIn('1./2')).toBe('1.2')
+})

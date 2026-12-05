@@ -59,7 +59,7 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
   const [leaning, setLeaning] = useState<string | undefined>(undefined)
   const seen = useRef<string[]>([])
   // Where this screen saves its place: the exact question and what was done on it.
-  const scope = studySkill ? `study:${studySkill}` : mode === 'diagnostic' ? 'diagnostic' : 'practice'
+  const scope = setId ? `set:${setId}` : studySkill ? `study:${studySkill}` : mode === 'diagnostic' ? 'diagnostic' : 'practice'
   const [draft, setDraft] = useState<ResumeState | undefined>(undefined)
   const triedResume = useRef(false)
   const save = useCallback(

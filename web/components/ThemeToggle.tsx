@@ -41,7 +41,7 @@ export function ThemeToggle() {
       }}
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}
-      className="ml-2 flex h-8 w-8 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-white/15 hover:text-white"
+      className="ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-white/15 hover:text-white"
     >
       {theme === 'dark' ? (
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

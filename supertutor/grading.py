@@ -43,4 +43,26 @@ def grade(q: BankQuestion, answer: str) -> bool:
                 return True
         elif answer.casefold() == option.casefold():
             return True
+    return given is not None and _fills_the_box(answer, given, q.key)
+
+
+_DECIMAL = re.compile(r"-?\d*\.(\d+)")
+
+
+def _fills_the_box(answer: str, given: Fraction, key: str) -> bool:
+    """The SAT accepts a long decimal cut short or rounded, as long as it fills the whole answer box
+    (5 characters, 6 with a minus sign): 3/17 may be entered as .1764, .1765 or 0.176."""
+    m = _DECIMAL.fullmatch(answer)
+    if not m or len(answer) != (6 if answer.startswith("-") else 5):
+        return False
+    places = len(m.group(1))
+    step = Fraction(1, 10**places)
+    for option in _alternatives(key):
+        exact = _as_fraction(option)
+        if exact is None or exact == given:
+            continue
+        cut = Fraction(int(exact / step)) * step  # toward zero, like truncating digits
+        rounded = Fraction(round(exact / step)) * step
+        if given in (cut, rounded):
+            return True
     return False

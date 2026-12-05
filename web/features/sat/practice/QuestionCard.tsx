@@ -65,7 +65,13 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
 export function clampGridIn(value: string): string {
   const cleaned = value.replace(/[^0-9./-]/g, '')
   const negative = cleaned.startsWith('-')
-  const body = (negative ? cleaned.slice(1) : cleaned).replace(/-/g, '')
+  // Only one decimal point or fraction slash in all: later ones are dropped as they are typed.
+  let mark = false
+  const body = [...(negative ? cleaned.slice(1) : cleaned).replace(/-/g, '')].filter(ch => {
+    if (ch !== '.' && ch !== '/') return true
+    if (mark) return false
+    return (mark = true)
+  }).join('')
   return (negative ? '-' : '') + body.slice(0, 5)
 }
 
