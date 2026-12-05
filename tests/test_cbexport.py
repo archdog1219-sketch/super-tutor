@@ -403,3 +403,155 @@ def test_an_equation_on_its_own_line_stays_on_its_own_line(tmp_path):
     _store, q = _import_one(tmp_path, _bitmap_math_pdf(tmp_path / "m.pdf", [system, *_ANSWER_BITMAPS]))
     assert q.passage_latex.startswith("![equation]") and q.passage_latex.endswith(")")
     assert q.stem_latex.startswith("If the value shown is")
+
+
+# ---- equations cut to their own glyphs; figures keep their labels; sentences, copies and broken pages ------------------
+
+def _pages_pdf(path, pages):
+    """A PDF of one page per ``(rows, shapes)``: rows are ``(y, x, text)`` in Helvetica 11, shapes extra drawing operators."""
+    streams = [" ".join(f"BT /F1 11 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET" for y, x, t in rows) + " " + shapes for rows, shapes in pages]
+    n = len(streams)
+    kids = " ".join(f"{3 + i} 0 R" for i in range(n))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {n} >>"]
+    objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {3 + n + i} 0 R /Resources << /Font << /F1 {3 + 2 * n} 0 R >> >> >>"
+                for i in range(n)]
+    objects += [f"<< /Length {len(s)} >>\nstream\n{s}\nendstream" for s in streams]
+    objects.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for k, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{k} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+    return path
+
+
+def _head(qid, skill="Geometry and Trigonometry Lines, angles, and triangles Medium"):
+    return [(760, 36, f"Question ID: {qid}"), (740, 36, "Assessment Test Domain Skill Difficulty"), (725, 36, f"SAT Math {skill}"), (700, 36, "Question")]
+
+
+def _tail(y=600, key="4"):
+    return [(y, 36, f"Correct Answer: {key}"), (y - 20, 36, "Rationale"), (y - 36, 36, f"The correct answer is {key}.")]
+
+
+def test_an_equation_picture_holds_only_the_equation_and_its_punctuation_stays_in_the_words_once(tmp_path):
+    """A segment's name with a bar over it: the bar reaches back over the "o" of "to" and on over the comma after it."""
+    import pypdfium2 as pdfium
+    from PIL import Image
+
+    words = "Line AB is parallel to"
+    probe = pdfium.PdfDocument(str(_pages_pdf(tmp_path / "probe.pdf", [([(672, 36, words)], "")])))
+    end = probe[0].get_textpage().get_charbox(len(words) - 1)[2]   # the right edge of the "o"
+    letters = end + 3                                              # the drawn letters start a word space after "to"
+    shapes = f"{end - 1.5:.2f} 681 26 0.5 re f {letters:.2f} 672 20 8 re f"   # the bar starts over the "o", ends over the comma
+    rows = [*_head("ee55ff66"), (672, 36, words), (672, round(end + 23.2, 2), ", what is x?"), *_tail()]
+    store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "eq.pdf", [(rows, shapes)]))
+    assert q.equation_images == 1
+    assert "parallel to ![equation](" in q.stem_latex and "), what is x?" in q.stem_latex   # "to" whole, the comma once
+    alpha = Image.open(io.BytesIO(store.get_image(q.id, "eq0"))).getchannel("A")
+    left, top = end - 3, 683   # the picture's corner: 1.5 points of white around the bar
+    ink = [x for x in range(alpha.width) for y in range(alpha.height) if alpha.getpixel((x, y)) > 40 and y > (top - 680.5) * 4]
+    assert ink and all((letters - 0.5 - left) * 4 <= x <= (letters + 20.5 - left) * 4 for x in ink)   # under the bar: only the letters
+
+
+def test_a_graphs_axis_titles_and_tick_numbers_printed_as_words_stay_in_the_picture(tmp_path):
+    rows = [*_head("aa77bb88", "Problem-Solving and Data Analysis Two-variable data: Models and scatterplots Medium"),
+            (672, 36, "The data shown in the scatterplot give the temperature."),
+            (556, 192, "15"),                       # its "1" sits outside the frame of the axes, its "5" inside
+            (556, 120, "Temperature"), (466, 290, "Depth"),
+            (420, 36, "Which of the following is closest to the slope?"), *_tail(380)]
+    axes = "199.6 500 200 0.8 re f 219.6 480 0.8 160 re f"
+    store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "g.pdf", [(rows, axes)]))
+    text = (q.passage_latex or "") + " " + q.stem_latex
+    assert "The data shown in the scatterplot give the temperature." in text and "closest to the slope?" in text
+    for label in ("Temperature", "Depth", "1", "5"):
+        assert label not in text.replace("the temperature", "")
+    assert q.figure_image and store.get_image(q.id, "figure")
+
+
+def test_a_dot_plot_drawn_on_a_number_line_is_one_picture(tmp_path):
+    ticks = " ".join(f"{x} 555 0.8 10 re f" for x in (210, 250, 290, 330, 370))
+    dots = " ".join(f"{x - 1.6} {y} 4 4 re f" for x, n in ((210, 3), (250, 1), (290, 4)) for y in range(568, 568 + 7 * n, 7))
+    numbers = " ".join(f"{x - 2} 540 4 7 re f" for x in (210, 250, 290, 330, 370))
+    rows = [*_head("cc99dd00", "Problem-Solving and Data Analysis One-variable data: Distributions and measures of center and spread Hard"),
+            (480, 36, "The dot plot shows the data. What is the median?"), *_tail(440)]
+    shapes = f"200 559.6 180 0.8 re f {ticks} {dots} {numbers} 260 524 60 8 re f"
+    _store, q = _import_one(tmp_path, _pages_pdf(tmp_path / "d.pdf", [(rows, shapes)]))
+    assert q.figure_image and q.equation_images == 0
+    assert q.stem_latex == "The dot plot shows the data. What is the median?"
+
+
+def test_a_sentence_that_runs_on_to_the_next_line_is_not_split_and_numbered_statements_stay_together():
+    body = "The two box plots show the books.\nMore text here. What is the\npositive difference between\nthe two ranges?"
+    assert split_passage(body, [100, 86, 50, 36]) == (
+        None, "The two box plots show the books. More text here. What is the positive difference between the two ranges?")
+    passage, stem = split_passage("Which must be true?\nI. The median\nII. The mean", [100, 80, 66])
+    assert passage == "Which must be true?" and stem == "I. The median\n\nII. The mean"
+
+
+def test_the_pdfs_hyphen_character_becomes_a_hyphen():
+    f = parse_fields(RW.replace("A long passage", "A cross￾generational passage"))
+    assert "cross-generational" in f.body and "￾" not in f.body
+
+
+def test_a_question_whose_pdf_printed_a_math_error_is_left_out(tmp_path):
+    rows = [*_head("ab12cd34"), (672, 36, "Line Math output error intersects both lines. What is x?"), *_tail()]
+    store = BankStore(tmp_path / "b.db", SAT_PACK)
+    result = import_cb_export(_pages_pdf(tmp_path / "e.pdf", [(rows, "")]), store)
+    assert result.questions == [] and result.added == 0 and "cb-ab12cd34" in result.skipped
+    assert store.get("cb-ab12cd34") is None
+
+
+def _equation_question(qid, height=9):
+    return [*_head(qid), (672, 36, "In the figure, what is the value of"), (672, 300, "?"), *_tail()], f"250 670 12 {height} re f"
+
+
+def test_a_fraction_whose_small_denominator_sits_three_points_under_its_bar_is_one_picture(tmp_path):
+    bar, top, under = "248 670 16 0.4 re f", "252 672 8 6 re f", "252 661 8 5.8 re f"   # 3.2 points between bar and denominator
+    page = ([*_head("0f0f0f0f"), (672, 36, "In the figure, what is the value of"), (672, 300, "?"), *_tail()], f"{bar} {top} {under}")
+    q = import_cb_export(_pages_pdf(tmp_path / "f.pdf", [page]), BankStore(tmp_path / "b.db", SAT_PACK)).questions[0]
+    assert q.equation_images == 1 and q.stem_latex.count("![equation]") == 1
+
+
+def test_a_later_copy_of_a_question_is_left_out(tmp_path):
+    store = BankStore(tmp_path / "b.db", SAT_PACK)
+    result = import_cb_export(_pages_pdf(tmp_path / "two.pdf", [_equation_question("11aa22bb"), _equation_question("33cc44dd")]), store)
+    assert [q.id for q in result.questions] == ["cb-11aa22bb"] and result.copies == {"cb-33cc44dd": "cb-11aa22bb"}
+    # a copy in a later export is caught too; the same export read again is not a copy of itself
+    again = import_cb_export(_pages_pdf(tmp_path / "later.pdf", [_equation_question("11aa22bb"), _equation_question("55ee66ff")]), store)
+    assert [q.id for q in again.questions] == ["cb-11aa22bb"] and again.copies == {"cb-55ee66ff": "cb-11aa22bb"}
+    other = import_cb_export(_pages_pdf(tmp_path / "other.pdf", [_equation_question("77aa88bb", height=3)]), store)
+    assert [q.id for q in other.questions] == ["cb-77aa88bb"]   # the same words with a different equation is a different question
+
+
+def test_repair_leaves_no_answer_pointing_at_equation_pictures_the_question_no_longer_has(tmp_path, monkeypatch):
+    """A question once read as words with equation answers, now read as a whole picture: the old answers go with the old count."""
+    import runpy
+    import sys
+    from pathlib import Path
+
+    from supertutor.bank import Choice
+    from supertutor.db import connect
+
+    pdf = _bitmap_math_pdf(tmp_path / "m.pdf", _ANSWER_BITMAPS[:3])   # nothing readable for D: read as a whole picture
+    fresh = import_cb_export(pdf, BankStore(tmp_path / "fresh.db", SAT_PACK)).questions[0]
+    assert fresh.question_image
+    old = fresh.model_copy(update={
+        "question_image": False, "figure_image": True, "stem_latex": "If the value shown is", "equation_images": 4,
+        "choices": [Choice(label=c, text_latex=f"![equation](/api/bank/image/{fresh.id}/eq{n}?h=1&v=0)") for n, c in enumerate("ABCD")]})
+    db = tmp_path / "user.db"
+    store = BankStore(db, SAT_PACK)
+    store.add_with_images([(old, {"figure": b"png", **{f"eq{n}": b"png" for n in range(4)}})])
+    script = Path(__file__).resolve().parent.parent / "scripts" / "repair-underlines.py"
+    monkeypatch.setattr(sys, "argv", [str(script), "--db", str(db), str(pdf)])
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(script), run_name="__main__")
+    q = store.get(fresh.id)
+    refs = q.stem_latex.count("![equation]") + sum(c.text_latex.count("![equation]") for c in q.choices or [])
+    assert q.question_image and refs == q.equation_images == 0
+    with connect(db) as conn:
+        assert conn.execute("SELECT count(*) FROM bank_images WHERE question_id=? AND kind LIKE 'eq%'", (q.id,)).fetchone()[0] == 0
