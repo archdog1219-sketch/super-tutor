@@ -66,6 +66,58 @@ assert sum(roots) == 5
 add("m10", "nonlinear-functions", "medium", "What is the sum of the solutions to $x^2 - 5x + 6 = 0$?", 5, [6, -5, 1],
     "Factor: $(x - 2)(x - 3) = 0$, so the solutions are 2 and 3. Their sum is 5.")
 
+sols = [r for r in range(-20, 21) if r * r == 4 * r + 12]
+assert sorted(sols) == [-2, 6]
+add("m11", "nonlinear-equations-in-one-variable-and-systems-of-equations-in-two-variables", "medium",
+    "If $x^2 = 4x + 12$ and $x > 0$, what is the value of $x$?", 6, [2, 4, 12],
+    "Move everything to one side: $x^2 - 4x - 12 = 0$, which factors as $(x - 6)(x + 2) = 0$. The positive solution is $x = 6$.")
+data = [3, 5, 5, 6, 8, 9, 13]
+mean = sum(data) / len(data)
+assert mean == 7 and sorted(data)[3] == 6
+add("m12", "one-variable-data-distributions-and-measures-of-center-and-spread", "easy",
+    "The data set 3, 5, 5, 6, 8, 9, 13 has 7 values. What is the mean of the data set?", 7, [5, 6, 10],
+    "The sum is $3 + 5 + 5 + 6 + 8 + 9 + 13 = 49$, and $49 \\div 7 = 7$. (6 is the median and 5 is the mode.)")
+pred = 2.5 * 8 + 4
+assert pred == 24
+add("m13", "two-variable-data-models-and-scatterplots", "easy",
+    "A line of best fit for a scatterplot of plant height $y$, in centimeters, against weeks of growth $x$ is $y = 2.5x + 4$. What height does the line predict after 8 weeks?",
+    "24 centimeters", ["20 centimeters", "14.5 centimeters", "32 centimeters"],
+    "Substitute $x = 8$: $y = 2.5(8) + 4 = 20 + 4 = 24$.")
+from fractions import Fraction
+pr = Fraction(18, 18 + 12)
+assert pr == Fraction(3, 5)
+add("m14", "probability-and-conditional-probability", "medium",
+    "A club has 30 members: 18 juniors and 12 seniors. If one member is chosen at random, what is the probability that the member is a junior?",
+    "$\\frac{3}{5}$", ["$\\frac{2}{5}$", "$\\frac{3}{2}$", "$\\frac{18}{12}$"],
+    "There are 18 juniors out of 30 members: $\\frac{18}{30} = \\frac{3}{5}$.")
+low, high = 0.42 - 0.03, 0.42 + 0.03
+assert isclose(low, 0.39) and isclose(high, 0.45)
+add("m15", "inference-from-sample-statistics-and-margin-of-error", "medium",
+    "A random sample of students found that 42% prefer morning classes, with a margin of error of 3 percentage points. Which range of values is plausible for the percent of all students who prefer morning classes?",
+    "Between 39% and 45%", ["Between 42% and 45%", "Exactly 42%", "Between 3% and 42%"],
+    "The margin of error goes both ways from the sample result: $42 - 3 = 39$ and $42 + 3 = 45$.")
+add("m16", "evaluating-statistical-claims", "medium",
+    "Researchers randomly assigned 200 volunteers to either drink green tea daily or not. After a year, the tea group had lower average blood pressure. Which conclusion is best supported?",
+    "Drinking green tea daily likely caused lower blood pressure among people like these volunteers.",
+    ["Drinking green tea lowers blood pressure for everyone.", "Lower blood pressure causes people to drink green tea.", "No conclusion is possible because the study used volunteers."],
+    "Random assignment supports a cause-and-effect conclusion, but only for people like those studied (volunteers), not for everyone.")
+third = 180 - 48 - 67
+assert third == 65
+add("m17", "lines-angles-and-triangles", "easy",
+    "Two angles of a triangle measure $48^{\\circ}$ and $67^{\\circ}$. What is the measure of the third angle?",
+    "$65^{\\circ}$", ["$115^{\\circ}$", "$19^{\\circ}$", "$75^{\\circ}$"],
+    "The angles of a triangle add up to $180^{\\circ}$: $180 - 48 - 67 = 65$.")
+hyp = (9 ** 2 + 12 ** 2) ** 0.5
+assert hyp == 15
+add("m18", "right-triangles-and-trigonometry", "easy",
+    "A right triangle has legs of length 9 and 12. What is the length of its hypotenuse?", 15, [21, 13, 108],
+    "By the Pythagorean theorem, $c^2 = 9^2 + 12^2 = 81 + 144 = 225$, so $c = 15$.")
+r2 = 25
+assert r2 == 5 ** 2
+add("m19", "circles", "medium",
+    "In the $xy$-plane, a circle has equation $(x - 2)^2 + (y + 3)^2 = 25$. What is the radius of the circle?", 5, [25, 3, 2],
+    "The equation has the form $(x - h)^2 + (y - k)^2 = r^2$, so $r^2 = 25$ and $r = 5$.")
+
 # ---- reading and writing (original sentences) ----
 add("r1", "words-in-context", "easy", "Which choice completes the text with the most logical and precise word?", "consistent", ["tentative", "ambiguous", "irrelevant"],
     "Every later experiment produced the same results, so the findings were 'consistent'. 'Tentative' and 'ambiguous' suggest uncertainty, which the sentence rules out.",
@@ -89,6 +141,30 @@ add("r6", "text-structure-and-purpose", "medium", "Which choice best describes t
     ["It introduces a counterargument that the author goes on to accept.", "It defines a term that is used later in the text.", "It describes a problem that the author solves in the next sentence."],
     "The first sentence claims that small habits add up. The second sentence, 'Saving just two dollars a day yields more than 700 dollars in a year,' is a concrete example of that claim.",
     passage="Small habits add up over time. _Saving just two dollars a day yields more than 700 dollars in a year._ Over a decade, the total grows even larger.")
+
+add("r7", "cross-text-connections", "hard",
+    "Based on the texts, how would the author of Text 2 most likely respond to the claim in Text 1?",
+    "By arguing that the experiment's short length may hide effects that appear only over time",
+    ["By agreeing that hand-written notes always lead to better learning", "By claiming that students should not take notes at all", "By pointing out that the experiment used too many students"],
+    "Text 2 says short studies can miss slow effects, so its author would question a conclusion drawn from a one-week study.",
+    passage="Text 1\nIn a one-week study, students who typed their notes remembered as much as students who wrote by hand. The researchers concluded that the way notes are taken makes no difference.\n\nText 2\nMany habits change learning slowly. A study that lasts only days can miss differences that build up over a whole semester.")
+add("r8", "command-of-evidence", "medium",
+    "Which finding, if true, would most directly support the gardener's claim?",
+    "Beds planted with marigolds had about half as many aphids as beds without them.",
+    ["Marigolds grow well in full sun.", "Aphids are most common in early summer.", "Some gardeners prefer planting marigolds for their color."],
+    "The claim is that marigolds reduce aphids. Only the comparison of aphid counts with and without marigolds bears directly on it.",
+    passage="A gardener claims that planting marigolds between vegetable rows reduces the number of aphids, small insects that damage crops.")
+add("r9", "inferences", "medium", "Which choice most logically completes the text?",
+    "the songbirds avoid the feeders mainly because of the cats, not because of the food.",
+    ["the songbirds prefer seeds to any other food.", "cats are unable to climb the fence.", "the feeders were filled less often in the second month."],
+    "The only thing that changed was the cats' access to the yard, and the birds returned when the cats were kept out, so the cats best explain the avoidance.",
+    passage="Songbirds rarely visited the feeders in a backyard where cats roamed freely. After a fence kept the cats out, with the same feeders and the same food, the birds visited daily. This suggests that ______")
+add("r10", "rhetorical-synthesis", "medium",
+    "The student wants to emphasize how long the bridge took to build. Which choice most effectively uses relevant information from the notes to accomplish this goal?",
+    "Construction of the Larkin Bridge, which spans 900 meters, took fourteen years to complete.",
+    ["The Larkin Bridge spans 900 meters across the river.", "The Larkin Bridge opened in 1931 and is made of steel.", "Engineers designed the Larkin Bridge to carry trains."],
+    "Only this choice states the length of the construction period, fourteen years, which is the student's goal.",
+    passage="While researching a topic, a student has taken the following notes:\n\n- The Larkin Bridge spans 900 meters.\n- Construction began in 1917.\n- It opened in 1931, fourteen years later.\n- It is made of steel and was designed to carry trains.")
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text("\n".join(json.dumps(q, ensure_ascii=False) for q in questions) + "\n", encoding="utf-8")
