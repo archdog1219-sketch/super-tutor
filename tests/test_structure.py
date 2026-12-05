@@ -29,8 +29,8 @@ def test_a_book_excerpt_gets_its_description_then_a_break_then_the_excerpt():
 
 
 def test_the_narrator_sentence_belongs_to_the_description_and_an_excerpt_that_starts_with_a_quote_starts_the_excerpt():
-    ghost = "The following text is adapted from Tomas Ruiz’s 2019 novel Sprint. The narrator, who is in middle school, is at a bus stop. I just go there to watch the cars. See, the corner store has a big window."
-    assert separate_excerpt(ghost).split("\n\n")[0].endswith("is at a bus stop.")
+    ghost = "The following text is adapted from Tomas Ruiz’s 2019 novel Sprint. The narrator, a seventh grader, waits outside a bakery. I just go there to watch the cars. See, the corner store has a big window."
+    assert separate_excerpt(ghost).split("\n\n")[0].endswith("waits outside a bakery.")
     alice = "The following text is adapted from Lewis Carroll’s 1865 novel Alice’s Adventures in Wonderland. “The second thing is to find my way into that garden.” It sounded like an excellent plan."
     d, e = separate_excerpt(alice).split("\n\n")
     assert d.endswith("Wonderland.") and e.startswith("“The second thing")

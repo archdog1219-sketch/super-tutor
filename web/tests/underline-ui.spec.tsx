@@ -4,12 +4,12 @@ import { expect, it } from 'vitest'
 import { SatMath } from '@/features/sat/SatMath'
 
 it('draws the underlined sentence of a question so it can be answered', async () => {
-  const text = 'Esperanza grew up. <u>This depiction of a preteen girl encouraged authors.</u> Which choice best describes the function of the underlined sentence?'
+  const text = 'Mira moved to the coast. <u>This portrait of a small fishing town inspired other painters.</u> Which choice best describes the function of the underlined sentence?'
   const { container, getAllByTestId } = render(<SatMath text={text} />)
   await waitFor(() => expect(getAllByTestId('underlined').length).toBe(1))
   const u = container.querySelector('u')!
-  expect(u.textContent).toBe('This depiction of a preteen girl encouraged authors.')
-  expect(container.textContent).toContain('Esperanza grew up.')
+  expect(u.textContent).toBe('This portrait of a small fishing town inspired other painters.')
+  expect(container.textContent).toContain('Mira moved to the coast.')
   expect(container.querySelector('a')).toBeNull()
 })
 
