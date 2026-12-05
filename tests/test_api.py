@@ -752,3 +752,18 @@ def test_an_impossible_answer_time_is_treated_as_unknown_everywhere(env):
     assert all(a.time_seconds is None for a in services.attempts.all() if a.question_ref == "nt1")
     assert A(skill_id="s", correct=True, occurred_at=1, source="t", time_seconds=float("inf")).time_seconds is None
     assert client.post("/api/coach/chat", json={"message": "how am I doing?"}).status_code != 500
+
+
+def test_a_quoted_or_huge_answer_time_is_unknown_not_an_error(env):
+    client, services = env[0], env[1]
+    services.bank.add_many([q("nt2", "linear-functions", "easy")])
+    for bad in ('"NaN"', '"Infinity"', '"1e400"', "1" + "0" * 400):
+        body = '{"question_id": "nt2", "answer": "B", "time_seconds": %s}' % bad
+        r = client.post("/api/practice/answer", content=body, headers={"content-type": "application/json"})
+        assert r.status_code in (200, 422), (bad, r.status_code)
+
+
+def test_the_model_asking_for_an_infinite_number_is_ignored():
+    from supertutor.coach import _int
+
+    assert _int("inf") is None and _int(1e999) is None and _int("1e400") is None and _int("7") == 7

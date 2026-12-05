@@ -213,7 +213,7 @@ class Tutor:
         services = self.services
         try:
             count = max(1, min(MAX_SET, int(action.get("count") or 5)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             count = 5
         skills = [s for s in (action.get("skills") or []) if isinstance(s, str) and s in desmosmod.ALL_SKILLS]
         levels = action.get("difficulty")
