@@ -43,7 +43,7 @@ def test_every_notes_question_in_the_seed_gets_at_least_two_bullets():
     import glob
 
     n = 0
-    for f in glob.glob("seed-local/questions.jsonl") + glob.glob("supertutor/seed/*.jsonl"):
+    for f in glob.glob("seed-local/questions.jsonl") + glob.glob("supertutor/seed/*/questions.jsonl"):
         for line in open(f, encoding="utf-8"):
             j = json.loads(line)
             p = j.get("passage_latex") or ""
