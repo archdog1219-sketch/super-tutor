@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { createPortal } from 'react-dom'
 
 export function DeepConfirm({
   title,
@@ -13,7 +14,8 @@ export function DeepConfirm({
   onConfirm: () => void
   onCancel: () => void
 }) {
-  return (
+  // On the page's own top layer, not inside the window that asked, so no panel or Otto can draw over it.
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -39,6 +41,7 @@ export function DeepConfirm({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

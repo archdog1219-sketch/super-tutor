@@ -151,6 +151,8 @@ export interface RoadmapItem {
   /** The last answers on this skill, oldest first (true = right). Empty for quizzes. */
   recent: boolean[]
   quiz_id: string | null
+  /** A locked quiz: the skills still to finish before it opens. */
+  needs?: string[]
 }
 export interface RoadmapArea {
   id: string
@@ -158,6 +160,8 @@ export interface RoadmapArea {
   section: string
   status: AreaStatus
   current_skill: string | null
+  /** A quiz was taken in this area (its locked quizzes stay on the shelf). */
+  quizzed?: boolean
   items: RoadmapItem[]
 }
 export interface MasteryView {
@@ -182,6 +186,9 @@ export interface QuizResult {
   needed: number
   passed: boolean
   results: { question_id: string; correct: boolean; correct_answer: string }[]
+  /** The answers undid some of its skills, so the quiz is locked until they are done again. */
+  locked?: boolean
+  needs?: string[]
 }
 export interface MistakeSummary {
   by_reason: Record<string, number>

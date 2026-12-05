@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { raiseWindow, useWindowLayer } from '@/lib/windowStack'
+import { useTutorState } from '@/lib/tutorStore'
 
 interface Rect {
   x: number
@@ -16,6 +17,7 @@ const TOP = 52 // the top bar's height: panels stay below it
 const KEEP_LEFT = 240 // pushed off the left edge, the buttons and a strip of grabbable title bar stay on screen
 const KEEP_RIGHT = 160 // pushed off the right edge, the title stays on screen
 const TUTOR_W = 440
+const TUTOR_NARROW_W = 340
 
 const read = (key: string): Rect | null => {
   try {
@@ -58,21 +60,55 @@ const HANDLES: Array<[string, string]> = [
  * Where the panel is drawn in this window: below the top bar, its title bar reachable for dragging, its bottom edge
  * (and the resize handles there) on screen. Used for display only, so a small window never overwrites the saved size.
  */
-export function clampRect(rect: Rect, viewport: { w: number; h: number }): Rect {
+export function clampRect(rect: Rect, viewport: { w: number; h: number }, right = viewport.w): Rect {
   const w = Math.min(Math.max(rect.w, MIN_W), Math.max(MIN_W, viewport.w))
   const h = Math.min(Math.max(rect.h, MIN_H), Math.max(MIN_H, viewport.h - TOP))
-  const x = Math.min(Math.max(rect.x, KEEP_LEFT - w), viewport.w - KEEP_RIGHT)
+  const x = Math.min(Math.max(rect.x, KEEP_LEFT - w), right - KEEP_RIGHT)
   const y = Math.max(TOP, Math.min(rect.y, viewport.h - h))
   return { w, h, x, y }
 }
 
+/** Where the tutor window starts when it is open (it docks at 440 px, 340 px below 1024 px, full width on a phone); the page's right edge otherwise. Keep in step with globals.css. */
+export const tutorLeft = (vw: number, open: boolean) => (!open || vw < 768 ? vw : vw - (vw >= 1024 ? TUTOR_W : TUTOR_NARROW_W))
+
 const viewport = () => ({ w: window.innerWidth, h: window.innerHeight })
-/** Opens beside the tutor window rather than over it, and a little down and left of any panel already open so both title bars show. */
-const firstRect = (vw: number, vh: number): Rect => {
+
+/**
+ * Where a panel first opens: never over the question's toolbar or its answer choices. In free space beside the question
+ * when the window has it, otherwise over the question's left (stem) column just under its toolbar, as the real test does;
+ * never under the tutor window. Each further panel steps down a little so both title bars show.
+ */
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width'>
+export function firstRect(vw: number, vh: number, place?: { right: number; toolbar?: Box; split?: Box; stem?: Box; content?: Box; open?: number }): Rect {
+  const step = 40 * (place?.open ?? 0)
+  const right = place?.right ?? vw
+  const h = Math.min(560, vh - 80)
+  const { toolbar, split, stem, content } = place ?? {}
+  if (toolbar && split) {
+    const used = Math.max(split.right, content?.right ?? 0) // the page column, with the Hint window beside the question
+    const gutter = right - used - 12
+    if (gutter >= MIN_W) return { w: Math.min(520, gutter), h, x: used + step, y: Math.max(TOP + 12, toolbar.top) + step }
+    const column = stem && stem.width < split.width - 24 ? stem.width : split.width
+    const w = Math.max(MIN_W, Math.min(520, column, right - split.left - 12))
+    const y = Math.max(TOP + 12, toolbar.bottom + 8) + step
+    return { w, h: Math.max(MIN_H, Math.min(h, vh - y - 12)), x: Math.max(12, split.left) + step, y }
+  }
   const w = Math.min(520, vw - 24)
-  const open = typeof document === 'undefined' ? 0 : document.querySelectorAll('[data-testid="floating-panel"]').length
-  const right = typeof document !== 'undefined' && document.body.dataset.tutor === 'open' ? vw - TUTOR_W : vw
-  return { w, h: Math.min(560, vh - 80), x: Math.max(12, right - w - 20 - 40 * open), y: 64 + 40 * open }
+  return { w, h, x: Math.max(12, right - w - 20 - step), y: 64 + step }
+}
+
+/** Measures the page for `firstRect`: the question card on screen (if any), the tutor window, and other open panels. */
+const firstRectHere = (): Rect => {
+  const rect = (sel: string) => document.querySelector(sel)?.getBoundingClientRect()
+  const split = rect('[data-testid="split"]')
+  return firstRect(window.innerWidth, window.innerHeight, {
+    right: tutorLeft(window.innerWidth, document.body.dataset.tutor === 'open'),
+    toolbar: rect('[role="toolbar"][aria-label="Test tools"]'),
+    split,
+    stem: rect('[data-testid="split"] > :first-child'),
+    content: rect('main > div'),
+    open: document.querySelectorAll('[data-testid="floating-panel"]').length,
+  })
 }
 
 /**
@@ -82,8 +118,10 @@ const firstRect = (vw: number, vh: number): Rect => {
 export function FloatingPanel({ title, onClose, storageKey, children, bare = false }: { title: string; onClose: () => void; storageKey: string; children: ReactNode; /** Fill the whole window with the content (a calculator) instead of padding and scrolling it. */ bare?: boolean }) {
   const [vp, setVp] = useState(() => (typeof window === 'undefined' ? { w: 1200, h: 800 } : viewport()))
   // `rect` is what the student chose and what is saved; `shown` is that, fitted into the current window.
-  const [rect, setRect] = useState<Rect>(() => (typeof window === 'undefined' ? firstRect(1200, 800) : read(storageKey) ?? firstRect(window.innerWidth, window.innerHeight)))
-  const shown = clampRect(rect, vp)
+  const [rect, setRect] = useState<Rect>(() => (typeof window === 'undefined' ? firstRect(1200, 800) : read(storageKey) ?? firstRectHere()))
+  // Its title bar always stays left of the tutor window, so raising the tutor can't bury it.
+  const tutorOpen = useTutorState().open
+  const shown = clampRect(rect, vp, tutorLeft(vp.w, tutorOpen))
   const z = useWindowLayer(storageKey)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)

@@ -21,8 +21,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-screen">
         <AppBar />
-        <Mascot />
         <TutorWindow />
+        <Mascot />
         <main className="paper min-h-[calc(100vh-52px)]">
           <div className="mx-auto w-full max-w-[78rem] space-y-5 px-4 py-6 sm:px-8"><PlanBanner />{children}</div>
         </main>

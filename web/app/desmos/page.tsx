@@ -24,7 +24,7 @@ export default function DesmosPage() {
     setNote(null)
     try {
       const made = await satApi.desmosMakeSet({ count, ...(topic.trim() ? { topic: topic.trim() } : {}), ...(level !== 'any' ? { difficulty: level } : {}) })
-      setNote(`Made ${made.added} new question${made.added === 1 ? '' : 's'}. They are AI-written, so check anything that looks off.`)
+      setNote(made.added === 1 ? 'Made 1 new question. It is AI-written, so check anything that looks off.' : `Made ${made.added} new questions. They are AI-written, so check anything that looks off.`)
       setStarted(true)
     } catch (e) {
       setError(e instanceof SatApiError ? e.hint : (e as Error).message)

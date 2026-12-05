@@ -1,7 +1,7 @@
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { FloatingPanel, clampRect } from '@/features/sat/tools/FloatingPanel'
+import { FloatingPanel, clampRect, firstRect, tutorLeft } from '@/features/sat/tools/FloatingPanel'
 import { PracticeSession } from '@/features/sat/practice/PracticeSession'
 
 const api = vi.hoisted(() => ({ next: vi.fn(), answer: vi.fn(), resumeGet: vi.fn(), resumeSave: vi.fn() }))
@@ -65,6 +65,30 @@ it('never lets the window be lost off the edge of the screen or shrunk to nothin
   expect(clampRect({ x: -5000, y: -50, w: 400, h: 400 }, view)).toMatchObject({ x: -160, y: 52 })
   expect(clampRect({ x: 0, y: 0, w: 10, h: 10 }, view)).toMatchObject({ w: 280, h: 200 })
   expect(clampRect({ x: 0, y: 0, w: 9999, h: 9999 }, view)).toMatchObject({ w: 1000, h: 648, y: 52 })
+})
+
+it('with the tutor window open, a panel keeps its title bar left of it, so raising the tutor never buries it', () => {
+  expect(tutorLeft(1440, true)).toBe(1000)
+  expect(tutorLeft(900, true)).toBe(560) // docked narrower below 1024 px
+  expect(tutorLeft(600, true)).toBe(600) // a phone: the tutor covers everything, nothing to keep clear of
+  expect(tutorLeft(1440, false)).toBe(1440)
+  expect(clampRect({ x: 1300, y: 100, w: 400, h: 400 }, { w: 1440, h: 900 }, 1000)).toMatchObject({ x: 840 })
+})
+
+it('opens clear of the question toolbar and answer choices: beside the question when there is room, else over its stem column', () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left })
+  const toolbar = box(60, 300, 960, 340)
+  const split = box(60, 350, 960, 800)
+  const stem = box(60, 350, 510, 800)
+  // tutor open at 1440: no room beside, so it sits over the stem column, under the toolbar
+  const r = firstRect(1440, 900, { right: 1000, toolbar, split, stem, content: box(28, 60, 992, 900) })
+  expect(r.x).toBe(60)
+  expect(r.y).toBeGreaterThanOrEqual(toolbar.bottom)
+  expect(r.x + r.w).toBeLessThanOrEqual(stem.right) // the choices column stays uncovered
+  // a wide window with room to the right of the page column: it opens there
+  const wide = firstRect(1920, 1000, { right: 1920, toolbar, split, stem, content: box(28, 60, 1300, 1000) })
+  expect(wide.x).toBeGreaterThanOrEqual(1300)
+  expect(wide.x + wide.w).toBeLessThanOrEqual(1920)
 })
 
 it('a small browser window fits the panel for display but keeps its saved size', () => {

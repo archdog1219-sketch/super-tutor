@@ -148,6 +148,7 @@ it('an old "Explain with AI" / "Explain deeper" offer still explains its own que
   fireEvent.click(screen.getByRole('button', { name: 'Explain with AI' }))
   await screen.findByText('Subtract 1 from both sides.')
   expect(api.explain).toHaveBeenLastCalledWith({ question_id: 'q1', answer: 'B', deep: false })
+  expect(screen.getByText('Explanation of the previous question')).toBeInTheDocument() // not mistaken for the open one
   fireEvent.click(screen.getByRole('button', { name: 'Explain deeper' }))
   fireEvent.click(await screen.findByRole('button', { name: /Use Opus|Continue|Yes/ }))
   await waitFor(() => expect(api.explain).toHaveBeenLastCalledWith({ question_id: 'q1', answer: 'B', deep: true, confirmed: true }))

@@ -10,6 +10,7 @@ import pytest
 
 from supertutor import api as sat_router
 from supertutor import profile as sat_profile
+from supertutor.attempts import Attempt
 from supertutor.bank import BankQuestion, Choice
 from supertutor.llm import LlmUnavailable, Completion, DeepNotConfirmed
 from supertutor.services import build_services
@@ -190,7 +191,7 @@ def test_whole_pdf_import_runs_as_a_polled_job(env, monkeypatch):
     files = {"file": ("big.pdf", b"%PDF-1.4", "application/pdf")}
     with client:
         needs = client.post("/api/bank/import/start", files=files)
-        assert needs.status_code == 409 and needs.json()["detail"]["code"] == "deep_confirmation_required"
+        assert needs.status_code == 200 and needs.json() == {"job_id": None, "needs_confirm": True}      # asks first, as a normal answer
         job_id = client.post("/api/bank/import/start?confirmed_deep=true", files=files).json()["job_id"]
         for _ in range(100):
             view = client.get(f"/api/bank/import/jobs/{job_id}").json()
@@ -451,8 +452,17 @@ def _bank_for_quiz(services, skill="linear-equations-in-one-variable", hard=8, m
     services.bank.add_many(items)
 
 
+ALGEBRA = [s.id for d in sat_router.SAT_PACK.domains if d.id == "algebra" for s in d.skills]
+
+
+def _unlock(services, skills=ALGEBRA):
+    """Five right answers on each skill: they count as done, so their quizzes open."""
+    services.attempts.add_many([Attempt(skill_id=s, correct=True, occurred_at=float(i), source="t", dedupe_seed=f"{s}{i}") for s in skills for i in range(5)])
+
+
 def test_checkpoint_quiz_is_five_hard_leaning_questions_without_answers(env):
     client, services, _ = env
+    _unlock(services, ALGEBRA[:3])
     for sk in ("linear-equations-in-one-variable", "linear-functions", "linear-equations-in-two-variables"):
         _bank_for_quiz(services, sk) if sk == "linear-functions" else services.bank.add_many([q(f"{sk}{i}", sk, "hard") for i in range(3)])
     r = client.post("/api/quiz/start", json={"quiz_id": "algebra:cp1"}).json()
@@ -463,6 +473,7 @@ def test_checkpoint_quiz_is_five_hard_leaning_questions_without_answers(env):
 
 def test_area_test_is_ten_questions_seven_hard_when_the_bank_has_them(env):
     client, services, _ = env
+    _unlock(services)
     for sk in ["linear-equations-in-one-variable", "linear-functions"]:
         _bank_for_quiz(services, sk, hard=6, medium=3, easy=3)
     r = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
@@ -472,19 +483,22 @@ def test_area_test_is_ten_questions_seven_hard_when_the_bank_has_them(env):
 
 def test_a_quiz_with_a_thin_bank_still_runs_with_what_exists_and_scales_the_pass_mark(env):
     client, services, _ = env
+    _unlock(services)
     services.bank.add_many([q(f"x{i}", "linear-functions", "hard") for i in range(5)])
     r = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
     assert r["n"] == 5 and r["pass_needed"] == 4      # 8 of 10 scaled to 5 questions
 
 
 def test_a_quiz_with_no_questions_is_bank_empty(env):
-    client, *_ = env
+    client, services, _ = env
+    _unlock(services)
     r = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"})
     assert r.status_code == 404 and r.json()["detail"]["code"] == "bank_empty"
 
 
 def test_submitting_a_passing_quiz_records_attempts_masters_the_area_and_moves_on(env):
     client, services, _ = env
+    _unlock(services)
     for sk in ["linear-equations-in-one-variable", "linear-functions"]:
         _bank_for_quiz(services, sk, hard=6, medium=3, easy=3)
     start = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
@@ -499,14 +513,32 @@ def test_submitting_a_passing_quiz_records_attempts_masters_the_area_and_moves_o
 
 def test_a_failed_quiz_does_not_master_and_a_retry_can_still_pass(env):
     client, services, _ = env
+    _unlock(services)
     _bank_for_quiz(services, "linear-functions", hard=6, medium=3, easy=3)
     start = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).json()
     bad = [{"question_id": x["id"], "answer": "A"} for x in start["questions"]]
     done = client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": bad}).json()
     assert done["passed"] is False and done["correct"] == 0
-    assert client.get("/api/mastery", params={"track": "math"}).json()["domains"][0]["status"] != "mastered"
+    # The wrong answers undo "Linear functions", so the test locks again, says why, and the server refuses to start it.
+    assert done["locked"] is True and done["needs"] == ["Linear functions"]
+    algebra = client.get("/api/mastery", params={"track": "math"}).json()["domains"][0]
+    assert algebra["status"] != "mastered" and algebra["quizzed"] is True
+    test = algebra["items"][-1]
+    assert (test["status"], test["needs"]) == ("locked", ["Linear functions"])
+    refused = client.post("/api/quiz/start", json={"quiz_id": "algebra:test"})
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "quiz_locked"
+    assert "Linear functions" in refused.json()["detail"]["hint"]
     good = [{"question_id": x["id"], "answer": "B"} for x in start["questions"]]
     assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": good}).json()["passed"] is True
+    assert client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).status_code == 200      # a pass can always be retaken
+
+
+def test_a_locked_quiz_cannot_be_started(env):
+    client, services, _ = env
+    _bank_for_quiz(services, "linear-functions")
+    r = client.post("/api/quiz/start", json={"quiz_id": "algebra:cp1"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "quiz_locked"
+    assert client.get("/api/mastery").json()["domains"][1]["quizzed"] is False
 
 
 def test_quiz_submit_rejects_bad_input(env):

@@ -83,7 +83,7 @@ export function DiagnosticRunner() {
           </ul>
         </div>
         <p className="text-sm text-[var(--muted-foreground)]">
-          Your answers are saved, so My plan and your practice start from here.
+          Your answers are saved, so your Study plan and your practice start from here.
         </p>
         <div className="flex gap-2">
           <Link href="/plan" className="rounded bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">

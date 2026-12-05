@@ -43,6 +43,12 @@ interface Props {
   onFinish?: () => void
 }
 
+/** The resume slot of free practice: one per chosen area or mix (and one for Desmos), so a question from one never shows under another. */
+export function practiceScope({ tool, domainId, track, mix, sections }: Pick<Props, 'tool' | 'domainId' | 'track' | 'mix' | 'sections'>): string {
+  const parts = mix ? (sections?.length ? sections : (['math', 'rw'] as const)).map(s => `${s}=${mix[s]}`) : [tool, domainId, track].filter(Boolean)
+  return parts.length ? `practice:${parts.join(',')}` : 'practice'
+}
+
 export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, mix, sections, studySkill, onStudyUnit, stepLabel, onStep, onAnswered, onFinish }: Props) {
   const [question, setQuestion] = useState<PublicQuestion | null>(null)
   const [queue, setQueue] = useState<PublicQuestion[]>([])
@@ -58,8 +64,8 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
   const [learning, setLearning] = useState(false)
   const [leaning, setLeaning] = useState<string | undefined>(undefined)
   const seen = useRef<string[]>([])
-  // Where this screen saves its place: the exact question and what was done on it.
-  const scope = setId ? `set:${setId}` : studySkill ? `study:${studySkill}` : mode === 'diagnostic' ? 'diagnostic' : 'practice'
+  // Where this screen saves its place: the exact question and what was done on it. Each area, mix and tool keeps its own.
+  const scope = setId ? `set:${setId}` : studySkill ? `study:${studySkill}` : mode === 'diagnostic' ? 'diagnostic' : practiceScope({ tool, domainId, track, mix, sections })
   const [draft, setDraft] = useState<ResumeState | undefined>(undefined)
   const triedResume = useRef(false)
   const save = useCallback(
@@ -72,7 +78,6 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
   const resultRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (tool === 'desmos') setCalculatorOpen(true)
     return () => {
       if (tool === 'desmos') setCalculatorOpen(false)
     }
@@ -83,8 +88,13 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
     setTutorScreen(question ? { question, answer, result } : null)
   }, [question, answer, result])
   useEffect(() => () => setTutorScreen(null), [])
+  // A Desmos question opens the calculator once, after its card is on screen (so the panel can open clear of the card);
+  // once the student closes it, later questions don't open it again.
+  const calcOffered = useRef(false)
   useEffect(() => {
-    if (question?.tool === 'desmos') setCalculatorOpen(true)
+    if (question?.tool !== 'desmos' || calcOffered.current) return
+    calcOffered.current = true
+    setCalculatorOpen(true)
   }, [question])
 
   const onPick = useCallback((choice: string) => setLeaning(choice), [])

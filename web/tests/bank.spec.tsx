@@ -15,7 +15,6 @@ vi.mock('@/features/sat/api', async () => {
   return { ...actual, satApi: api }
 })
 
-import { SatApiError } from '@/features/sat/api'
 import { BankUploader } from '@/features/sat/bank/BankUploader'
 
 
@@ -48,7 +47,6 @@ beforeEach(() => {
   api.bankCounts.mockResolvedValue({})
 })
 
-const needsOpus = () => new SatApiError('deep_confirmation_required', 'Confirm', 409)
 
 async function readPdfs(files: File[] = [file]) {
   fireEvent.change(screen.getByLabelText('Question bank PDF'), { target: { files } })
@@ -93,7 +91,7 @@ it('reads a College Board export without asking about Opus and reports what it a
 })
 
 it('asks about Opus only when the server says the PDF needs it, then commits the questions', async () => {
-  api.startBankImport.mockRejectedValueOnce(needsOpus()).mockResolvedValueOnce({ job_id: 'j1' })
+  api.startBankImport.mockResolvedValueOnce({ job_id: null, needs_confirm: true }).mockResolvedValueOnce({ job_id: 'j1' })
   api.bankImportJob.mockResolvedValue(job({ problems: ['page 2: bad'] }))
   api.commitBank.mockResolvedValue({ inserted: 1 })
   render(<BankUploader pollMs={0} />)

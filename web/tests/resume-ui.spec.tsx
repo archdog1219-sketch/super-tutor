@@ -7,7 +7,7 @@ vi.mock('@/features/sat/api', async () => {
   const actual = await vi.importActual<typeof import('@/features/sat/api')>('@/features/sat/api')
   return { ...actual, satApi: { ...actual.satApi, ...api } }
 })
-import { PracticeSession } from '@/features/sat/practice/PracticeSession'
+import { PracticeSession, practiceScope } from '@/features/sat/practice/PracticeSession'
 import { TutorWindow } from '@/features/sat/tutor/TutorWindow'
 import { openTutor, resetTutorStore } from '@/lib/tutorStore'
 
@@ -35,6 +35,18 @@ it('with nothing saved it starts a new question and saves its place at once', as
   render(<PracticeSession mode="practice" />)
   expect(await screen.findByText('Stem fresh')).toBeInTheDocument()
   await waitFor(() => expect(api.resumeSave).toHaveBeenCalledWith('practice', 'fresh', {}))
+})
+
+it('each free-practice area, mix and tool keeps its own place, so another area\'s question never comes back', async () => {
+  expect(practiceScope({ mix: { math: 'advanced-math', rw: 'random' }, sections: ['math'] })).toBe('practice:math=advanced-math')
+  expect(practiceScope({ mix: { math: 'algebra', rw: 'random' }, sections: ['math'] })).toBe('practice:math=algebra')
+  expect(practiceScope({ mix: { math: 'algebra', rw: 'craft' } })).toBe('practice:math=algebra,rw=craft')
+  expect(practiceScope({ tool: 'desmos' })).toBe('practice:desmos')
+  api.resumeGet.mockResolvedValue({ question: null, state: {} })
+  api.next.mockResolvedValue(q('fresh'))
+  render(<PracticeSession mode="practice" mix={{ math: 'advanced-math', rw: 'random' }} sections={['math']} />)
+  await screen.findByText('Stem fresh')
+  expect(api.resumeGet).toHaveBeenCalledWith('practice:math=advanced-math')
 })
 
 it('shows the answer screen again if the app was closed after answering, and the tutor still knows it was answered', async () => {

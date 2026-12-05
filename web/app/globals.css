@@ -158,6 +158,10 @@ body {
 
 /* the page makes room for the tutor window instead of sitting underneath it */
 main { transition: margin-right 0.38s cubic-bezier(0.2, 0.75, 0.2, 1); }
+/* (the widths match TutorWindow and tutorLeft in FloatingPanel: 340px docked on a narrow window, 440px from 1024px) */
+@media (min-width: 768px) {
+  body[data-tutor='open'] main { margin-right: 340px; }
+}
 @media (min-width: 1024px) {
   body[data-tutor='open'] main { margin-right: 440px; }
 }

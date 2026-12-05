@@ -33,7 +33,7 @@ from supertutor.grading import grade
 from supertutor.handoff import build_fix_prompt, build_handoff_prompt
 from supertutor.history import commit_history, parse_history
 from supertutor import mix as mixmod
-from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, compute_roadmap, course_percent, current_area, quiz_spec, track_domains
+from supertutor.mastery import SKILL_NEEDED, SKILL_WINDOW, QuizSpec, compute_roadmap, course_percent, current_area, quiz_needs, quiz_spec, track_domains
 from supertutor.predict import predict
 from supertutor.quiz import build_quiz, pass_mark
 from supertutor.study import (
@@ -319,10 +319,11 @@ async def bank_import_start(
         shutil.rmtree(tmp, ignore_errors=True)
         raise
     # College Board question-bank exports are read in code (no model, nothing to confirm); anything else needs Opus.
+    # Asking is a normal step of this flow, not a failure, so it is a plain answer (an error status would log in the console).
     is_cb = await asyncio.to_thread(is_cb_export, path)
     if not is_cb and not confirmed_deep:
         shutil.rmtree(tmp, ignore_errors=True)
-        raise _model_errors(DeepNotConfirmed())
+        return {"job_id": None, "needs_confirm": True}
     job = IMPORT_JOBS.start(
         path, services.llm, confirmed_deep=confirmed_deep, db_path=services.db_path, filename=name, cleanup=tmp,
         cb_store=services.bank if is_cb else None,
@@ -460,6 +461,7 @@ async def mastery(track: Track = Query(default="mixed"), services: SatServices =
     areas = {a.domain_id: a for a in _roadmap(services)}
     rows = [areas[d.id] for d in order]
     current = current_area(rows, order)
+    quizzed = {a.skill_id for a in services.attempts.all() if a.source == "quiz"}
     return {
         "track": track,
         "current": current.domain_id if current else None,
@@ -470,9 +472,12 @@ async def mastery(track: Track = Query(default="mixed"), services: SatServices =
             {
                 "id": a.domain_id, "name": a.name, "section": a.section, "status": a.status,
                 "current_skill": a.current_skill,
+                # A quiz was taken in this area: the shelf keeps its locked quizzes in view, with what they wait for.
+                "quizzed": any(s.skill_id in quizzed for s in a.skills),
                 "items": [
                     {"kind": i.kind, "id": i.id, "name": i.name, "status": i.status,
-                     "recent_correct": i.recent_correct, "recent_n": i.recent_n, "recent": list(i.recent), "quiz_id": i.quiz_id}
+                     "recent_correct": i.recent_correct, "recent_n": i.recent_n, "recent": list(i.recent), "quiz_id": i.quiz_id,
+                     "needs": quiz_needs(SAT_PACK, a, i.quiz_id) if i.quiz_id and i.status == "locked" else []}
                     for i in a.items
                 ],
             }
@@ -643,11 +648,21 @@ class QuizStartBody(BaseModel):
     quiz_id: str
 
 
+def _quiz_lock(services: SatServices, spec: QuizSpec) ->list[str] | None:
+    """None when the quiz can be taken; otherwise the skills it waits for."""
+    area = next(a for a in _roadmap(services) if a.domain_id == spec.domain_id)
+    item = next(i for i in area.items if i.quiz_id == spec.quiz_id)
+    return quiz_needs(SAT_PACK, area, spec.quiz_id) if item.status == "locked" else None
+
+
 @router.post("/quiz/start")
 async def quiz_start(body: QuizStartBody, services: SatServices = Services):
     spec = quiz_spec(SAT_PACK, body.quiz_id)
     if spec is None:
         raise _error(404, "quiz_not_found", "That quiz doesn't exist.")
+    needs = _quiz_lock(services, spec)
+    if needs is not None:
+        raise _error(409, "quiz_locked", f"This quiz opens once these skills are done (4 of their last 5 right): {', '.join(needs)}.")
     questions = build_quiz(services.bank, spec)
     if not questions:
         raise _error(404, "bank_empty", "There are no questions for this topic yet. Add some in the Question bank.")
@@ -685,8 +700,9 @@ async def quiz_submit(body: QuizSubmitBody, services: SatServices = Services):
     services.attempts.add_many(attempts)
     right, needed = sum(g["correct"] for g in graded), pass_mark(spec, len(graded))
     passed = services.mastery.record_quiz(spec.quiz_id, correct=right, n=len(graded), needed=needed)
+    needs = _quiz_lock(services, spec)
     return {"quiz_id": spec.quiz_id, "correct": right, "n": len(graded), "needed": needed, "passed": passed,
-            "results": graded}
+            "results": graded, "locked": needs is not None, "needs": needs or []}
 
 
 class AnswerBody(BaseModel):

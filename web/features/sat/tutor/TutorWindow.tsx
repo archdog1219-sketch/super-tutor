@@ -52,7 +52,7 @@ function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: (target: Answered
       return (
         <div className="anim-msg max-w-[94%]">
           <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-            <Spark size={12} /> Explanation
+            <Spark size={12} /> {msg.earlier ? 'Explanation of the previous question' : 'Explanation'}
           </p>
           <Bubble role="assistant" text={msg.text} serif={false} />
         </div>
@@ -126,7 +126,7 @@ function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: (target: Answered
 }
 
 const closeTutorOnNarrow = () => {
-  if (typeof window !== 'undefined' && window.innerWidth < 1024) closeTutor()
+  if (typeof window !== 'undefined' && window.innerWidth < 768) closeTutor() // narrower than that it covers the whole page
 }
 
 /** The tutor: opened from the blue button at the top, or by itself when a question is finished. It sees the question on screen but never gives away an open one. */
@@ -170,7 +170,7 @@ export function TutorWindow() {
       aria-label="Tutor"
       onPointerDownCapture={() => raiseWindow('tutor-window')}
       style={{ zIndex: layer }}
-      className="anim-drawer fixed bottom-0 right-0 top-[52px] flex w-[min(440px,100vw)] flex-col border-l bg-[var(--card)] shadow-[var(--shadow)]"
+      className="anim-drawer fixed bottom-0 right-0 top-[52px] flex w-[min(440px,100vw)] flex-col md:max-lg:w-[340px] border-l bg-[var(--card)] shadow-[var(--shadow)]"
     >
       <header className="flex items-center gap-2.5 border-b px-4 py-3">
         <TutorBadge size={28} />
