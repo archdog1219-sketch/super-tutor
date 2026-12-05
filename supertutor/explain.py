@@ -47,6 +47,31 @@ HINT_SYSTEM = (
 MAX_HISTORY = 8
 #: Phrases that would give the answer away; a hint containing one is replaced rather than shown.
 _GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**[A-D]\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?[A-D]\b", re.I)
+def _plain(text: str) -> str:
+    """Math and words reduced to bare symbols, so "$135^{\\circ}$" and "135 degrees" both read "135"."""
+    text = re.sub(r"\\circ|°|\bdegrees?\b|\\[a-z]+|[${}^\s\\]", "", text or "", flags=re.I)
+    return text.strip(".,;:").casefold()
+
+
+def reveals_answer(reply: str, q) -> bool:
+    """Whether a reply about an unanswered question gives its answer away: says which choice is right, or states the
+    correct value (a number or short expression) that the question itself doesn't give, without the wrong choices beside it."""
+    if _GIVES_AWAY.search(reply):
+        return True
+    if q.kind == "mcq":
+        correct = next((c.text_latex for c in (q.choices or []) if c.label == q.key), "")
+        wrong = [_plain(c.text_latex) for c in (q.choices or []) if c.label != q.key]
+    else:
+        correct, wrong = (q.key.split(",")[0].split(";")[0] if q.key else ""), []
+    value = _plain(correct)
+    if not value or len(value) > 24 or not re.search(r"\d", value):  # only numbers and short math are checked; words are too common
+        return False
+    said = _plain(reply)
+    given = _plain(f"{q.passage_latex or ''} {q.stem_latex or ''}")
+    hit = re.search(rf"(?<![\d.]){re.escape(value)}(?![\d.])", said)
+    return bool(hit) and value not in given and not any(w and w in said for w in wrong)
+
+
 HINT_FALLBACK = "I can't give that one away, but look again at the key phrase in the question and ask what each choice changes. Which choices can you rule out?"
 
 
@@ -144,7 +169,7 @@ class ExplanationService:
         course_block = f"\nCourse notes for this kind of question (teach the method from these; never use them to reveal this question's answer):\n{course}" if course else ""
         course_block += f"\n{extra_notes}" if extra_notes else ""
         done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}{course_block}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
-        text = HINT_FALLBACK if _GIVES_AWAY.search(done.text) else done.text
+        text = HINT_FALLBACK if reveals_answer(done.text, q) else done.text
         linted = lint_math(text)
         return Explanation(text=linted.text, model=done.model, cached=False)
 

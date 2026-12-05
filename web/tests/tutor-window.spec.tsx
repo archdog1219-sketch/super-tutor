@@ -88,7 +88,7 @@ it('while a question is open the tutor sees it, says so, and sends its id but ne
   await screen.findByText(/option A/)
   fireEvent.click(screen.getByRole('button', { name: 'Tutor' }))
   expect(screen.getByTestId('tutor-context')).toHaveTextContent('Looking at: Linear functions · open')
-  expect(screen.getByText(/Open question: use Hint for its answer/)).toBeInTheDocument()
+  expect(screen.getByText(/Open question: I won’t give its answer/)).toBeInTheDocument()
   say('What is this question about?')
   expect(await screen.findByText(/Adding would make it bigger/)).toBeInTheDocument()
   expect(api.tutorChat).toHaveBeenCalledWith({ message: 'What is this question about?', question_id: 'q1', calculator: [] })

@@ -139,7 +139,7 @@ export async function startReview(screen: TutorScreen) {
   openTutor()
   if (!result || reviewed.has(question.id)) return
   reviewed.add(question.id)
-  push({ role: 'assistant', kind: 'text', text: result.correct ? 'That one is right. Here is how it went.' : "Not that one. Let's look at it together." })
+  push({ role: 'assistant', kind: 'text', text: result.correct ? 'That one is right. Here is how it went.' : screen.answer === 'IDK' ? "Let's work through this one together." : "Not that one. Let's look at it together." })
   if (result.timing) push({ role: 'assistant', kind: 'timing', verdict: result.timing.verdict, message: result.timing.message, tip: result.timing.tip ?? null })
   if (result.rationale_text || result.rationale_image) push({ role: 'assistant', kind: 'official', questionId: question.id, result })
   if (result.desmos_method) push({ role: 'assistant', kind: 'method', text: result.desmos_method })

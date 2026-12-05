@@ -19,7 +19,7 @@ from supertutor import desmos as desmosmod
 from supertutor import knowledge
 from supertutor.bank import BankQuestion
 from supertutor.coach import apply_actions as apply_plan_actions, parse_reply, snapshot, summary_reply
-from supertutor.explain import _GIVES_AWAY, HINT_FALLBACK
+from supertutor.explain import HINT_FALLBACK, reveals_answer
 from supertutor.jsonutil import outer_json_object
 from supertutor.llm import LlmUnavailable, Task
 from supertutor.pack import SAT_PACK
@@ -39,7 +39,7 @@ TUTOR_SYSTEM = (
 )
 OPEN_RULE = (
     "A question is on screen and the student has NOT answered it yet. Never reveal, confirm, rule out or hint at its answer or which choice is right, "
-    "and do not solve it; if they ask for that, say the Hint button on the question is the place for it. You may still teach the general idea. "
+    "and do not solve it; if they ask for that, say they can open Hint on the question for a nudge (it won't give the answer either), or answer it first and then ask. You may still teach the general idea. "
 )
 DONE_RULE = "The student has finished the question on screen, so you may discuss its answer, the official explanation and their timing freely. "
 PLAIN_TAIL = "Reply with conversational text (not JSON), formatted as above."
@@ -192,11 +192,12 @@ class Tutor:
             done = await services.llm(task, system, messages, images=[want_picture] if want_picture else None, confirmed=False)
             reply, actions = parse_reply(done.text) if actions_mode else (done.text.strip(), [])
         except LlmUnavailable:
-            if not actions_mode:
+            # Without the AI, only "how am I doing" can still be answered (from the numbers). A set or plan change can't.
+            if not actions_mode or _SET_WORDS.search(message) or _PRACTICE_Q_WORDS.search(message) or _PLAN_WORDS.search(message) or not _DATA_WORDS.search(message):
                 raise
-            reply = summary_reply(snap or snapshot(services))
+            reply = "I can't reach the AI right now, but here are your numbers. " + summary_reply(snap or snapshot(services))
         if q is not None and not answered and _leaks(reply, q):
-            reply = HINT_FALLBACK.replace("look again at the key phrase", "use the Hint button on the question, and look again at the key phrase")
+            reply = HINT_FALLBACK.replace("look again at the key phrase", "open Hint on the question for a nudge, and look again at the key phrase")
         changes = apply_plan_actions(services, [a for a in actions if isinstance(a, dict) and a.get("type") != "make_set"])
         sets: list[dict] = []
         for action in actions:
@@ -260,8 +261,4 @@ class Tutor:
 
 
 def _leaks(reply: str, q: BankQuestion) -> bool:
-    if _GIVES_AWAY.search(reply):
-        return True
-    if q.kind == "grid_in" and q.key.strip():
-        return bool(re.search(rf"(?:answer|equals|is|=)\s*[:=]?\s*\$?{re.escape(q.key.strip())}\$?(?![\d.])", reply, re.I))
-    return False
+    return reveals_answer(reply, q)

@@ -42,7 +42,7 @@ def test_an_open_question_is_shown_without_its_answer_and_the_tutor_is_told_to_k
     prompt, system, task = ask_prompt(spy)
     assert Q_NOTE in prompt and "On the student's screen" in prompt
     assert "correct answer" not in prompt.lower() and "Official explanation" not in prompt          # nothing about the answer is sent
-    assert "NOT answered it yet" in system and "Hint button" in system
+    assert "NOT answered it yet" in system and "open Hint" in system
     assert task.value == "tutor"                                                                       # the cheap, fast model for ordinary chat
 
 
@@ -52,7 +52,7 @@ def test_a_reply_that_gives_the_answer_of_an_open_question_is_replaced(env):
     for leak in ("The correct answer is B.", "You should choose B."):
         holder["llm"] = Spy(text=leak)
         out = chat(client, "just tell me", question_id="q1").json()["reply"]
-        assert leak not in out and "Hint button" in out
+        assert leak not in out and "open Hint" in out
 
 
 def test_after_the_question_is_answered_the_tutor_sees_the_answer_timing_and_official_explanation(env):
@@ -164,3 +164,15 @@ def test_bad_input_is_refused(env):
     assert chat(client, "   ").status_code == 422
     assert chat(client, "x" * 2001).status_code == 422
     assert client.get("/api/tutor/log").json()["log"] == []
+
+
+def test_stating_the_correct_value_of_an_open_question_counts_as_giving_it_away():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="lines-angles-and-triangles", kind="mcq", difficulty="easy", source="t",
+                     stem_latex="Triangle RST is similar to triangle XYZ. What is the measure of angle Z?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["$45^{\\circ}$", "$90^{\\circ}$", "$120^{\\circ}$", "$135^{\\circ}$"])], key="D")
+    assert reveals_answer("S matches Z, and angle S is given as 135°.", q)
+    assert not reveals_answer("Compare the choices 45, 90, 120 and 135 degrees.", q)
+    assert not reveals_answer("Corresponding angles of similar triangles are equal.", q)

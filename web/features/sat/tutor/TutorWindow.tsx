@@ -62,7 +62,7 @@ function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: () => void }) {
         <Card className={v.box}>
           <p className="font-semibold">{`Timing: ${v.title}`}</p>
           <p>{msg.message}</p>
-          {msg.tip && <p className="mt-1 text-[var(--muted-foreground)]">{`To be faster on this kind of question: ${msg.tip}`}</p>}
+          {msg.tip && <p className="mt-1 text-[var(--muted-foreground)]">{msg.verdict === "rushed" ? msg.tip : `To be faster on this kind of question: ${msg.tip}`}</p>}
         </Card>
       )
     }
@@ -249,7 +249,7 @@ export function TutorWindow() {
             className="block max-h-40 w-full resize-none bg-transparent text-[15px] leading-7 outline-none focus-visible:outline-none placeholder:text-[var(--muted-foreground)] disabled:opacity-60"
           />
           <div className="mt-1 flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-            <span>{screen && !screen.result ? 'Open question: use Hint for its answer' : 'Enter to send, Shift+Enter for a new line'}</span>
+            <span>{screen && !screen.result ? 'Open question: I won’t give its answer until you’ve tried it' : 'Enter to send, Shift+Enter for a new line'}</span>
             <button
               type="submit"
               aria-label="Send"

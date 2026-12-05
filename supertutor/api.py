@@ -1146,11 +1146,12 @@ async def study_tips_clear(services: SatServices = Services):
 
 @router.get("/review/missed")
 async def review_missed(services: SatServices = Services):
-    """Every question missed in the diagnostic, latest miss per question, with what you answered."""
+    """Every question whose latest answer was wrong, from any practice, with what you answered."""
     latest: dict[str, Attempt] = {}
     for a in services.attempts.all():
-        if a.source == "diagnostic" and a.question_ref and not a.correct:
+        if a.question_ref:
             latest[a.question_ref] = a
+    latest = {ref: a for ref, a in latest.items() if not a.correct}
     reviewed = services.study.reviewed()
     items = []
     for ref, a in sorted(latest.items(), key=lambda kv: kv[1].occurred_at):
