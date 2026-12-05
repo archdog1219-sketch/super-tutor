@@ -3,12 +3,13 @@
 # Run by the git pre-commit hook; also run in CI over the whole tree.
 set -e
 files=${1:-staged}
-# -c core.quotepath=off: names with spaces, accents or other unusual characters come out as they are, not quoted.
-if [ "$files" = "all" ]; then list=$(git -c core.quotepath=off ls-files); else list=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR); fi
+# -z: every file name exactly as it is (spaces, accents, tabs, quotes), never quoted by git.
+if [ "$files" = "all" ]; then list=$(git ls-files -z | tr '\0' '\n'); where=""; else list=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n'); where="--cached"; fi
 [ -z "$list" ] && exit 0
 bad=0
 check() { # pattern, description
-  hits=$(printf '%s\n' "$list" | grep -v -E '^(scripts/check-secrets.sh|tests/test_llm_secrets.py|tests/test_llm_providers.py|tests/test_llm_client.py|tests/test_llm_api.py|tests/test_server.py)$' | tr '\n' '\0' | xargs -0 grep -I -n -E -e "$1" 2>/dev/null || true)
+  # git grep reads git's own copy of each file, so no file name can slip past (staged mode: the files about to be committed).
+  hits=$(git grep $where -I -n -E -e "$1" -- . ':!scripts/check-secrets.sh' ':!tests/test_llm_secrets.py' ':!tests/test_llm_providers.py' ':!tests/test_llm_client.py' ':!tests/test_llm_api.py' ':!tests/test_server.py' 2>/dev/null || true)
   if [ -n "$hits" ]; then echo "BLOCKED: $2"; echo "$hits" | cut -c1-120 | head -5; bad=1; fi
 }
 check 'sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}' 'looks like an OpenAI/Anthropic API key'

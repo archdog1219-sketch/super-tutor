@@ -18,7 +18,7 @@ from typing import Any
 from supertutor import desmos as desmosmod
 from supertutor import knowledge
 from supertutor.bank import BankQuestion
-from supertutor.coach import apply_actions as apply_plan_actions, parse_reply, snapshot, summary_reply
+from supertutor.coach import apply_actions as apply_plan_actions, parse_reply, snapshot
 from supertutor.explain import HINT_FALLBACK, reveals_answer
 from supertutor.jsonutil import outer_json_object
 from supertutor.llm import LlmUnavailable, Task
@@ -184,19 +184,13 @@ class Tutor:
         body.append(f"Student: {message}")
         messages = self._history() + [{"role": "user", "content": "\n\n".join(body)}]
 
-        services.coach.add("student", message)
         services.coach.record_ask("tutor", q.id if q else None, q.skill_id if q else None, message)
         want_picture = picture if (picture is not None and (answered or _ABOUT_QUESTION.search(message))) else None
         task = Task.COACH if actions_mode else Task.TUTOR
         actions: list[Any] = []
-        try:
-            done = await services.llm(task, system, messages, images=[want_picture] if want_picture else None, confirmed=False)
-            reply, actions = parse_reply(done.text) if actions_mode else (done.text.strip(), [])
-        except LlmUnavailable:
-            # Without the AI, only "how am I doing" can still be answered (from the numbers). A set or plan change can't.
-            if not actions_mode or _SET_WORDS.search(message) or _PRACTICE_Q_WORDS.search(message) or _PLAN_WORDS.search(message) or not _DATA_WORDS.search(message):
-                raise
-            reply = "I can't reach the AI right now, but here are your numbers. " + summary_reply(snap or snapshot(services))
+        # If the AI can't be reached this raises, and the unanswered message is not kept in the conversation.
+        done = await services.llm(task, system, messages, images=[want_picture] if want_picture else None, confirmed=False)
+        reply, actions = parse_reply(done.text) if actions_mode else (done.text.strip(), [])
         if q is not None and not answered and _leaks(reply, q):
             reply = HINT_FALLBACK.replace("look again at the key phrase", "open Hint on the question for a nudge, and look again at the key phrase")
         changes = apply_plan_actions(services, [a for a in actions if isinstance(a, dict) and a.get("type") != "make_set"])
@@ -210,6 +204,7 @@ class Tutor:
                     changes.append(said)
         if not reply:
             reply = "Done." if (changes or sets) else "I'm not sure what you mean. Ask me about a question, your plan, or ask me to make a set."
+        services.coach.add("student", message)
         services.coach.add("tutor", reply)
         return {"reply": reply, "changes": changes, "sets": sets}
 

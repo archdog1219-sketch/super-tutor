@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
 import re
 
 from dataclasses import dataclass
@@ -47,29 +48,94 @@ HINT_SYSTEM = (
 MAX_HISTORY = 8
 #: Phrases that would give the answer away; a hint containing one is replaced rather than shown.
 _GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**[A-D]\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?[A-D]\b", re.I)
-def _plain(text: str) -> str:
-    """Math and words reduced to bare symbols, so "$135^{\\circ}$" and "135 degrees" both read "135"."""
-    text = re.sub(r"\\circ|°|\bdegrees?\b|\\[a-z]+|[${}^\s\\]", "", text or "", flags=re.I)
-    return text.strip(".,;:").casefold()
+_NUMBER = re.compile(r"\\frac\{(-?\d+)\}\{(-?\d+)\}|(-?\d+(?:\.\d+)?)\s*/\s*(\d+)(?![\d.])|(-?\d*\.\d+|-?\d+)")
+_RESULT = re.compile(r"(?:=|\bis\b|\bequals\b|\bgives\b|\bget\b|\bmakes\b|\bcomes to\b|\bworks out to\b)\s*\$?\s*$", re.I)
+
+
+def _numbers(text: str) -> list[tuple[Fraction, int]]:
+    """Every number in the text as an exact value (fractions, \\frac and decimals included), with where it starts."""
+    from fractions import Fraction as F
+
+    found = []
+    for m in _NUMBER.finditer((text or "").replace(",", "").replace("\u2212", "-")):
+        try:
+            if m.group(1) is not None:
+                value = F(int(m.group(1)), int(m.group(2)))
+            elif m.group(3) is not None:
+                value = F(m.group(3)) / int(m.group(4))
+            else:
+                value = F(m.group(5))
+        except (ValueError, ZeroDivisionError):
+            continue
+        found.append((value, m.start()))
+    return found
+
+
+def _answer_value(q) -> list[Fraction] | None:
+    """The numbers that make up the answer (a numeric choice, a range, a grid-in key); None for a worded answer."""
+    if q.kind == "mcq":
+        text = next((c.text_latex for c in (q.choices or []) if c.label == q.key), "")
+        words = re.findall(r"[A-Za-z]{2,}", re.sub(r"\\[A-Za-z]+", "", text))
+        if len(words) > 2:  # a phrase, not a number with a unit like "24 centimeters"
+            return None
+    else:
+        text = re.split(r"[;,]|\bor\b", q.key or "")[0]
+    values = _numbers(text)
+    return [v for v, _ in values] or None
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"[\s$\\{}.,;:!?'\"“”‘’()]", "", (text or "").casefold())
+
+
+def _says_the_choice(reply: str, q) -> bool:
+    """The right choice's own wording (an expression, a word, the start of a sentence) appears in the reply, when the
+    question doesn't already contain it and the reply isn't simply listing every choice."""
+    choices = {c.label: _squash(c.text_latex) for c in (q.choices or [])}
+    right = choices.get(q.key, "")
+    if len(right) < 2:
+        return False
+    right = right[:40]  # a long answer sentence is recognised by its start
+    said, given = _squash(reply), _squash(f"{q.passage_latex or ''} {q.stem_latex or ''}")
+    if right not in said or right in given:
+        return False
+    return not all(t[:40] in said for label, t in choices.items() if label != q.key and len(t) >= 2)
 
 
 def reveals_answer(reply: str, q) -> bool:
-    """Whether a reply about an unanswered question gives its answer away: says which choice is right, or states the
-    correct value (a number or short expression) that the question itself doesn't give, without the wrong choices beside it."""
+    """Whether a reply about an unanswered question gives its answer away. Blocks: naming the right choice ("C is
+    correct", "it's C", "go with C", ruling out the other three), and stating the answer's value as a result
+    ("= 15", "x is 7") or, when the question doesn't already show that number, anywhere at all. Word answers are not
+    checked here (too easy to mention while teaching); the prompts forbid them."""
     if _GIVES_AWAY.search(reply):
         return True
-    if q.kind == "mcq":
-        correct = next((c.text_latex for c in (q.choices or []) if c.label == q.key), "")
-        wrong = [_plain(c.text_latex) for c in (q.choices or []) if c.label != q.key]
-    else:
-        correct, wrong = (q.key.split(",")[0].split(";")[0] if q.key else ""), []
-    value = _plain(correct)
-    if not value or len(value) > 24 or not re.search(r"\d", value):  # only numbers and short math are checked; words are too common
+    if q.kind == "mcq" and q.key in "ABCD" and len(q.key) == 1:
+        k = q.key
+        letter = rf"(?:choice\s+|option\s+|answer\s+)?\(?{k}\)?"
+        if re.search(rf"\b{letter}\s*(?:is|'s|looks|seems|would be|should be|works|fits)\s+(?:the\s+)?(?:correct|right|best|one|answer|it)\b", reply, re.I) \
+           or re.search(rf"\b(?:it's|it is|its|that's|answer:?|go with|pick|choose|select|choosing|picking)\s+{letter}\b", reply, re.I) \
+           or re.search(rf"\b{k}\b[^.?!]{{0,40}}\b(?:right one|correct one|is right|is correct)\b", reply) \
+           or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?[^.?!]{{0,30}}\b(?:right|correct)\b", reply, re.I):
+            return True
+        others = [c for c in "ABCD" if c != k]
+        for sentence in re.split(r"(?<=[.!?])\s+", reply):
+            if re.search(r"\b(?:rule out|eliminate|cross out|not|wrong|incorrect)\b", sentence, re.I) and all(re.search(rf"\b{o}\b", sentence) for o in others) and not re.search(rf"\b{k}\b", sentence):
+                return True
+    if q.kind == "mcq" and _says_the_choice(reply, q):
+        return True
+    value = _answer_value(q)
+    if value is None:
         return False
-    said = _plain(reply)
-    given = _plain(f"{q.passage_latex or ''} {q.stem_latex or ''}")
-    hit = re.search(rf"(?<![\d.]){re.escape(value)}(?![\d.])", said)
-    return bool(hit) and value not in given and not any(w and w in said for w in wrong)
+    given = {v for v, _ in _numbers(f"{q.passage_latex or ''} {q.stem_latex or ''}")}
+    plain = re.sub(r"\$", "", reply or "")
+    numbers = _numbers(plain)
+    as_result = {v for v, at in numbers if _RESULT.search(plain[max(0, at - 30):at])}
+    if all(v in as_result for v in value):
+        return True  # "= 15", "x is 7": the answer worked out
+    mentioned = {v for v, _ in numbers}
+    if q.kind == "mcq" and all(any(v in mentioned for v, _ in _numbers(c.text_latex)) for c in (q.choices or [])):
+        return False  # going through every choice is teaching, not telling
+    return all(v in mentioned and v not in given for v in value)  # the answer's numbers, which the question never shows
 
 
 HINT_FALLBACK = "I can't give that one away, but look again at the key phrase in the question and ask what each choice changes. Which choices can you rule out?"
