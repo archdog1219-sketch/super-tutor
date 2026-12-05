@@ -8,6 +8,7 @@ const message = (e: unknown) => (e instanceof SatApiError ? e.hint : (e as Error
 
 /** A chain of free or local models does the quick jobs, and keeps you studying (in order) if your AI plan runs out. */
 export function HelperSettings() {
+  const [rowNote, setRowNote] = useState<{ id: string; kind: 'ok' | 'error'; text: string } | null>(null)
   const [helpers, setHelpers] = useState<HelperView[]>([])
   const [presets, setPresets] = useState<HelperPreset[]>([])
   const [preset, setPreset] = useState('')
@@ -56,8 +57,18 @@ export function HelperSettings() {
       setNote({ kind: 'ok', text: 'Added. It joins the fallback chain below, tried in the order shown.' })
     })
   const test = () => run(async () => setNote({ kind: 'ok', text: `It works. The helper answered (${(await satApi.helperTest({ base_url: baseUrl, model, id: preset || 'custom', ...(key.trim() ? { key } : {}) })).model}).` }))
-  const testSaved = (h: HelperView) =>
-    run(async () => setNote({ kind: 'ok', text: `It works. ${presets.find(p => p.id === h.id)?.label ?? h.id} answered (${(await satApi.helperTest({ base_url: h.base_url, model: h.model, id: h.id })).model}).` }))
+  // the result shows on the row that was tested, where the student is looking
+  const testSaved = async (h: HelperView) => {
+    setBusy(true)
+    setRowNote({ id: h.id, kind: 'ok', text: 'Testing…' })
+    try {
+      setRowNote({ id: h.id, kind: 'ok', text: `It works (${(await satApi.helperTest({ base_url: h.base_url, model: h.model, id: h.id })).model}).` })
+    } catch (e) {
+      setRowNote({ id: h.id, kind: 'error', text: message(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
   const moveUp = (id: string) =>
     run(async () => {
       const v = await satApi.saveLlm({ move_helper_up: id })
@@ -87,6 +98,11 @@ export function HelperSettings() {
                   <span className="text-[var(--muted-foreground)]"> &mdash; {h.model} {h.key.set && `(key ending ${h.key.hint?.replace('…', '')})`}</span>
                   {presets.find(p => p.id === h.id)?.needs_key && !h.key.set && (
                     <span className="block text-xs text-amber-700 dark:text-amber-400">No key saved: it can&apos;t answer. Remove it and add it again with its key.</span>
+                  )}
+                  {rowNote?.id === h.id && (
+                    <span role={rowNote.kind === 'error' ? 'alert' : 'status'} className={`block text-xs ${rowNote.kind === 'error' ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>
+                      {rowNote.text}
+                    </span>
                   )}
                 </span>
                 <span className="flex shrink-0 gap-1">
