@@ -235,6 +235,7 @@ def test_naming_the_right_choice_then_dismissing_another_is_still_a_give_away():
 
     q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
                      choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="C")
-    for reply in ("It's C, A was close.", "Definitely C, D is the trap.", "Only C, D fails.", "Lock in C, A loses.", "It's C and B is wrong."):
+    for reply in ("It's C, A was close.", "Definitely C, D is the trap.", "Only C, D fails.", "Lock in C, A loses.", "It's C and B is wrong.", "It's C and (B) is wrong.",
+                  "Definitely C and D loses.", "It's C and B isn't it."):
         assert reveals_answer(reply, q), reply
     assert not reveals_answer("Only C and A mention the date.", q)

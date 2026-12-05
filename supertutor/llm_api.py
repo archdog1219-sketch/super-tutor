@@ -61,7 +61,7 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
         "recommended": found[0] if found else None,
         "provider": settings.provider,
         "pin_tier": settings.pin_tier,
-        "helpers": [{"id": cfg.id, "base_url": cfg.base_url, "model": cfg.model, "key": _helper_key_status(secrets, cfg.id)} for cfg in settings.helpers],
+        "helpers": [{"id": cfg.id, "base_url": cfg.base_url, "model": cfg.model, "key": _helper_key_status(secrets, cfg.id, cfg.base_url)} for cfg in settings.helpers],
         "providers": [
             {
                 "id": info.id, "label": info.label, "needs_key": info.needs_key, "key_help": info.key_help,
@@ -76,10 +76,12 @@ def _payload(settings: LlmSettings, secrets: SecretStore) -> dict[str, Any]:
 
 
 
-def _helper_key_status(secrets: SecretStore, helper_id: str) -> dict:
+def _helper_key_status(secrets: SecretStore, helper_id: str, base_url: str) -> dict:
     own = secrets.status(helper_mod.key_name(helper_id))
     # an older Gemini helper uses the main Gemini key (see helper.key_for), so show that one rather than "no key"
-    return secrets.status("gemini") if helper_id == "gemini" and not own.get("set") else own
+    if helper_id == "gemini" and not own.get("set") and helper_mod.key_for(secrets, helper_id, base_url):
+        return secrets.status("gemini")
+    return own
 
 
 @router.get("")
