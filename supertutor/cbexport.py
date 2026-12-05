@@ -13,7 +13,9 @@ printed on the page, so it is read in code:
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+import hashlib
 import io
 from pathlib import Path
 import re
@@ -87,7 +89,7 @@ def _split_domain(rest: str) -> tuple[str, str] | None:
 
 def parse_fields(raw_text: str) -> Fields:
     """Parse one record's text. Raises ``ValueError`` with a plain reason when the page is not a question."""
-    text = _text(raw_text)
+    text = _text(raw_text).replace("￾", "-")   # the PDF's hyphen in words like "cross-generational"
     m = re.match(r"\s*Question ID:\s*([0-9a-fA-F]+)", text)
     if not m:
         raise ValueError("no question id")
@@ -162,10 +164,14 @@ def _paragraphs(lines: list[str], tops: list[float | None]) -> list[str]:
     for i in range(1, len(lines)):
         gap = (tops[i - 1] - tops[i]) if tops[i] is not None and tops[i - 1] is not None else normal
         alone = _EQ_TOKEN.fullmatch(lines[i]) or _EQ_TOKEN.fullmatch(lines[i - 1])   # an equation printed on its own line
-        if gap > normal * 1.5 or alone:
+        more = lines[i][:1].islower()   # a line that starts in lower case goes on with the sentence above it
+        if (gap > normal * 1.5 and not more) or alone or _ROMAN.match(lines[i]):
             out.append([])
         out[-1].append(lines[i])
     return [" ".join(p).strip() for p in out if p]
+
+
+_ROMAN = re.compile(r"(?:I{1,3}|IV|VI{0,3})\.\s")   # "I. The median", "II. ..." - numbered statements
 
 
 def split_passage(body: str, tops: list[float | None]) -> tuple[str | None, str]:
@@ -176,7 +182,10 @@ def split_passage(body: str, tops: list[float | None]) -> tuple[str | None, str]
     paras = _paragraphs(lines, tops)
     if len(paras) <= 1:
         return None, paras[0] if paras else body.strip()
-    return "\n\n".join(paras[:-1]), paras[-1]
+    last = 1
+    while last < len(paras) and _ROMAN.match(paras[-1 - last]) and _ROMAN.match(paras[-1]):
+        last += 1   # numbered statements stay together
+    return "\n\n".join(paras[:-last]) or None, "\n\n".join(paras[-last:])
 
 
 # ---- underlined text ----------------------------------------------------------------------------------------------
@@ -405,6 +414,23 @@ def _math_layout(p: _Page) -> _Math | None:
         crosses = any(b[2] - b[0] > b[3] - b[1] for b in parts) and any(b[3] - b[1] > b[2] - b[0] for b in parts)
         if crosses or len(parts) >= 3:
             cores.append(_bounds(parts))
+
+    def standalone(b: list[float], inside=lambda c: False) -> bool:
+        """No word of the page sits level with it: it is not part of a sentence or an answer line."""
+        return not any(c[2] < b[3] and c[4] > b[1] and not inside(c) for c in chars)
+
+    if not cores:
+        # A number line (the axis of a dot plot or box plot): one long line crossed by four or more short ticks, alone on its row.
+        thin = [b for kind, b in drawn if kind == "path" and min(b[2] - b[0], b[3] - b[1]) < 2.5]
+        for i in long_ids:
+            a = boxes[i]
+            flat = a[2] - a[0] > a[3] - a[1]
+            ticks = [t for t in thin if t is not a and ((t[3] - t[1] > t[2] - t[0]) == flat) and max(t[2] - t[0], t[3] - t[1]) < 25
+                     and (a[0] - 1 <= (t[0] + t[2]) / 2 <= a[2] + 1 and t[1] <= a[3] and t[3] >= a[1] if flat
+                          else a[1] - 1 <= (t[1] + t[3]) / 2 <= a[3] + 1 and t[0] <= a[2] and t[2] >= a[0])]
+            if len(ticks) >= 4 and standalone(a):
+                cores.append(_bounds([a, *ticks]))
+                break
     # Each bitmap is its own picture: an answer, an equation, or the graph. Joining them would swallow the words in between.
     bitmaps = [b for kind, b in drawn if kind == "image"]
     answers = _answer_pictures(p, bitmaps, chars)
@@ -431,6 +457,10 @@ def _math_layout(p: _Page) -> _Math | None:
     rest = [b for kind, b in drawn if kind != "image" and not in_figure(b)]
 
     def text_between(a: list[float], b: list[float]) -> bool:
+        if max(a[1] - b[3], b[1] - a[3]) > 2.5:   # further apart than shapes in one line of math: only a fraction bar and what is under it
+            bar, other = (a, b) if a[3] - a[1] < b[3] - b[1] else (b, a)
+            if not (bar[3] - bar[1] < 1.5 and bar[2] - bar[0] < 30 and abs((other[0] + other[2] - bar[0] - bar[2]) / 2) <= max((bar[2] - bar[0]) / 4, 2)):   # not a table's rule; near its middle, not a glyph of the line above an overline
+                return True
         lo, hi = (a, b) if a[0] <= b[0] else (b, a)
         left, right = lo[2], hi[0]
         if right - left <= 0.5:
@@ -438,27 +468,58 @@ def _math_layout(p: _Page) -> _Math | None:
         y0, y1 = min(a[1], b[1]), max(a[3], b[3])
         return any(left < (c[1] + c[3]) / 2 < right and c[2] < y1 and c[4] > y0 for c in chars)
 
-    inline = [_bounds([rest[k] for k in g]) for g in _union_boxes(rest, max(fs * 0.8, 5.0), 2.5, text_between)]
+    inline = [_bounds([rest[k] for k in g]) for g in _union_boxes(rest, max(fs * 0.8, 5.0), 3.5, text_between)]   # 3.5: a small denominator can sit 3 points under its bar
+
+    # The printed lines of words (before the answers), each as (left, bottom, right, top). A graph's axis titles and tick
+    # numbers are often real text, each on a line of its own.
+    answers_at = re.search(r"\nAnswer\r?\n", p.raw)
+    runs: list[list[float]] = []
+    last = None
+    for c in chars:
+        if answers_at and c[0] >= answers_at.start():
+            break
+        if last is None or "\n" in p.raw[last:c[0]]:
+            runs.append(list(c[1:]))
+        else:
+            runs[-1] = _bounds([runs[-1], list(c[1:])])
+        last = c[0]
+    text_left = min(c[1] for c in chars)
 
     def expand(figure: list[float], inline: list[list[float]]) -> tuple[list[float], list[list[float]]]:
-        """A figure's tick labels, axis names and side labels (such as an unlabelled side's "x") sit just outside its
-        drawn shape: they belong to the picture unless they are part of a sentence."""
-        margin = max(fs, 7.0) * 1.5
+        """A figure's tick labels, axis names, line names and side labels (such as an unlabelled side's "x") sit just
+        outside its drawn shape, or a little further off on rows of their own: they belong to the picture unless they are
+        part of a sentence. A sentence line starts at the left edge of the text; a label does not."""
+        unit = max(fs, 7.0)
 
-        def inside(b: list[float]) -> bool:
+        def inside(b) -> bool:
             return figure[0] <= (b[0] + b[2]) / 2 <= figure[2] and figure[1] <= (b[1] + b[3]) / 2 <= figure[3]
 
-        for _ in range(4):
-            keep = []
+        def near(b: list[float], reach: float) -> bool:
+            dx = max(figure[0] - b[2], b[0] - figure[2], 0)
+            dy = max(figure[1] - b[3], b[1] - figure[3], 0)
+            return dx <= reach and dy <= reach
+
+        def grow(b: list[float]) -> None:
+            figure[:] = [min(figure[0], b[0]), min(figure[1], b[1]), max(figure[2], b[2]), max(figure[3], b[3])]
+
+        figure = list(figure)
+        edge = [b for b in [*(list(c[1:]) for c in chars), *inline] if b[0] <= text_left + 3]   # what starts a sentence line
+        labels = [r for r in runs if not any(e[1] < r[3] and e[3] > r[1] for e in edge)]
+        for _ in range(12):
             before = list(figure)
+            keep = []
             for b in inline:
-                cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
-                beside = figure[1] - margin <= cy <= figure[3] + margin and (figure[0] - margin <= cx < figure[0] or figure[2] < cx <= figure[2] + margin)
-                above_below = figure[0] - margin <= cx <= figure[2] + margin and (figure[1] - margin <= cy < figure[1] or figure[3] < cy <= figure[3] + margin)
-                if (beside or above_below) and not beside_words(b):
-                    figure = [min(figure[0], b[0]), min(figure[1], b[1]), max(figure[2], b[2]), max(figure[3], b[3])]
+                # drawn through the figure (the rest of a table whose header row was found first): part of it. A tall
+                # equation in the sentence under it may graze its edge; that is not "through".
+                common = max(min(b[2], figure[2]) - max(b[0], figure[0]), 0) * max(min(b[3], figure[3]) - max(b[1], figure[1]), 0)
+                overlaps = common > 0.5 * min((b[2] - b[0]) * (b[3] - b[1]), (figure[2] - figure[0]) * (figure[3] - figure[1]))
+                if overlaps or (near(b, unit * 1.5) and not beside_words(b)) or (near(b, unit * 3) and standalone(b, lambda c: inside(c[1:]))):
+                    grow(b)
                 else:
                     keep.append(b)
+            for r in labels:
+                if near(r, unit * 2):
+                    grow(r)   # the whole label: a tick number half inside the frame ("15" with its "1" outside) is not cut
             inline = [b for b in keep if not inside(b)]
             if figure == before:
                 break
@@ -480,6 +541,14 @@ def _math_layout(p: _Page) -> _Math | None:
     inline.sort(key=lambda b: (-round((b[1] + b[3]) / 2 / (fs * 0.9)), b[0]))
     anchors = {n: dot for n, b in enumerate(inline) for a, dot in answers if a is b}
     exact = {n for n, b in enumerate(inline) if any(b is image for image in bitmaps)}
+    if figure:
+        # A glyph's ink reaches a little past its box: a hair of margin keeps the edge of a label, short of any word outside
+        l, b, r, t = figure
+        out = [list(c[1:]) for c in chars if not in_figure(c[1:])] + inline
+        room = lambda gaps: max(min([1.2, *gaps]) - 0.3, 0)  # noqa: E731
+        level, column = [o for o in out if o[1] < t and o[3] > b], [o for o in out if o[0] < r and o[2] > l]
+        figure = [l - room([l - o[2] for o in level if o[2] <= l + 0.01]), b - room([b - o[3] for o in column if o[3] <= b + 0.01]),
+                  r + room([o[0] - r for o in level if o[0] >= r - 0.01]), t + room([o[1] - t for o in column if o[1] >= t - 0.01])]
     return _Math([tuple(b) for b in inline], tuple(figure) if figure else None, fs, anchors, exact)
 
 
@@ -495,6 +564,7 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
         fl, fb, fr, ft = m.figure
         drop = {c[0] for c in chars if fl - 1 <= (c[1] + c[3]) / 2 <= fr + 1 and fb - 1 <= (c[2] + c[4]) / 2 <= ft + 1}
     kept = [c for c in chars if c[0] not in drop]
+    shapes = [b for _kind, b in _all_drawn(p)]
     inserts: dict[int, list[str]] = {}
     for n, (l, b, r, t) in enumerate(m.equations):
         if n in m.anchors:   # an answer picture goes straight after its letter, however tall it is
@@ -503,11 +573,23 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
         # A short glyph right beside the equation (a choice letter's period, a comma) can sit entirely below the
         # equation's vertical center when the equation is much taller than a line of text (a stacked fraction, a tall
         # numeral) - so "on this line" is an overlap with the equation's own height, not nearness to its center point.
-        line = [c for c in kept if c[4] >= b - 3 and c[2] <= t + 3]
-        before = [c for c in line if c[3] <= l + 1.5]
-        after = [c for c in line if c[1] >= r - 1.5]
-        lead = bool(before) and (l - max(c[3] for c in before)) > 1.5
-        trail = bool(after) and (min(c[1] for c in after) - r) > 1.5
+        # (Only a hair of slack: an equation printed on its own line just above a sentence is not on the sentence's line.)
+        line = [c for c in kept if c[4] >= b - 1.5 and c[2] <= t + 1.5]
+        # A bar over a segment's name ("AB" with a line on top) reaches past its letters, over the end of the word before
+        # or under the comma after it: which side a letter is on, and the space, are decided by the glyphs at its height.
+        parts = [s for s in shapes if l - 0.5 <= s[0] and s[2] <= r + 0.5 and b - 0.5 <= s[1] and s[3] <= t + 0.5] or [[l, b, r, t]]
+
+        def level(c):
+            return [s for s in parts if s[1] < c[4] and s[3] > c[2]] or parts
+
+        def gap(c, side: int) -> float:
+            return min(s[0] - c[3] for s in level(c)) if side < 0 else min(c[1] - s[2] for s in level(c))
+
+        before = [c for c in line if gap(c, -1) >= -1.5]
+        after = [c for c in line if gap(c, 1) >= -1.5 and c not in before]
+
+        lead = bool(before) and gap(max(before, key=lambda c: c[3]), -1) > 1.5
+        trail = bool(after) and gap(min(after, key=lambda c: c[1]), 1) > 1.5
         token = (" " if lead else "") + f"{EQ_START}{n}{EQ_END}" + (" " if trail else "")
         if before:
             at = max(before, key=lambda c: c[3])[0] + 1
@@ -527,7 +609,8 @@ def _compose_math_text(p: _Page, m: _Math) -> str:
     if stop in inserts:
         out.extend(inserts[stop])
     out.append(raw[stop:])
-    return "".join(out)
+    # the text layer leaves blanks where each equation was drawn; none belongs between an equation and the punctuation after it
+    return re.sub(EQ_END + r"[ \t]+(?=[.,;:?!)])", EQ_END, "".join(out))
 
 
 def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *, transparent: bool, pad: float = EQ_PAD) -> bytes | None:
@@ -547,14 +630,32 @@ def _crop_png(p: _Page, box: tuple[float, float, float, float], scale: float, *,
     return out.getvalue()
 
 
+@contextmanager
+def _words_hidden(page: pdfium.PdfPage):
+    """Render the page without its words. The equations are drawn shapes; the words around them are real text, which
+    stays in the sentence. A crop that keeps the words would show the end of the word before, or the comma after, twice."""
+    hidden = []
+    for obj in page.get_objects(max_depth=8):
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_TEXT:
+            hidden.append((obj, pdfium_c.FPDFTextObj_GetTextRenderMode(obj.raw)))
+            pdfium_c.FPDFTextObj_SetTextRenderMode(obj.raw, pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE)
+    try:
+        yield
+    finally:
+        for obj, mode in hidden:
+            pdfium_c.FPDFTextObj_SetTextRenderMode(obj.raw, mode)
+
+
 def _equation_images(p: _Page, m: _Math) -> tuple[dict[str, bytes], list[tuple[float, float]]]:
     """The picture of each equation, and for each its height and how far it sits above the text's baseline, both in text-sized units (em)."""
     chars = _area_chars(p)
     images: dict[str, bytes] = {}
     meta: list[tuple[float, float]] = []
+    with _words_hidden(p.page):
+        pngs = [_crop_png(p, box, EQ_SCALE, transparent=True, pad=m.pad(n)) for n, box in enumerate(m.equations)]
     for n, box in enumerate(m.equations):
         pad = m.pad(n)
-        png = _crop_png(p, box, EQ_SCALE, transparent=True, pad=pad)
+        png = pngs[n]
         if png is None:
             raise ValueError("could not cut an equation out of the page")
         images[f"eq{n}"] = png
@@ -775,6 +876,39 @@ class CbResult:
     records: int = 0
     problems: list[str] = field(default_factory=list)
     questions: list[BankQuestion] = field(default_factory=list)
+    skipped: dict[str, str] = field(default_factory=dict)   # question id -> why it was left out (unusable, or a copy of another)
+    copies: dict[str, str] = field(default_factory=dict)    # question id left out -> the question it is a copy of
+
+
+_MATH_ERROR = re.compile(r"Math (?:output|Processing) error", re.I)
+_EQ_LINK = re.compile(r"!\[equation\]\(/api/bank/image/[^/]+/(eq\d+)\?[^)]*\)")
+
+
+def _fingerprints(q: BankQuestion, images: dict[str, bytes]) -> list[str]:
+    """What makes a question the same question: the same printed picture, or the same words, equations, graph and answer."""
+    sha = lambda data: hashlib.sha1(data or b"").hexdigest()  # noqa: E731
+    out = [f"picture:{sha(images['question'])}"] if images.get("question") else []
+    text = " ".join([q.passage_latex or "", q.stem_latex or "", *(c.text_latex for c in q.choices or [])])
+    if text.strip():
+        text = _EQ_LINK.sub(lambda m: sha(images.get(m.group(1))), " ".join(text.casefold().split()))
+        figure = sha(images.get("figure"))
+        out.append("text:" + sha(f"{text}|{figure}|{q.key}".encode()))
+    return out
+
+
+def _known_fingerprints(store: BankStore) -> dict[str, str]:
+    """Fingerprint -> question id for the College Board questions already in the bank."""
+    from supertutor.db import connect
+
+    known: dict[str, str] = {}
+    with connect(store._path) as conn:
+        images: dict[str, dict[str, bytes]] = {}
+        for qid, kind, png in conn.execute("SELECT question_id, kind, png FROM bank_images WHERE kind != 'rationale' AND question_id LIKE 'cb-%'"):
+            images.setdefault(qid, {})[kind] = bytes(png)
+        for qid, payload in conn.execute("SELECT id, payload_json FROM bank_questions WHERE source LIKE 'collegeboard:%' ORDER BY rowid"):
+            for fp in _fingerprints(BankQuestion.model_validate_json(payload), images.get(qid, {})):
+                known.setdefault(fp, qid)
+    return known
 
 
 def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, float] | None = None, math: "_Math | None" = None) -> tuple[BankQuestion, dict[str, bytes]]:
@@ -803,7 +937,7 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
         if kind == "mcq":
             choices = [Choice(label=c, text_latex="") for c in "ABCD"]
     else:
-        raw = pages[0].raw
+        raw = pages[0].raw.replace("￾", "-")   # as parse_fields reads it; same length, so positions still match
         tops: list[float | None] = []
         body_lines = [ln for ln in fields.body.split("\n") if ln.strip()]
         # Find each body line's vertical position on the first page so paragraphs can be told apart.
@@ -873,6 +1007,7 @@ def import_cb_export(
         total = len(doc)
         source = f"collegeboard:{pdf_path.name}"
         pending: list[tuple[BankQuestion, dict[str, bytes]]] = []
+        known = _known_fingerprints(store)   # a later copy of a question already in the bank is left out
 
         def flush() -> None:
             if pending:
@@ -904,6 +1039,17 @@ def import_cb_export(
                         raise
                     fields = parse_fields("\n".join(_mark_underlines(p) for p in record))
                     question, images = _build(fields, record, source)
+                shown = re.search(r"\nQuestion\r?\n(.*?)\n(?:Correct Answer:|Rationale)", "\n".join(p.raw for p in record), re.S)
+                if shown and _MATH_ERROR.search(shown.group(1)):
+                    result.skipped[question.id] = "the PDF printed a math error instead of part of the question"
+                    raise ValueError("skipped: " + result.skipped[question.id])
+                prints = _fingerprints(question, images)
+                twin = next((known[fp] for fp in prints if known.get(fp, question.id) != question.id), None)
+                if twin:
+                    result.skipped[question.id], result.copies[question.id] = f"the same question as {twin}", twin
+                    raise ValueError("skipped: " + result.skipped[question.id])
+                for fp in prints:
+                    known.setdefault(fp, question.id)
                 pending.append((question, images))
                 result.questions.append(question)
             except Exception as exc:  # noqa: BLE001 - one bad page must not stop a 2,000-page import
