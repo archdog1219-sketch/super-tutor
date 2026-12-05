@@ -44,7 +44,7 @@ def env(tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(sat_router.router, prefix="/api")
     app.dependency_overrides[sat_router.get_services] = lambda: services
-    return TestClient(app), services, holder
+    return TestClient(app, base_url="http://127.0.0.1"), services, holder
 
 
 def test_profile_round_trips(env):
@@ -630,12 +630,12 @@ def test_a_book_excerpt_is_shown_as_description_then_a_break_then_the_excerpt(en
     client, services, _ = env
     q = question("r2", "text-structure-and-purpose")
     q.passage_latex = None
-    q.stem_latex = ("The following text is from H.D.’s 1916 poem “Mid-Day.” In the poem, the speaker is on a path in an outdoor setting. "
-                    "A slight wind shakes the seed-pods— my thoughts are spent as the black seeds. Which choice best describes the function of the underlined portion?")
+    q.stem_latex = ("The following text is from Mara Lind’s 1922 poem “Noon Field.” In the poem, the speaker walks a road in an outdoor setting. "
+                    "The dry grass bends in the heat— my worries scatter like the chaff. Which choice best describes the function of the underlined portion?")
     services.bank.add_many([q])
     got = client.post("/api/practice/next", json={"skill_ids": ["text-structure-and-purpose"], "exclude": []}).json()
     desc, excerpt = got["passage_latex"].split("\n\n")
-    assert desc.endswith("outdoor setting.") and excerpt.startswith("A slight wind") and got["stem_latex"].startswith("Which choice best")
+    assert desc.endswith("outdoor setting.") and excerpt.startswith("The dry grass") and got["stem_latex"].startswith("Which choice best")
 
 
 # ---- hints: nudges that never give the answer, and "still learning" after more than three ----

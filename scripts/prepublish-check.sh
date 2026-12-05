@@ -7,14 +7,15 @@ fail=0
 say() { printf '\n== %s\n' "$1"; }
 
 say "1. Secrets in the whole history (gitleaks)"
-gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path ${TMPDIR:-/tmp}/gitleaks.json . >/dev/null 2>&1
-python3 - <<'PY' || fail=1
+report="${TMPDIR:-/tmp}/gitleaks-$$.json"
+gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path "$report" . >/dev/null 2>&1 || { echo "gitleaks did not run"; fail=1; }
+python3 - "$report" <<'PY' || fail=1
 import json,sys
-try: f=json.load(open('${TMPDIR:-/tmp}/gitleaks.json')) or []
-except Exception: f=[]
-ok=lambda p: p.startswith('tests/') or '/tests/' in p or p.endswith('.secrets.baseline')
+try: f=json.load(open(sys.argv[1])) or []
+except Exception: print('no gitleaks report'); sys.exit(1)
+ok=lambda p: False  # reviewed fake keys are listed in .gitleaksignore; everything else blocks
 bad=sorted({(x['RuleID'],x['File']) for x in f if not ok(x['File'])})
-print(f"{len(f)} findings, {len(f)-sum(1 for x in f if not ok(x['File']))} in test fixtures or the baseline (expected fake keys)")
+print(f"{len(f)} findings not in .gitleaksignore")
 print("outside tests:", bad or "none")
 sys.exit(1 if bad else 0)
 PY

@@ -5,17 +5,17 @@ from supertutor.notes import bulletize_notes, split_facts
 
 def test_run_on_notes_become_one_bullet_per_fact_under_their_heading():
     raw = ("While researching a topic, a student has taken the following notes:\n\n"
-           "Novelist Willa Cather grew up in Nebraska and attended the University of Nebraska-Lincoln. "
-           "Some of Cather’s best-known novels are set in Nebraska. Two such novels are O Pioneers! (1913) and My Ántonia (1918). "
-           "Cather’s novels describe the experiences of immigrants who settled in the Great Plains.")
+           "Painter Rosa Velde grew up in Oregon and attended Portland State University. "
+           "Some of Velde’s best-known paintings show the Oregon coast. Two such paintings are Low Tide (1931) and Harbor Fog (1938). "
+           "Velde’s paintings show the lives of fishing families who settled on the coast.")
     out = bulletize_notes(raw)
-    assert out.startswith("While researching a topic, a student has taken the following notes:\n\n- Novelist Willa Cather")
+    assert out.startswith("While researching a topic, a student has taken the following notes:\n\n- Painter Rosa Velde")
     lines = out.split("\n")
     assert [l for l in lines if l.startswith("- ")] == [
-        "- Novelist Willa Cather grew up in Nebraska and attended the University of Nebraska-Lincoln.",
-        "- Some of Cather’s best-known novels are set in Nebraska.",
-        "- Two such novels are O Pioneers! (1913) and My Ántonia (1918).",
-        "- Cather’s novels describe the experiences of immigrants who settled in the Great Plains.",
+        "- Painter Rosa Velde grew up in Oregon and attended Portland State University.",
+        "- Some of Velde’s best-known paintings show the Oregon coast.",
+        "- Two such paintings are Low Tide (1931) and Harbor Fog (1938).",
+        "- Velde’s paintings show the lives of fishing families who settled on the coast.",
     ]
 
 

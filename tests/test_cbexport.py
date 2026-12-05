@@ -8,20 +8,20 @@ from supertutor.pack import SAT_PACK
 from tests.pdfutil import make_pdf
 
 RW = (
-    "Question ID: f1bfbed3\nAssessment Test Domain Skill Difficulty\n"
+    "Question ID: a1b2c3d4\nAssessment Test Domain Skill Difficulty\n"
     "SAT Reading and Writing Information and Ideas Inferences Hard\nQuestion\n"
     "A long passage that wraps across\nseveral lines of text.\n______\nWhich choice most logically completes the text?\n"
     "Answer\nA. first choice\nwhich wraps\nB. second choice\nC. third choice\nD. fourth choice\n"
     "Correct Answer: B\nRationale\nChoice B is the best answer because it fits.\n"
 )
 MATH_GRID = (
-    "Question ID: ac472881\nAssessment Test Domain Skill Difficulty\n"
+    "Question ID: b2c3d4e5\nAssessment Test Domain Skill Difficulty\n"
     "SAT Math Algebra Linear equations in one\nvariable\nHard\nQuestion\nIn the given equation, what is the value?\n"
-    "Correct Answer: 403\nRationale\nThe correct answer is 403.\n"
+    "Correct Answer: 417\nRationale\nThe correct answer is 417.\n"
 )
 NO_ANSWER_LINE = (
-    "Question ID: e62cfe5f\nAssessment Test Domain Skill Difficulty\nSAT Math Algebra Linear functions Medium\nQuestion\n"
-    "What is the width?\nRationale\nThe correct answer is 2.6. According to the model, it is so.\n"
+    "Question ID: c3d4e5f6\nAssessment Test Domain Skill Difficulty\nSAT Math Algebra Linear functions Medium\nQuestion\n"
+    "What is the width?\nRationale\nThe correct answer is 3.8. According to the model, it is so.\n"
 )
 CHOICE_NO_LINE = (
     "Question ID: 11112222\nAssessment Test Domain Skill Difficulty\nSAT Math Geometry and Trigonometry Circles Easy\n"
@@ -32,23 +32,23 @@ CHOICE_NO_LINE = (
 def test_reading_question_fields_are_read_from_the_page():
     f = parse_fields(RW)
     assert (f.record_id, f.section, f.domain, f.skill, f.difficulty) == (
-        "f1bfbed3", "rw", "Information and Ideas", "Inferences", "hard")
+        "a1b2c3d4", "rw", "Information and Ideas", "Inferences", "hard")
     assert f.correct == "B" and f.choices["A"] == "first choice which wraps" and set(f.choices) == set("ABCD")
     assert f.rationale.startswith("Choice B is the best answer")
 
 
 def test_math_header_that_wraps_over_lines_is_joined():
     f = parse_fields(MATH_GRID)
-    assert (f.section, f.domain, f.skill, f.correct) == ("math", "Algebra", "Linear equations in one variable", "403")
+    assert (f.section, f.domain, f.skill, f.correct) == ("math", "Algebra", "Linear equations in one variable", "417")
 
 
 def test_answer_is_taken_from_the_rationale_when_the_page_has_no_answer_line():
-    assert parse_fields(NO_ANSWER_LINE).correct == "2.6"
+    assert parse_fields(NO_ANSWER_LINE).correct == "3.8"
     assert parse_fields(CHOICE_NO_LINE).correct == "C"
 
 
 def test_an_answer_that_lives_only_in_a_picture_is_a_clear_error():
-    page = NO_ANSWER_LINE.replace("The correct answer is 2.6.", "The correct answer is . ")
+    page = NO_ANSWER_LINE.replace("The correct answer is 3.8.", "The correct answer is . ")
     with pytest.raises(ValueError, match="only inside an image"):
         parse_fields(page)
 
@@ -144,12 +144,12 @@ def _cb_page_with_graph(path, with_graph=True):
         (760, 36, "Question ID: abc12345"), (740, 36, "Assessment Test Domain Skill Difficulty"),
         (725, 36, "SAT Reading and Writing Information and Ideas Command of Evidence Easy"),
         (700, 36, "Question"),
-        (672, 215, "Pueblo areas in square miles"),
-        (480, 36, "A student compares two nations. The area of Taos Pueblo is 156.2 square miles."),
+        (672, 215, "Lake areas in square miles"),
+        (480, 36, "A student compares two nations. The area of Fenwick Lake is 148.7 square miles."),
         (462, 36, "Which choice most effectively uses data from the table?"),
-        (430, 36, "Answer"), (414, 36, "A. 47.3 square miles."), (398, 36, "B. 32.4 square miles."),
+        (430, 36, "Answer"), (414, 36, "A. 47.3 square miles."), (398, 36, "B. 27.9 square miles."),
         (382, 36, "C. 77.1 square miles."), (366, 36, "D. 595.7 square miles."),
-        (340, 36, "Correct Answer: B"), (320, 36, "Rationale"), (304, 36, "Choice B is the correct answer because 32.4 is the area of Nambe Pueblo."),
+        (340, 36, "Correct Answer: B"), (320, 36, "Rationale"), (304, 36, "Choice B is the correct answer because 27.9 is the area of Orrin Lake."),
     ]
     text = " ".join(f"BT /F1 11 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET" for y, x, t in rows)
     graph = ""
@@ -187,11 +187,11 @@ def test_a_reading_question_with_a_graph_keeps_real_text_and_only_the_graph_as_a
     q = result.questions[0]
     assert q.figure_image is True and q.question_image is False
     text = (q.passage_latex or "") + " " + q.stem_latex   # the page has no paragraph gap, so the display splits the instruction off later
-    assert "Taos Pueblo is 156.2" in text and text.rstrip().endswith("uses data from the table?")
-    assert [c.text_latex for c in q.choices] == ["47.3 square miles.", "32.4 square miles.", "77.1 square miles.", "595.7 square miles."]
+    assert "Fenwick Lake is 148.7" in text and text.rstrip().endswith("uses data from the table?")
+    assert [c.text_latex for c in q.choices] == ["47.3 square miles.", "27.9 square miles.", "77.1 square miles.", "595.7 square miles."]
     figure = store.get_image(q.id, "figure")
     assert figure and figure[:4] == b"\x89PNG" and store.get_image(q.id, "question") is None
-    assert "Pueblo areas" not in text   # the graph's own title is part of the picture, not the text
+    assert "Lake areas" not in text   # the graph's own title is part of the picture, not the text
 
 
 def test_without_a_graph_it_stays_a_plain_text_question(tmp_path):
@@ -201,7 +201,7 @@ def test_without_a_graph_it_stays_a_plain_text_question(tmp_path):
 
     store = BankStore(tmp_path / "b.db", SAT_PACK)
     q = import_cb_export(_cb_page_with_graph(tmp_path / "n.pdf", with_graph=False), store).questions[0]
-    assert q.figure_image is False and q.question_image is False and "Pueblo areas" in ((q.passage_latex or "") + q.stem_latex)
+    assert q.figure_image is False and q.question_image is False and "Lake areas" in ((q.passage_latex or "") + q.stem_latex)
 
 
 # ---- math: real words, equations as small inline pictures --------------------------------------------------------
