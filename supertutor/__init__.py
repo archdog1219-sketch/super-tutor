@@ -1,1 +1,1 @@
-"""SAT Tutor: exam-pack-driven study logic that sits beside the DeepTutor engine."""
+"""Super Tutor: a private study app for the digital SAT, with an AI tutor."""

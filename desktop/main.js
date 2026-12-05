@@ -67,23 +67,42 @@ async function waitForServer(port, seconds = 90) {
   throw new Error('The server did not start in time.')
 }
 
+const isOurs = url => {
+  try {
+    return new URL(url).origin === origin
+  } catch {
+    return false
+  }
+}
+const isHttps = url => {
+  try {
+    return new URL(url).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 function lockDown(win) {
   // Anything that is not our own page opens in the normal browser (https only) or is refused.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url)
+    if (isHttps(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(origin)) {
+  const stayHome = (event, url) => {
+    if (!isOurs(url)) {
       event.preventDefault()
-      if (url.startsWith('https://')) void shell.openExternal(url)
+      if (isHttps(url)) void shell.openExternal(url)
     }
-  })
+  }
+  win.webContents.on('will-navigate', stayHome)
+  win.webContents.on('will-redirect', stayHome)
+  win.webContents.on('will-attach-webview', event => event.preventDefault())
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  session.defaultSession.setPermissionCheckHandler(() => false)
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     // The Desmos calculator needs to compile code on the fly, so it runs on one page of its own, in a sandboxed frame, with its own policy.
     // That page may reach Desmos and nothing else. Every other page, the app itself included, stays fully locked down.
-    const isCalculatorPage = details.url.startsWith(origin) && new URL(details.url).pathname === '/desmos-frame.html'
+    const isCalculatorPage = isOurs(details.url) && new URL(details.url).pathname === '/desmos-frame.html'
     const policy = isCalculatorPage
       ? "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://www.desmos.com; style-src 'unsafe-inline' https://www.desmos.com; " +
         "img-src data: blob: https://www.desmos.com https://*.desmos.com; font-src data: https://www.desmos.com https://*.desmos.com; " +
@@ -100,7 +119,7 @@ async function createWindow() {
   startBackend(port)
   const win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#0c121d', title: 'Super Tutor',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: !app.isPackaged },
   })
   lockDown(win)
   win.once('ready-to-show', () => win.show())
@@ -127,7 +146,10 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-      { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+      { role: 'editMenu' },
+      // No developer tools in the installed app: only reload and zoom.
+      { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+      { role: 'windowMenu' },
     ]))
     void createWindow()
   })

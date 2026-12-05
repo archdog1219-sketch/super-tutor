@@ -274,3 +274,16 @@ async def test_unsafe_helper_addresses_are_refused_before_any_request(url, key):
     c = httpx.AsyncClient(transport=httpx.MockTransport(never))
     with pytest.raises(_helper.HelperError):
         await _helper.call_helper(c, url, "m", key, "s", [{"role": "user", "content": "hi"}])
+
+
+def test_a_helper_key_only_goes_to_its_own_preset_host():
+    from supertutor.llm import helper as helper_mod
+
+    class Keys:
+        def get(self, name):
+            return {"groq": "gsk-groq-key-123456", "anthropic": "sk-ant-main-key-1234567890"}.get(name)
+
+    assert helper_mod.key_for(Keys(), "groq", "https://api.groq.com/openai/v1") == "gsk-groq-key-123456"
+    assert helper_mod.key_for(Keys(), "groq", "https://evil.example/v1") == ""
+    assert helper_mod.key_for(Keys(), "anthropic", "https://api.anthropic.com/v1") == ""  # main keys are never helper keys
+    assert helper_mod.key_for(Keys(), None, "https://api.groq.com/openai/v1") == ""

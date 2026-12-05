@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { SatApiError, satApi } from '../api'
 
-/** Where the Desmos key is pasted. It is kept in the computer's secure storage, not in the app's files or any repository. */
+/** Where the Desmos key is pasted. It is kept in the app's private settings file on this computer, never in any repository. */
 export function DesmosKeyForm() {
   const [isSet, setIsSet] = useState<boolean | null>(null)
   const [hint, setHint] = useState<string | null>(null)
