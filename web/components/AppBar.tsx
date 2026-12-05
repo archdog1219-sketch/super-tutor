@@ -10,11 +10,16 @@ const LINKS = [
   { href: '/study', label: 'Study plan' },
   { href: '/practice', label: 'Free practice' },
   { href: '/review', label: 'Review misses' },
-  { href: '/plan', label: 'Progress' },
-  { href: '/desmos', label: 'Desmos' },
+  { href: '/plan', label: 'Progress', narrow: true },
+  { href: '/desmos', label: 'Desmos', narrow: true },
   { href: '/settings', label: 'Settings' },
 ]
 /** The rest live under "More", so the bar fits a small window without hiding anything. */
+/** Below 880px wide the bar can't fit every main link: these move into More. */
+const NARROW = [
+  { href: '/plan', label: 'Progress' },
+  { href: '/desmos', label: 'Desmos' },
+]
 const MORE = [
   { href: '/brain', label: 'Tutor brain' },
   { href: '/flagged', label: 'Flagged' },
@@ -66,7 +71,7 @@ export function AppBar() {
             key={l.href}
             href={l.href}
             aria-current={path.startsWith(l.href) ? 'page' : undefined}
-            className={`shrink-0 whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium ${path.startsWith(l.href) ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'}`}
+            className={`${'narrow' in l ? 'max-[879px]:hidden ' : ''}shrink-0 whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium ${path.startsWith(l.href) ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'}`}
           >
             {l.label}
           </Link>
@@ -79,6 +84,17 @@ export function AppBar() {
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" fill="none" /></svg>
           </summary>
           <div className="absolute right-0 top-full z-50 mt-1 min-w-44 rounded-md border border-[var(--border)] bg-[var(--card)] py-1 text-[var(--foreground)] shadow-lg">
+            {NARROW.map(l => (
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={() => more.current?.removeAttribute('open')}
+                aria-current={path.startsWith(l.href) ? 'page' : undefined}
+                className={`hidden max-[879px]:block whitespace-nowrap px-3 py-1.5 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${path.startsWith(l.href) ? 'font-semibold' : ''}`}
+              >
+                {l.label}
+              </Link>
+            ))}
             {MORE.map(l => (
               <Link
                 key={l.href}

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -185,7 +186,18 @@ def parse_reply(text: str) -> tuple[str, list[Any]]:
                 return data["reply"].strip(), actions if isinstance(actions, list) else []
         except ValueError:
             pass
-    return (text or "").strip(), []
+    raw = (text or "").strip()
+    if raw.startswith(("{", "```")) or '"reply"' in raw:
+        # A reply meant as JSON that came back broken or cut off: keep its words if they can be read, never act on it,
+        # and never show raw JSON (it could claim a set or change that never happened).
+        found = re.search(r'"reply"\s*:\s*"((?:\\.|[^"\\])*)"', raw)
+        if found and '"actions"' not in raw:  # with actions lost, its words might promise a change that never happened
+            try:
+                return json.loads(f'"{found.group(1)}"').strip(), []
+            except ValueError:
+                pass
+        return "Sorry, my answer got cut off, so nothing was changed. Could you ask that again?", []
+    return raw, []
 
 
 _HURRY = ("short on time", "speed up", "speed it up", "faster", "expedite", "hurry", "cram", "quick", "fewer questions", "less questions", "test is soon", "test soon", "tomorrow")

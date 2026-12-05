@@ -35,7 +35,7 @@ export function QuizShelf({ onStart, refresh = 0 }: { onStart: (quizId: string) 
                 {label}
                 {q.status === 'passed' && <span className="text-[var(--muted-foreground)]">{' · passed'}</span>}
                 {q.status === 'locked' && (
-                  <span className="text-[var(--muted-foreground)]">{` · locked: practise ${q.needs?.join(', ') || 'its skills'} to open it again`}</span>
+                  <span className="text-[var(--muted-foreground)]">{` · locked: practise ${q.needs?.join('; ') || 'its skills'} to open it again`}</span>
                 )}
               </span>
               {q.status !== 'locked' && <button

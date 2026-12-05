@@ -94,7 +94,7 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
   useEffect(() => {
     if (question?.tool !== 'desmos' || calcOffered.current) return
     calcOffered.current = true
-    setCalculatorOpen(true)
+    if (window.innerWidth >= 1280) setCalculatorOpen(true) // a narrower window has no room beside the question: the button opens it
   }, [question])
 
   const onPick = useCallback((choice: string) => setLeaning(choice), [])
@@ -240,9 +240,9 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
       )}
       {question && (
         <div className="flex flex-col items-start gap-4 lg:flex-row">
-          <div key={question.id} className="anim-rise min-w-0 w-full flex-1 rounded-xl border bg-[var(--card,transparent)] p-5 shadow-[var(--shadow)]">
+          <div key={`${question.id}-${seen.current.length}`} className="anim-rise min-w-0 w-full flex-1 rounded-xl border bg-[var(--card,transparent)] p-5 shadow-[var(--shadow)]">
             <QuestionCard
-              key={question.id}
+              key={`${question.id}-${seen.current.length}`} // a question served again starts with a clean card
               question={learning ? { ...question, still_learning: true } : question}
               disabled={busy || result !== null}
               onSubmit={submit}
