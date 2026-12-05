@@ -529,6 +529,8 @@ def test_a_failed_quiz_does_not_master_and_a_retry_can_still_pass(env):
     assert refused.status_code == 409 and refused.json()["detail"]["code"] == "quiz_locked"
     assert "Linear functions" in refused.json()["detail"]["hint"]
     good = [{"question_id": x["id"], "answer": "B"} for x in start["questions"]]
+    assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": good}).status_code == 409  # still locked
+    _unlock(services)  # the skills are practised again, so it reopens
     assert client.post("/api/quiz/submit", json={"quiz_id": "algebra:test", "answers": good}).json()["passed"] is True
     assert client.post("/api/quiz/start", json={"quiz_id": "algebra:test"}).status_code == 200      # a pass can always be retaken
 
@@ -722,3 +724,12 @@ def test_hint_rejects_empty_and_unknown_input(env):
     services.bank.add_many([question()])
     assert _hint(client, [], message="   ").status_code == 422
     assert client.post("/api/practice/hint", json={"question_id": "nope", "message": "hi"}).status_code == 404
+
+
+def test_a_quiz_id_in_another_spelling_is_not_found_and_a_locked_submit_saves_nothing(env):
+    client, services = env[0], env[1]
+    for qid in ("algebra:cp01", "algebra:cp١", "algebra:cp+1"):
+        assert client.post("/api/quiz/start", json={"quiz_id": qid}).status_code == 404
+    before = len(services.attempts.all())
+    r = client.post("/api/quiz/submit", json={"quiz_id": "algebra:cp1", "answers": []})
+    assert r.status_code in (409, 422) and len(services.attempts.all()) == before
