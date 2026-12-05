@@ -193,3 +193,26 @@ def test_the_official_working_of_a_numeric_starter_question_is_never_shown_befor
         assert reveals_answer(f"{q.key} is correct.", q) and reveals_answer(f"It's {q.key}.", q), q.id
         others = ", ".join(c for c in "ABCD" if c != q.key)
         assert reveals_answer(f"Rule out {others}.", q), q.id
+
+
+def test_a_fraction_or_a_choice_named_at_the_end_of_a_sentence_still_counts_as_giving_it_away():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="probability-and-conditional-probability", kind="mcq", difficulty="easy", source="t",
+                     stem_latex="A bag has 3 red and 2 blue marbles. What is the probability of red?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["$\\frac{2}{5}$", "$\\frac{3}{5}$", "$\\frac{1}{5}$", "1"])], key="B")
+    for reply in ("The probability is 3/5.", "So it works out to 0.6.", "Stick with B.", "Definitely B", "Choice B it is."):
+        assert reveals_answer(reply, q), reply
+    assert not reveals_answer("Count the red marbles, then count all the marbles.", q)
+
+
+def test_the_word_a_is_not_mistaken_for_choice_a():
+    from supertutor.bank import BankQuestion, Choice
+    from supertutor.explain import reveals_answer
+
+    q = BankQuestion(id="t", skill_id="linear-functions", kind="mcq", difficulty="easy", source="t", stem_latex="Which is a line?",
+                     choices=[Choice(label=l, text_latex=t) for l, t in zip("ABCD", ["one", "two", "three", "four"])], key="A")
+    for reply in ("It is a good idea to sketch it.", "Pick a point on the line.", "Only a few steps.", "Choose a variable first."):
+        assert not reveals_answer(reply, q), reply
+    assert reveals_answer("It is A.", q) and reveals_answer("Pick A.", q)
