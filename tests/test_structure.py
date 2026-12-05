@@ -20,16 +20,16 @@ def test_as_used_in_the_text_and_underlined_questions_count_as_instructions():
 
 
 def test_a_book_excerpt_gets_its_description_then_a_break_then_the_excerpt():
-    raw = ("The following text is from H.D.’s 1916 poem “Mid-Day.” In the poem, the speaker is on a path in an outdoor setting. "
-           "A slight wind shakes the seed-pods— my thoughts are spent as the black seeds. My thoughts tear me, I dread their fever.")
+    raw = ("The following text is from Mara Lind’s 1922 poem “Noon Field.” In the poem, the speaker walks a road in an outdoor setting. "
+           "The dry grass bends in the heat— my worries scatter like the chaff. They sting me, I fear their weight.")
     out = separate_excerpt(raw)
     desc, excerpt = out.split("\n\n")
-    assert desc == "The following text is from H.D.’s 1916 poem “Mid-Day.” In the poem, the speaker is on a path in an outdoor setting."
-    assert excerpt.startswith("A slight wind shakes the seed-pods")
+    assert desc == "The following text is from Mara Lind’s 1922 poem “Noon Field.” In the poem, the speaker walks a road in an outdoor setting."
+    assert excerpt.startswith("The dry grass bends")
 
 
 def test_the_narrator_sentence_belongs_to_the_description_and_an_excerpt_that_starts_with_a_quote_starts_the_excerpt():
-    ghost = "The following text is adapted from Jason Reynolds’s 2016 novel Ghost. The narrator, who is in middle school, is at a bus stop. I just go there to look at the people. See, the gym has a big window."
+    ghost = "The following text is adapted from Tomas Ruiz’s 2019 novel Sprint. The narrator, who is in middle school, is at a bus stop. I just go there to watch the cars. See, the corner store has a big window."
     assert separate_excerpt(ghost).split("\n\n")[0].endswith("is at a bus stop.")
     alice = "The following text is adapted from Lewis Carroll’s 1865 novel Alice’s Adventures in Wonderland. “The second thing is to find my way into that garden.” It sounded like an excellent plan."
     d, e = separate_excerpt(alice).split("\n\n")

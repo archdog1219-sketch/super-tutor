@@ -26,7 +26,7 @@ def env(tmp_path, monkeypatch):
     app.include_router(llm_api.router, prefix="/api")
     app.dependency_overrides[llm_api.get_secrets] = lambda: secrets
     app.dependency_overrides[llm_api.get_http] = lambda: httpx.AsyncClient(transport=httpx.MockTransport(lambda r: holder["handler"](r)))
-    return TestClient(app), secrets, holder
+    return TestClient(app, base_url="http://127.0.0.1"), secrets, holder
 
 
 def test_lists_the_launch_providers_with_defaults_and_key_status(env):
@@ -234,3 +234,20 @@ def test_plan_status_reports_a_limit(env):
     got = client.get("/api/llm/plan-status").json()
     helper.clear()
     assert got["limit_active"] is True and got["seconds_left"] > 0
+
+
+def test_removing_the_gemini_helper_keeps_the_main_gemini_key_and_bad_helper_urls_are_refused(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from supertutor.server import create_app
+
+    monkeypatch.setenv("SUPERTUTOR_HOME", str(tmp_path))
+    monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.fail.Keyring")
+    client = TestClient(create_app(webui_dir=None), base_url="http://127.0.0.1")
+    assert client.put("/api/llm/key", json={"provider": "gemini", "key": "AIza-main-gemini-key-000000"}).status_code == 200
+    gem = {"id": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.5-flash-lite"}
+    assert client.put("/api/llm", json={"add_helper": gem}).status_code == 200
+    assert client.put("/api/llm", json={"remove_helper": "gemini"}).status_code == 200
+    assert next(p for p in client.get("/api/llm").json()["providers"] if p["id"] == "gemini")["key"]["set"]
+    bad = client.put("/api/llm", json={"add_helper": {"id": "groq", "base_url": "https://[api.groq.com/v1", "model": "m"}})
+    assert bad.status_code == 422

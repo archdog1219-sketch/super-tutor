@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse
 
 from supertutor import api
 
-LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 

@@ -289,7 +289,11 @@ async def call_grok_cli(runner: Runner, model: str, system: str, messages: list[
     argv = ["grok", "--output-format", "streaming-json", "--permission-mode", "dontAsk", "--no-memory", "--verbatim", "--rules", system]
     if model and model != "default":
         argv += ["--model", model]
+    # shortcut: the Grok CLI only takes the prompt as an argument (visible to other local users in `ps`, see SECURITY.md); move it
+    # to stdin if the CLI ever accepts that. Arguments are capped by the OS, so a very long conversation is refused cleanly.
     argv.append(f"--single={_flatten(messages)}")
+    if sum(len(a) for a in argv) > 200_000:
+        raise LlmUnavailable("other", "This conversation is too long for Grok. Start a new one, or pick another provider in Settings.")
     workdir = tempfile.mkdtemp(prefix="supertutor-")
     try:
         env = {k: v for k, v in os.environ.items() if k not in ("XAI_API_KEY", "GROK_API_KEY")}

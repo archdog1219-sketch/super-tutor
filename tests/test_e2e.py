@@ -32,7 +32,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(sat_profile, "_profile_path", lambda: tmp_path / "profile.json")
     services = build_services(tmp_path / "sat.db")
     app.dependency_overrides[sat_router.get_services] = lambda: services
-    yield TestClient(app)
+    yield TestClient(app, base_url="http://127.0.0.1")
     app.dependency_overrides.pop(sat_router.get_services, None)
 
 

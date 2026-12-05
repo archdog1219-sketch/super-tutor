@@ -111,7 +111,7 @@ def test_without_a_pages_folder_the_server_is_api_only(client):
 def test_no_dev_origin_is_trusted_by_default_and_pages_cannot_be_framed():
     from fastapi.testclient import TestClient
 
-    client = TestClient(create_app(webui_dir=None))
+    client = TestClient(create_app(webui_dir=None), base_url="http://127.0.0.1")
     blocked = client.put("/api/llm", json={}, headers={"origin": "http://localhost:3000"})
     assert blocked.status_code == 403
     ok = client.get("/health")

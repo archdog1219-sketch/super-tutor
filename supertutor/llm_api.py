@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -118,10 +120,18 @@ async def put_llm(body: SettingsBody, secrets: SecretStore = Depends(get_secrets
         if hid not in helper_mod.PRESET_IDS:
             raise _error(422, "unknown_helper", "That helper isn't one of the choices.")
         cfg = HelperConfig(id=hid, base_url=body.add_helper.base_url.strip(), model=body.add_helper.model.strip())
+        try:
+            parts = urlsplit(cfg.base_url)
+            ok = parts.scheme in ("http", "https") and bool(parts.hostname)
+        except ValueError:
+            ok = False
+        if not ok:
+            raise _error(422, "bad_helper_url", "The helper's server address must be a full http:// or https:// address.")
         settings.helpers = [h for h in settings.helpers if h.id != hid] + [cfg]
     if body.remove_helper is not None:
         settings.helpers = [h for h in settings.helpers if h.id != body.remove_helper]
-        secrets.delete(body.remove_helper)
+        if body.remove_helper not in PROVIDERS:  # the Gemini helper shares the main Gemini key: removing the helper keeps it
+            secrets.delete(body.remove_helper)
     for provider, tiers in (body.models or {}).items():
         if provider not in PROVIDERS:
             raise _error(422, "unknown_provider", "That AI service isn't one of the choices.")

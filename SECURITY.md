@@ -3,8 +3,10 @@
 ## What stays on your computer
 - Your question bank, answers, history and settings are stored in one folder on your own computer (see `supertutor/paths.py`).
 - Super Tutor has no accounts and no server of its own. It only contacts:
-  - the AI service **you** choose (Claude through the Claude Code app, Anthropic, OpenAI or Gemini), which receives your
-    questions and messages;
+  - the AI service **you** choose (Claude through the Claude Code app, ChatGPT through the Codex app, Grok through the
+    Grok CLI, or an Anthropic, OpenAI or Gemini API key), which receives your questions and messages. The Grok CLI only
+    accepts the conversation as a command-line argument, so other accounts on the same computer could see it in the
+    process list while it runs; the other apps receive it privately;
   - any free or local **helper** model you add in Settings (Ollama on this computer, Gemini, Groq, NVIDIA, OpenRouter or a
     server you name), which receives hints and short explanations;
   - **desmos.com**, to load the graphing calculator (only if you add a Desmos key);

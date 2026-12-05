@@ -42,7 +42,10 @@ def key_for(secrets: Any, helper_id: str | None, base_url: str) -> str:
     preset = next((p for p in PRESETS if p["id"] == helper_id), None)
     if preset is None:
         return ""
-    if preset["base_url"] and urlsplit(base_url).hostname != urlsplit(preset["base_url"]).hostname:
+    try:
+        if preset["base_url"] and urlsplit(base_url).hostname != urlsplit(preset["base_url"]).hostname:
+            return ""
+    except ValueError:  # not a valid address: send no key
         return ""
     return secrets.get(helper_id) or ""
 

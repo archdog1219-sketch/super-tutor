@@ -13,15 +13,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, script: dist:mac, arch: arm64 }
-          - { os: macos-13, script: dist:mac, arch: x64 }
+          - { os: macos-15, script: dist:mac, arch: arm64 }
+          - { os: macos-15-intel, script: dist:mac, arch: x64 }
           - { os: windows-latest, script: dist:win, arch: x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: "3.12" }
+        with: { python-version: "3.14" }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: "22" }
       - name: Build the pages
@@ -32,7 +32,7 @@ jobs:
       - name: Freeze the server
         shell: bash
         run: |
-          pip install -e . pyinstaller  # no keychain in installers: see SECURITY.md
+          pip install -c requirements-release.txt -e . pyinstaller  # exact versions; no keychain in installers: see SECURITY.md
           pyinstaller --noconfirm --onedir --name super-tutor-server --distpath desktop/stage/backend --paths . \
             --collect-submodules uvicorn --collect-all pypdfium2 \
             --add-data "supertutor/seed${PATHSEP:-:}supertutor/seed" --add-data "supertutor/assets${PATHSEP:-:}supertutor/assets" \
