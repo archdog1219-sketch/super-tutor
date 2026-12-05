@@ -108,7 +108,7 @@ export async function sendTutorMessage(text: string) {
     const screen = state.screen
     const reply = await satApi.tutorChat({
       message,
-      ...(screen ? { question_id: screen.question.id } : {}),
+      ...(screen ? { question_id: screen.question.id, answered: screen.result != null } : {}),
       ...(screen?.explanation ? { explanation: screen.explanation } : {}),
       calculator: readCalculator(),
     })

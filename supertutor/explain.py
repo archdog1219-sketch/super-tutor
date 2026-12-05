@@ -47,7 +47,7 @@ HINT_SYSTEM = (
 )
 MAX_HISTORY = 8
 #: Phrases that would give the answer away; a hint containing one is replaced rather than shown.
-_GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**(?-i:[A-D])\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b", re.I)
+_GIVES_AWAY = re.compile(r"(?:correct\s+(?:answer|choice|option)|the\s+answer|best\s+answer|right\s+(?:answer|choice))\s*(?:is|would be|should be|:)\s*\(?\**(?-i:[A-D])\b|\b(?:choose|pick|select|go with)\s+(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b(?!\)?\s*(?:/|or\b|and\b))", re.I)
 _NUMBER = re.compile(r"\\frac\{(-?\d+)\}\{(-?\d+)\}|(-?\d+(?:\.\d+)?)\s*/\s*(\d+)(?!\d|\.\d)|(-?\d*\.\d+|-?\d+)")
 _RESULT = re.compile(r"(?:=|\bis\b|\bequals\b|\bgives\b|\bget\b|\bmakes\b|\bcomes to\b|\bworks out to\b)\s*\$?\s*$", re.I)
 
@@ -85,7 +85,9 @@ def _answer_value(q) -> list[Fraction] | None:
 
 
 def _squash(text: str) -> str:
-    return re.sub(r"[\s$\\{}.,;:!?'\"“”‘’()]", "", (text or "").casefold())
+    """Words and symbols separated by single spaces and padded, so wording is matched as whole words: "one" is not in "mentioned"."""
+    tokens = re.findall(r"[a-z0-9]+|[^\sa-z0-9$\\{}.,;:!?'\"“”‘’()]", re.sub(r"\\[a-z]+", " ", (text or "").casefold()))
+    return f" {' '.join(tokens)} "
 
 
 def _says_the_choice(reply: str, q) -> bool:
@@ -93,13 +95,13 @@ def _says_the_choice(reply: str, q) -> bool:
     question doesn't already contain it and the reply isn't simply listing every choice."""
     choices = {c.label: _squash(c.text_latex) for c in (q.choices or [])}
     right = choices.get(q.key, "")
-    if len(right) < 2:
+    if len(right.strip()) < 2:
         return False
-    right = right[:40]  # a long answer sentence is recognised by its start
+    right = right[:40].rsplit(" ", 1)[0] + " " if len(right) > 40 else right  # a long answer sentence is recognised by its start
     said, given = _squash(reply), _squash(f"{q.passage_latex or ''} {q.stem_latex or ''}")
     if right not in said or right in given:
         return False
-    return not all(t[:40] in said for label, t in choices.items() if label != q.key and len(t) >= 2)
+    return not all(t[:40].rsplit(" ", 1)[0] in said for label, t in choices.items() if label != q.key and len(t.strip()) >= 2)
 
 
 def reveals_answer(reply: str, q) -> bool:
@@ -107,16 +109,23 @@ def reveals_answer(reply: str, q) -> bool:
     correct", "it's C", "go with C", ruling out the other three), and stating the answer's value as a result
     ("= 15", "x is 7") or, when the question doesn't already show that number, anywhere at all. Word answers are not
     checked here (too easy to mention while teaching); the prompts forbid them."""
+    reply = (reply or "").replace("\u2019", "'").replace("\u2018", "'")  # curly apostrophes read as straight ones
     if _GIVES_AWAY.search(reply):
         return True
     if q.kind == "mcq" and q.key in "ABCD" and len(q.key) == 1:
         k = q.key
-        letter = rf"(?:choice\s+|option\s+|answer\s+)?\(?(?-i:{k})\)?(?!\s*(?:/|or\b|and\b)\s*(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b(?!\)?\s*(?:is|was|isn't|wasn't|'s|fails|loses|doesn't)\b))"  # the letter itself only in capitals: "it is a start" is not choice A
+        letter = rf"(?:choice\s+|option\s+|answer\s+)?\(?(?-i:{k})\)?(?!\s*(?:/|or\b|and\b)\s*(?:choice\s+|option\s+)?\(?(?-i:[A-D])\b(?!\)?\s*(?:is|was|isn't|wasn't|'s\s+(?:not|wrong|out|off|incorrect|a\s+trap|close|tempting)|fails|loses|doesn't)\b))"  # the letter itself only in capitals: "it is a start" is not choice A
         if re.search(rf"\b{letter}\s*(?:is|'s|looks|seems|would be|should be|works|fits)\s+(?:the\s+)?(?:correct|right|best|one|answer|it)\b", reply, re.I) \
            or re.search(rf"\b(?:it's|it is|its|that's|answer:?|go with|go for|pick|choose|select|choosing|picking|stick with|lock in|definitely|only)\s+{letter}\b", reply, re.I) \
            or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?\s+it is\b(?!\s+not)", reply, re.I) \
            or re.search(rf"\b{k}\b[^.?!]{{0,40}}\b(?:right one|correct one|is right|is correct)\b", reply) \
            or re.search(rf"\b(?:choice|option)\s+\(?{k}\)?[^.?!]{{0,30}}\b(?:right|correct)\b", reply, re.I):
+            return True
+        ordinals = ["first", "second", "third", "fourth"]
+        named = {o for o in ordinals if re.search(rf"\b{o}\s+(?:choice|option|answer)\b", reply, re.I)}
+        if named == {ordinals["ABCD".index(k)]}:  # "the third choice", when no other choice is named that way
+            return True
+        if re.search(rf"\b(?-i:{k})\)?\s+(?:is|'s)\s+(?:your|the|our)\s+(?:answer|pick|choice)\b", reply, re.I):
             return True
         others = [c for c in "ABCD" if c != k]
         for sentence in re.split(r"(?<=[.!?])\s+", reply):
@@ -140,6 +149,12 @@ def reveals_answer(reply: str, q) -> bool:
 
 
 HINT_FALLBACK = "I can't give that one away, but look again at the key phrase in the question and ask what each choice changes. Which choices can you rule out?"
+GRID_FALLBACK = "I can't give that one away, but look again at what the question asks for, write down what you know, and set up the first step. What does it give you?"
+
+
+def hint_fallback(q) -> str:
+    """The safe reply used instead of a hint that gave the answer away (no talk of choices on a fill-in question)."""
+    return HINT_FALLBACK if q.kind == "mcq" else GRID_FALLBACK
 
 
 
@@ -236,7 +251,7 @@ class ExplanationService:
         course_block = f"\nCourse notes for this kind of question (teach the method from these; never use them to reveal this question's answer):\n{course}" if course else ""
         course_block += f"\n{extra_notes}" if extra_notes else ""
         done = await self._llm(Task.HINT, f"{style_system(style)}\n{HINT_SYSTEM}{course_block}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
-        text = HINT_FALLBACK if reveals_answer(done.text, q) else done.text
+        text = hint_fallback(q) if reveals_answer(done.text, q) else done.text
         linted = lint_math(text)
         return Explanation(text=linted.text, model=done.model, cached=False)
 

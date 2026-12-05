@@ -19,7 +19,7 @@ from supertutor import desmos as desmosmod
 from supertutor import knowledge
 from supertutor.bank import BankQuestion
 from supertutor.coach import apply_actions as apply_plan_actions, parse_reply, snapshot
-from supertutor.explain import HINT_FALLBACK, reveals_answer
+from supertutor.explain import hint_fallback, reveals_answer
 from supertutor.jsonutil import outer_json_object
 from supertutor.llm import LlmUnavailable, Task
 from supertutor.pack import SAT_PACK
@@ -109,7 +109,7 @@ class Tutor:
         self.services = services
 
     # ---- what the tutor is shown ---------------------------------------------------------------------------------
-    def _screen(self, question_id: str | None, explanation: str | None) -> tuple[BankQuestion | None, bool, str]:
+    def _screen(self, question_id: str | None, explanation: str | None, answered: bool = False) -> tuple[BankQuestion | None, bool, str]:
         """The on-screen question, whether it has been answered, and the lines about it for the prompt."""
         if not question_id:
             return None, False, ""
@@ -130,7 +130,7 @@ class Tutor:
         mine = self.services.brain.notes_for(q.skill_id)
         if mine:
             lines.append(mine)
-        if not tries:
+        if not tries or not answered:  # open on screen now, even if they have tried it before
             return q, False, "\n".join(lines)
         last = tries[-1]
         lines.append(f"The student answered {last.student_answer}; the correct answer is {q.key} ({'right' if last.correct else 'wrong'}).")
@@ -150,10 +150,10 @@ class Tutor:
         return [{"role": "user" if m["role"] == "student" else "assistant", "content": _short(m["text"], HISTORY_TRIM)} for m in log]
 
     # ---- the conversation ----------------------------------------------------------------------------------------
-    async def chat(self, message: str, *, question_id: str | None = None, explanation: str | None = None, calculator: list[str] | None = None,
+    async def chat(self, message: str, *, question_id: str | None = None, answered: bool = False, explanation: str | None = None, calculator: list[str] | None = None,
                    picture=None) -> dict:
         services = self.services
-        q, answered, screen = self._screen(question_id, explanation)
+        q, answered, screen = self._screen(question_id, explanation, answered)
         actions_mode = wants_actions(message)
         math = (q is not None and SAT_PACK.skill(q.skill_id).domain_id in {"algebra", "advanced-math", "problem-solving-and-data-analysis", "geometry-and-trigonometry"}) or bool(_DESMOS_WORDS.search(message))
 
@@ -192,7 +192,7 @@ class Tutor:
         done = await services.llm(task, system, messages, images=[want_picture] if want_picture else None, confirmed=False)
         reply, actions = parse_reply(done.text) if actions_mode else (done.text.strip(), [])
         if q is not None and not answered and _leaks(reply, q):
-            reply = HINT_FALLBACK.replace("look again at the key phrase", "open Hint on the question for a nudge, and look again at the key phrase")
+            reply = hint_fallback(q).replace("look again at", "open Hint on the question for a nudge, and look again at")
         changes = apply_plan_actions(services, [a for a in actions if isinstance(a, dict) and a.get("type") != "make_set"])
         sets: list[dict] = []
         for action in actions:
