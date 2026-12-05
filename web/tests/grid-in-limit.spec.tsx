@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
-import { clampGridIn, QuestionCard } from '@/features/sat/practice/QuestionCard'
+import { clampGridIn, gridInProblem, QuestionCard } from '@/features/sat/practice/QuestionCard'
 import type { PublicQuestion } from '@/features/sat/types'
 
 const gridQuestion: PublicQuestion = {
@@ -30,8 +30,19 @@ it('the rendered answer box cannot be typed past the real limit', () => {
   expect(box).toHaveValue('12345')
 })
 
-it('takes only one decimal point or fraction slash', () => {
-  expect(clampGridIn('1.2.3')).toBe('1.23')
-  expect(clampGridIn('1/2/3')).toBe('1/23')
-  expect(clampGridIn('1./2')).toBe('1.2')
+it('keeps a malformed answer as typed and says what is wrong, instead of rewriting it', () => {
+  expect(clampGridIn('1.2.3')).toBe('1.2.3')
+  for (const bad of ['1.2.3', '1/2/3', '1./2', '3/', '/4']) expect(gridInProblem(bad)).not.toBeNull()
+  for (const ok of ['3', '-7', '0.75', '.5', '3/4', '-3/4', '12.']) expect(gridInProblem(ok)).toBeNull()
+})
+
+it('cannot submit a malformed grid-in answer, and explains a refused character', () => {
+  render(<QuestionCard question={gridQuestion} onSubmit={vi.fn()} />)
+  const box = screen.getByPlaceholderText('e.g. 3/4 or 0.75')
+  fireEvent.change(box, { target: { value: '3/' } })
+  expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+  expect(screen.getByText(/Finish the fraction/)).toBeInTheDocument()
+  fireEvent.change(box, { target: { value: '1e5' } })
+  expect(box).toHaveValue('15')
+  expect(screen.getByText(/only takes digits/)).toBeInTheDocument()
 })
