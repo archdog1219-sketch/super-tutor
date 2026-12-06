@@ -349,3 +349,13 @@ def test_more_common_ways_of_giving_the_choice_away_are_caught_and_point_labels_
         assert reveals_answer(leak, q), leak
     for fine in ("At point C it is easiest to start from the slope.", "Angle C it is the one opposite the long side, so label it first."):
         assert not reveals_answer(fine, q), fine
+
+
+def test_a_few_more_give_aways_are_caught():
+    from supertutor.explain import reveals_answer
+
+    q = question().model_copy(update={"key": "C"})
+    for leak in ("The solution is C.", "Looks like C to me.", "Your best bet is C.", "That points to C.", "I'm leaning C, go ahead.", "Trust me, C."):
+        assert reveals_answer(leak, q), leak
+    for fine in ("Pick a number and test it.", "Compare A and B first.", "Is C plausible? Check the slope.", "Try the choices from the middle."):
+        assert not reveals_answer(fine, q), fine
