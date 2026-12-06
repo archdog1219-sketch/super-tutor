@@ -52,3 +52,13 @@ def test_every_notes_question_in_the_seed_gets_at_least_two_bullets():
                 assert out.count("\n- ") >= 2, p[:200]
                 n += 1
     assert n > 0
+
+
+def test_split_facts_is_fast_on_a_long_run_of_initials():
+    import time
+
+    from supertutor.notes import split_facts
+
+    start = time.time()
+    split_facts("A. " * 30000)
+    assert time.time() - start < 1.0
