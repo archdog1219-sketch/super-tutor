@@ -115,6 +115,13 @@ def parse_set(text: str, *, limit: int, tool: str | None = "desmos", source: str
 _CHOICE_LABEL = re.compile(r"^\(?[A-Da-d][.):]\s+")
 
 
+def strip_choice_labels(texts: list[str]) -> list[str]:
+    """The card draws its own A-D circles: if the model lettered all four choices itself, drop its letters."""
+    found = [_CHOICE_LABEL.match(t) for t in texts]
+    ok = len(texts) == 4 and all(found) and [m.group(0)[:-1].strip("().:").upper() for m in found] == list("ABCD")
+    return [t[m.end():] for t, m in zip(texts, found)] if ok else texts
+
+
 def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
     if not isinstance(item, dict):
         return None
@@ -134,7 +141,7 @@ def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
         if answer.upper()[:1] not in "ABCD":
             return None
         # the card draws its own A-D circles: a model's own "A. " or "(B) " in front would show twice
-        return BankQuestion(kind="mcq", choices=[Choice(label=l, text_latex=unwrap_money(_CHOICE_LABEL.sub("", c.strip(), count=1))) for l, c in zip("ABCD", choices)], key=answer.upper()[:1], **common)
+        return BankQuestion(kind="mcq", choices=[Choice(label=l, text_latex=unwrap_money(c)) for l, c in zip("ABCD", strip_choice_labels([c.strip() for c in choices]))], key=answer.upper()[:1], **common)
     if choices is None and re.fullmatch(r"-?[0-9./]+", answer):
         return BankQuestion(kind="grid_in", key=answer, **common)
     return None

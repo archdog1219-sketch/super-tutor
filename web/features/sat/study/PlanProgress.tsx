@@ -14,7 +14,7 @@ export function PlanProgress({ state }: { state: StudyState }) {
     <section aria-label="Your progress" className="space-y-3 rounded border bg-[var(--card)] px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-bold">{unit ? `Skill ${state.done + 1} of ${state.total}: ${unit.name}` : 'Your plan is complete'}</h2>
-        <p className="text-sm text-[var(--muted-foreground)]">{`${state.done} of ${state.total} areas finished`}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{`${state.done} of ${state.total} skills finished`}</p>
       </div>
       <div
         role="progressbar"
@@ -22,7 +22,7 @@ export function PlanProgress({ state }: { state: StudyState }) {
         aria-valuemin={0}
         aria-valuemax={state.total}
         aria-valuenow={state.done}
-        aria-valuetext={`${state.done} of ${state.total} areas finished`}
+        aria-valuetext={`${state.done} of ${state.total} skills finished`}
         className="h-3 overflow-hidden rounded-full bg-[var(--muted)]"
       >
         <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${state.percent}%` }} />
@@ -33,7 +33,7 @@ export function PlanProgress({ state }: { state: StudyState }) {
           <div className="flex flex-wrap items-center gap-4">
             <Pips recent={unit.practice.recent} window={unit.practice.window} />
             <p className="max-w-[60ch] text-[15px]">
-              <b className="font-extrabold">To finish this area:</b>{' '}
+              <b className="font-extrabold">To finish this skill:</b>{' '}
               {`get ${unit.practice.needed} of your last ${unit.practice.window} right, mostly on medium and hard questions. `}
               <Link href="/coach" className="underline">Short on time? Ask your tutor to change this.</Link>{' '}
               {unit.stage === 'learn'

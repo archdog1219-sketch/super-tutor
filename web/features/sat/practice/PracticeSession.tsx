@@ -94,7 +94,7 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
   useEffect(() => {
     if (question?.tool !== 'desmos' || calcOffered.current) return
     calcOffered.current = true
-    if (window.innerWidth >= 1280) setCalculatorOpen(true) // a narrower window has no room beside the question: the button opens it
+    if (window.innerWidth >= 1600) setCalculatorOpen(true) // a narrower window has no room beside the question: the button opens it
   }, [question])
 
   const onPick = useCallback((choice: string) => setLeaning(choice), [])

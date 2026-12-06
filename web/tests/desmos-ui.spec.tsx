@@ -134,7 +134,7 @@ it('the key form saves a key, then shows only its last four characters', async (
 })
 
 it('the Desmos page makes a set with the chosen topic and then practises it with the calculator open', async () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 }) // wide enough to open beside the question
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1700 }) // wide enough to open beside the question
   api.desmosConfig.mockResolvedValue({ key: 'k'.repeat(32) })
   api.desmosMakeSet.mockResolvedValue({ added: 3, ids: ['a', 'b', 'c'] })
   api.next.mockResolvedValue({ id: 'dz-1', skill_id: 'linear-functions', kind: 'mcq', difficulty: 'easy', tool: 'desmos', stem_latex: 'Where do the lines cross?', choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: `option ${label}` })) })

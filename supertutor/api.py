@@ -593,7 +593,7 @@ async def practice_next(body: NextBody, services: SatServices = Services):
         answered = {a.question_ref for a in services.attempts.all() if a.question_ref}
         found = services.bank.pick_tool(body.tool, exclude=set(body.exclude) | answered) or services.bank.pick_tool(body.tool, exclude=set(body.exclude)) or services.bank.pick_tool(body.tool, exclude=set(body.exclude[-1:])) or services.bank.pick_tool(body.tool, exclude=set())
         if not found:
-            raise _error(404, "bank_empty", "No Desmos questions yet. Use Make questions to write some first.")
+            raise _error(404, "bank_empty", "No Desmos questions yet. Use “Make more questions” at the top of this page to write some first.")
         return _public(found[0], services)
     if body.mix is not None and body.section is not None:
         return _next_for_mix(body, services)

@@ -195,18 +195,20 @@ class Tutor:
             reply = hint_fallback(q).replace("look again at", "open Hint on the question for a nudge, and look again at")
         changes = apply_plan_actions(services, [a for a in actions if isinstance(a, dict) and a.get("type") != "make_set"])
         sets: list[dict] = []
+        problems: list[str] = []
         for action in actions:
             if isinstance(action, dict) and action.get("type") == "make_set" and not sets:
                 made, said = await self._make_set(action)
                 if made:
                     sets.append(made)
-                if said:
                     changes.append(said)
+                elif said:
+                    problems.append(said)  # a set that was not built is not a change: shown as a notice, not a tick
         if not reply:
-            reply = "Done." if (changes or sets) else "I'm not sure what you mean. Ask me about a question, your plan, or ask me to make a set."
+            reply = "Done." if (changes or sets) else "" if problems else "I'm not sure what you mean. Ask me about a question, your plan, or ask me to make a set."
         services.coach.add("student", message)
         services.coach.add("tutor", reply)
-        return {"reply": reply, "changes": changes, "sets": sets}
+        return {"reply": reply, "changes": changes, "sets": sets, "problems": problems}
 
     # ---- problem sets --------------------------------------------------------------------------------------------
     async def _make_set(self, action: dict) -> tuple[dict | None, str]:

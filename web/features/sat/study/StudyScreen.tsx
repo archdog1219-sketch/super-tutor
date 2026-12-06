@@ -127,10 +127,10 @@ export function StudyScreen() {
       {unit.stuck && !lessonOpen && !step && (
         <section aria-label="Stuck" className="space-y-2 rounded border border-[var(--primary)] bg-[var(--primary-soft)] px-5 py-4">
           <p className="text-[15px]">
-            <b>Your tutor sees this one is tough.</b> You can keep practicing, or set this area aside: it moves to the end of your plan and you come back to it fresh.
+            <b>Your tutor sees this one is tough.</b> You can keep practicing, or set this skill aside: it moves to the end of your plan and you come back to it fresh.
           </p>
           <button type="button" disabled={busy} onClick={() => void act(() => satApi.studyDefer(unit.skill_id))} className="rounded border bg-[var(--card)] px-4 py-2 text-sm font-medium">
-            Set this area aside for now
+            Set this skill aside for now
           </button>
         </section>
       )}

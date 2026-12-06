@@ -112,7 +112,8 @@ export async function sendTutorMessage(text: string) {
       ...(screen?.explanation ? { explanation: screen.explanation } : {}),
       calculator: readCalculator(),
     })
-    push({ role: 'assistant', kind: 'text', text: reply.reply })
+    if (reply.reply) push({ role: 'assistant', kind: 'text', text: reply.reply })
+    for (const problem of reply.problems ?? []) push({ role: 'assistant', kind: 'text', text: problem })
     if (reply.changes.length) push({ role: 'assistant', kind: 'changes', changes: reply.changes })
     for (const made of reply.sets) push({ role: 'assistant', kind: 'set', set: made })
   })
