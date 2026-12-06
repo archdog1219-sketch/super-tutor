@@ -41,7 +41,7 @@ function Card({ children, className = '', delay = 0 }: { children: React.ReactNo
 function Message({ msg, onDeeper }: { msg: TutorMsg; onDeeper: (target: Answered) => void }) {
   if (msg.role === 'user')
     return (
-      <div className="anim-msg ml-auto max-w-[85%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-[var(--muted)] px-4 py-2.5 text-[15px] leading-7">
+      <div className="anim-msg ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-[var(--muted)] px-4 py-2.5 text-[15px] leading-7">
         {msg.text}
       </div>
     )
@@ -240,6 +240,7 @@ export function TutorWindow() {
             ref={box}
             aria-label="Message the tutor"
             rows={1}
+            maxLength={1000}
             value={draft}
             disabled={busy}
             onChange={e => setDraft(e.target.value)}

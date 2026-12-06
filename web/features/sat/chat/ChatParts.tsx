@@ -21,7 +21,7 @@ export function TutorBadge({ size = 26 }: { size?: number }) {
 export function Bubble({ role, children, text, serif = true, delay = 0 }: { role: 'user' | 'assistant'; children?: ReactNode; text?: string; serif?: boolean; delay?: number }) {
   if (role === 'user') {
     return (
-      <div className="anim-msg ml-auto max-w-[84%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--primary)] px-3.5 py-2 text-sm leading-relaxed text-white">
+      <div className="anim-msg ml-auto max-w-[84%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-[var(--primary)] px-3.5 py-2 text-sm leading-relaxed text-white">
         {text ?? children}
       </div>
     )
@@ -110,6 +110,7 @@ export function Composer({
         aria-label={label}
         value={value}
         rows={2}
+        maxLength={1000}
         disabled={busy}
         onChange={e => onChange(e.target.value)}
         onKeyDown={e => {
