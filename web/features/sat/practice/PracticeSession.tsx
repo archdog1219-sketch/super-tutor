@@ -27,7 +27,7 @@ interface Props {
   mix?: MixChoice
   /** With `mix`: which sections to draw from, in turn. Default is both. */
   sections?: ('math' | 'rw')[]
-  /** Only questions made for this tool; the calculator opens beside each one. */
+  /** Only questions made for this tool. */
   tool?: 'desmos'
   /** Only questions from one of the tutor's problem sets. */
   setId?: string
@@ -88,8 +88,6 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
     setTutorScreen(question ? { question, answer, result } : null)
   }, [question, answer, result])
   useEffect(() => () => setTutorScreen(null), [])
-  // A Desmos question opens the calculator once, after its card is on screen (so the panel can open clear of the card);
-  // once the student closes it, later questions don't open it again.
 
   const onPick = useCallback((choice: string) => setLeaning(choice), [])
 

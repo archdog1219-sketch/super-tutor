@@ -58,4 +58,5 @@ def label_texts(text: str) -> str:
     if not re.match(r"^\s*Text 1\b", text):
         return text
     out = re.sub(r"^\s*Text 1:?\s*", "**Text 1**\n\n", text)
-    return re.sub(r"\s*\bText 2:?\s+", "\n\n**Text 2**\n\n", out, count=1)
+    m = re.search(r"\bText 2:?\s+", out)   # no leading \s*: that made a long run of spaces quadratic
+    return out if not m else out[:m.start()].rstrip() + "\n\n**Text 2**\n\n" + out[m.end():]
