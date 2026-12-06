@@ -12,7 +12,7 @@ import re
 REMOVED = "[personal info removed]"
 
 _PATTERNS = [
-    re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"),            # email addresses
+    re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"),            # email addresses
     re.compile(r"(?:/Users|/home)/[^/\s\"'`<>)\]]+"),                                              # home folders (macOS, Linux)
     re.compile(r"[A-Za-z]:\\Users\\[^\\\s\"'`<>)\]]+"),                                            # home folders (Windows)
     re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}|\bAIza[0-9A-Za-z_\-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bxox[baprs]-[A-Za-z0-9\-]{10,}|\bBearer\s+[A-Za-z0-9._\-]{16,}"),  # keys and tokens

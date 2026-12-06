@@ -68,3 +68,14 @@ def test_lint_math_survives_adversarial_text():
         start = time.time()
         lint_math(text)
         assert time.time() - start < 1.0
+
+
+def test_lint_math_is_fast_when_one_closer_comes_before_many_openers():
+    import time
+
+    from supertutor.mathlint import lint_math
+
+    for text in ("\\) " + "\\( " * 30000, "\\] " + "\\[ " * 30000, "\\( x \\) " + "\\( " * 30000):
+        start = time.time()
+        lint_math(text)
+        assert time.time() - start < 1.0

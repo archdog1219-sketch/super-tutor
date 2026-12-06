@@ -125,8 +125,13 @@ def lint_math(text: str) -> LintResult:
         issues.append("a dollar amount was written as math ($\\$35$); it is shown as plain text (\\$35)")
     for pattern in _PROTECTED:
         closer = "\\]" if pattern.pattern.startswith("\\\\\\[") else "\\)" if pattern.pattern.startswith("\\\\\\(") else None
-        if closer and closer not in work:
-            continue   # an opener with no closer would rescan the whole text from every opener (quadratic)
+        if closer:
+            end = work.rfind(closer)
+            if end < 0:
+                continue
+            # an opener after the last closer can never match; letting it try would rescan the rest of the text from every opener (quadratic)
+            work = pattern.sub(mask, work[: end + 2]) + work[end + 2 :]
+            continue
         work = pattern.sub(mask, work)
     lines, fixed, rewrite = [], money, False
     for line in work.split("\n"):
