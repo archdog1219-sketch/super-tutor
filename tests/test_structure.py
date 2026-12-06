@@ -42,3 +42,9 @@ def test_other_texts_are_left_alone_and_two_texts_get_labels():
     assert label_texts("Text 1 Flamingos are pink. They eat shrimp. Text 2 Researchers disagree.") == "**Text 1**\n\nFlamingos are pink. They eat shrimp.\n\n**Text 2**\n\nResearchers disagree."
     assert label_texts("Text 1\n\nFirst.\n\nText 2\n\nSecond.") == "**Text 1**\n\nFirst.\n\n**Text 2**\n\nSecond."
     assert label_texts("No labels here.") == "No labels here."
+
+
+def test_text_labels_with_a_colon_are_still_headings():
+    from supertutor.structure import label_texts
+
+    assert label_texts("Text 1: Green roofs help. Text 2: Others doubt it.") == "**Text 1**\n\nGreen roofs help.\n\n**Text 2**\n\nOthers doubt it."

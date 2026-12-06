@@ -125,7 +125,7 @@ def _unwrap_money_in_generated(db: Path) -> int:
                     c.text_latex = text
             if q.model_dump_json() != BankQuestion.model_validate_json(payload).model_dump_json():
                 conn.execute("UPDATE bank_questions SET payload_json=? WHERE id=?", (q.model_dump_json(), qid))
-                print(f"  {qid}: dollar amount written as math, now plain text")
+                print(f"  {qid}: written question tidied (dollar amounts, choice letters)")
                 count += 1
     return count
 
