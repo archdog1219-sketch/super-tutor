@@ -33,9 +33,9 @@ def split_facts(text: str) -> list[str]:
     facts: list[str] = []
     start = 0
     for m in re.finditer(r"([.!?][”\"’')]*)\s+", text):
-        before, after = text[start : m.end(1)], text[m.end() :]
-        if _is_boundary(before, after):
-            facts.append(before.strip())
+        # the test needs only the last word before the stop and the first characters after it (slicing the whole text was quadratic)
+        if _is_boundary(text[max(start, m.end(1) - 80) : m.end(1)], text[m.end() : m.end() + 2]):
+            facts.append(text[start : m.end(1)].strip())
             start = m.end()
     tail = text[start:].strip()
     if tail:
