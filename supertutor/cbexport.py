@@ -87,6 +87,11 @@ def _split_domain(rest: str) -> tuple[str, str] | None:
     return None
 
 
+def _is_equation(line: str) -> bool:
+    """A line that is only equation pictures (tokens), or text with an ``=`` in it."""
+    return "=" in line or (EQ_START in line and not re.sub(rf"{EQ_START}\d+{EQ_END}|\s", "", line))
+
+
 def parse_fields(raw_text: str) -> Fields:
     """Parse one record's text. Raises ``ValueError`` with a plain reason when the page is not a question."""
     text = _text(raw_text).replace("￾", "-")   # the PDF's hyphen in words like "cross-generational"
@@ -138,7 +143,10 @@ def parse_fields(raw_text: str) -> Fields:
             current = cm.group(1)
             choices[current] = cm.group(2).strip()
         elif current and line.strip():
-            choices[current] = (choices[current] + " " + line.strip()).strip()
+            prev = choices[current].rsplit("\n", 1)[-1]
+            # a line that is itself an equation, right after another equation, is the next row of a stacked system; prose wraps with a space
+            sep = "\n" if _is_equation(prev) and _is_equation(line) else " "
+            choices[current] = (choices[current] + sep + line.strip()).strip()
     rationale = re.sub(r"^\s*Rationale\n", "", rationale_raw.lstrip("\n"))
     return Fields(record_id, section, domain, skill, difficulty, body_text.strip("\n"), choices, key,
                   rationale.strip())
@@ -1017,7 +1025,7 @@ def _build(fields: Fields, pages: list[_Page], source: str, band: tuple[float, f
         if kind == "mcq":
             if sorted(fields.choices) != list("ABCD"):
                 raise ValueError("expected four answer choices")
-            choices = [Choice(label=c, text_latex=show(fields.choices[c])) for c in "ABCD"]
+            choices = [Choice(label=c, text_latex=show(fields.choices[c]).replace("\n", "  \n")) for c in "ABCD"]   # markdown hard break: stacked system rows
             if not all(c.text_latex.strip() for c in choices):
                 raise ValueError("an answer choice came out empty")   # the whole question is kept as a picture instead
     if band is not None and not image_mode:

@@ -37,6 +37,16 @@ def test_reading_question_fields_are_read_from_the_page():
     assert f.rationale.startswith("Choice B is the best answer")
 
 
+def test_stacked_system_rows_in_a_choice_keep_their_line_break_but_prose_still_joins():
+    page = RW.split("Answer\n")[0] + (
+        "Answer\nA. 2x + 3y = 5\n4x - y = 1\nB. \ue0020\ue003\n\ue0021\ue003\n"
+        "C. the number of x values that\nare below 3 when y = 2\nD. fourth\n") + "Correct Answer: B\nRationale\nWhy.\n"
+    c = parse_fields(page).choices
+    assert c["A"] == "2x + 3y = 5\n4x - y = 1"
+    assert c["B"] == "\ue0020\ue003\n\ue0021\ue003"
+    assert c["C"] == "the number of x values that are below 3 when y = 2"
+
+
 def test_math_header_that_wraps_over_lines_is_joined():
     f = parse_fields(MATH_GRID)
     assert (f.section, f.domain, f.skill, f.correct) == ("math", "Algebra", "Linear equations in one variable", "417")
