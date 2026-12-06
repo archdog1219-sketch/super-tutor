@@ -42,7 +42,7 @@ export function SkillMapView() {
                 <li key={r.id} className="text-sm">
                   <div className="flex justify-between gap-2">
                     <span>{r.name}</span>
-                    <span className="tabular-nums text-[var(--muted-foreground,#6b7280)]">
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-[var(--muted-foreground,#6b7280)]">
                       {r.n ? `${Math.round(r.accuracy * 100)}%` : 'no data'}
                     </span>
                   </div>
