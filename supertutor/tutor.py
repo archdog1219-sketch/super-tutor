@@ -205,7 +205,9 @@ class Tutor:
                 elif said:
                     problems.append(said)  # a set that was not built is not a change: shown as a notice, not a tick
         if not reply:
-            reply = "Done." if (changes or sets) else "" if problems else "I'm not sure what you mean. Ask me about a question, your plan, or ask me to make a set."
+            reply = "Done." if (changes or sets) else " ".join(problems) if problems else "I'm not sure what you mean. Ask me about a question, your plan, or ask me to make a set."
+            if not (changes or sets):
+                problems = []   # now the reply itself, so the saved chat keeps it
         services.coach.add("student", message)
         services.coach.add("tutor", reply)
         return {"reply": reply, "changes": changes, "sets": sets, "problems": problems}
