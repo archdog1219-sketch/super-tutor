@@ -32,7 +32,8 @@ it('the rendered answer box cannot be typed past the real limit', () => {
 
 it('keeps a malformed answer as typed and says what is wrong, instead of rewriting it', () => {
   expect(clampGridIn('1.2.3')).toBe('1.2.3')
-  for (const bad of ['1.2.3', '1/2/3', '1./2', '3/', '/4']) expect(gridInProblem(bad)).not.toBeNull()
+  expect(clampGridIn('1 1/2')).toBe('1 1/2')
+  for (const bad of ['1.2.3', '1/2/3', '1./2', '3/', '/4', '1 1/2']) expect(gridInProblem(bad)).not.toBeNull()
   for (const ok of ['3', '-7', '0.75', '.5', '3/4', '-3/4', '12.']) expect(gridInProblem(ok)).toBeNull()
 })
 

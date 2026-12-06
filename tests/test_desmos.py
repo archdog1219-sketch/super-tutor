@@ -130,3 +130,13 @@ def test_the_desmos_key_never_touches_the_keychain_so_it_can_never_freeze_the_ap
     assert (tmp_path / "secrets.json").stat().st_mode & 0o777 == 0o600                   # readable by the current user alone
     store.delete("desmos")
     assert store.get("desmos") is None
+
+
+def test_a_models_own_choice_letters_are_removed_from_the_choices():
+    import json
+
+    from supertutor.desmos import parse_set
+
+    item = {"stem": "Which is larger?", "choices": ["A. 3 is larger", "(B) 2 is larger", "C) equal", "D: none"], "answer": "A", "skill_id": "linear-functions"}
+    got = parse_set(json.dumps({"questions": [item]}), limit=1, tool=None, source="tutor-ai")
+    assert [c.text_latex for c in got[0].choices] == ["3 is larger", "2 is larger", "equal", "none"]
