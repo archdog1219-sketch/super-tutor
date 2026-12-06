@@ -8,7 +8,7 @@ import { Thinking } from '@/features/sat/chat/ChatParts'
 
 type Level = 'any' | 'easy' | 'medium' | 'hard'
 
-/** Desmos practice: the tutor writes questions made for the graphing calculator, and the calculator opens beside each one. */
+/** Desmos practice: the tutor writes questions made for the graphing calculator, and the Calculator button beside each one opens it. */
 export default function DesmosPage() {
   const [started, setStarted] = useState(false)
   const [topic, setTopic] = useState('')
@@ -47,7 +47,7 @@ export default function DesmosPage() {
         <div className="anim-rise grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
           <section className="space-y-4 rounded-xl border bg-[var(--card)] p-5 shadow-[var(--shadow)]">
             <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">
-              The real SAT lets you use the Desmos graphing calculator on every math question. The tutor writes questions made for it, the calculator opens beside each one, and the tutor can type things into it and show you the steps.
+              The real SAT lets you use the Desmos graphing calculator on every math question. The tutor writes questions made for it, the Calculator button opens it beside each one, and the tutor can type things into it and show you the steps.
             </p>
             <label className="block space-y-1">
               <span className="text-sm font-medium">What should they be about? (optional)</span>

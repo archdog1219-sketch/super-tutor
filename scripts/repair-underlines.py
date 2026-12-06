@@ -100,7 +100,7 @@ def repair(db: Path, pdfs: list[Path]) -> dict[str, int]:
     money = _unwrap_money_in_generated(db)
     for line in kept_in_use:
         print(f"  kept because you have used it: {line}")
-    print(f"Done: {fixed} questions updated, {removed} removed, {money} written questions with a dollar amount written as math fixed.")
+    print(f"Done: {fixed} questions updated, {removed} removed, {money} written questions tidied (dollar amounts, choice letters).")
     return {"updated": fixed, "removed": removed, "money": money}
 
 
