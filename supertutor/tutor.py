@@ -215,7 +215,8 @@ class Tutor:
             count = max(1, min(MAX_SET, int(action.get("count") or 5)))
         except (TypeError, ValueError, OverflowError):
             count = 5
-        asked = action.get("skills") if isinstance(action.get("skills"), list) else []
+        raw = action.get("skills")
+        asked = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
         skills = [s for s in asked if isinstance(s, str) and s in desmosmod.ALL_SKILLS]
         if asked and not skills:  # it named skills, none real: don't quietly build a set of random ones
             return None, "I couldn't match that to any SAT skill, so I didn't build a set. Tell me the topic in other words?"

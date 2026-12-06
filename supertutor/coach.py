@@ -187,7 +187,7 @@ def parse_reply(text: str) -> tuple[str, list[Any]]:
         except ValueError:
             pass
     raw = (text or "").strip()
-    if raw.startswith(("{", "```")) or '"reply"' in raw:
+    if raw.startswith(("{", "```")) or re.search(r'\{\s*"(?:reply|actions)"', raw):
         # A reply meant as JSON that came back broken or cut off: keep its words if they can be read, never act on it,
         # and never show raw JSON (it could claim a set or change that never happened).
         found = re.search(r'"reply"\s*:\s*"((?:\\.|[^"\\])*)"', raw)

@@ -240,7 +240,7 @@ class ExplanationService:
         style: str = DEFAULT_STYLE,
         extra_notes: str = "",
     ) -> Explanation:
-        """One hint about a question that has not been answered yet. Stateless; the answer is known to the tutor but never given."""
+        """One hint about a question that has not been answered yet. Stateless; the hint model is never told the answer."""
         style = style if style in STYLES else DEFAULT_STYLE
         talk = "\n".join(f"{'Student' if t['role'] == 'user' else 'Tutor'}: {t['content']}" for t in history[-MAX_HISTORY:])
         leaning = f"The student is currently leaning towards choice {picked}.\n" if picked else ""
