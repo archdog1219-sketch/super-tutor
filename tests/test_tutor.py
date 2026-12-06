@@ -332,3 +332,20 @@ def test_a_set_asked_for_one_skill_as_a_plain_string_uses_that_skill(env):
     assert made and all(services.bank.get(i).skill_id == "linear-functions" for i in services.sets.get(made["id"])["question_ids"])
     refused, note = asyncio.run(Tutor(services)._make_set({"from": "bank", "skills": "no-such-skill"}))
     assert refused is None and "couldn't match" in note
+
+
+def test_a_refused_set_is_a_problem_not_a_change(env):
+    client, services, holder = env
+    holder["llm"] = Spy(text=json.dumps({"reply": "On it.", "actions": [{"type": "make_set", "from": "bank", "skills": ["no-such-skill"]}]}))
+    got = chat(client, "make me a set of foo problems").json()
+    assert got["sets"] == [] and got["changes"] == [] and "couldn't match" in got["problems"][0]
+
+
+def test_more_common_ways_of_giving_the_choice_away_are_caught_and_point_labels_are_not():
+    from supertutor.explain import reveals_answer
+
+    q = question().model_copy(update={"key": "C"})
+    for leak in ("It must be C.", "The answer has to be C.", "I'd say C.", "You want C here.", "C should be your pick.", "Choice C works.", "Then C, it is."):
+        assert reveals_answer(leak, q), leak
+    for fine in ("At point C it is easiest to start from the slope.", "Angle C it is the one opposite the long side, so label it first."):
+        assert not reveals_answer(fine, q), fine

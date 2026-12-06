@@ -91,7 +91,7 @@ it('shows one plain bar for the plan and how the current area is going', async (
   render(<StudyScreen />)
   const bar = await screen.findByRole('progressbar', { name: 'Plan progress' })
   expect(bar).toHaveAttribute('aria-valuenow', '2')
-  expect(bar).toHaveAttribute('aria-valuetext', '2 of 29 areas finished')
+  expect(bar).toHaveAttribute('aria-valuetext', '2 of 29 skills finished')
   expect(screen.getByRole('heading', { name: 'Skill 3 of 29: Circles' })).toBeInTheDocument()
   expect(screen.getByText(/get 4 of your last 5 right, mostly on medium and hard questions/)).toBeInTheDocument()
   expect(screen.getByText(/a harder question next/)).toBeInTheDocument()
@@ -102,7 +102,7 @@ it('shows one plain bar for the plan and how the current area is going', async (
 
 it('the rest of the plan is listed but nothing in it can be opened', async () => {
   render(<StudyScreen />)
-  const outline = (await screen.findByText('The areas in your plan')).closest('details')!
+  const outline = (await screen.findByText('The skills in your plan')).closest('details')!
   const items = within(outline).getAllByRole('listitem')
   expect(items.map(i => i.getAttribute('data-status'))).toEqual(['done', 'done', 'current', 'locked'])
   expect(within(outline).queryAllByRole('button')).toHaveLength(0)
@@ -113,7 +113,7 @@ it('the set-aside option appears only once the tutor says the student is stuck',
   api.study.mockResolvedValue(state({ current: unit({ stuck: true, can_defer: true, lessons: 2 }) }))
   api.studyDefer.mockResolvedValue(state({ current: unit({ skill_id: 'c', name: 'Transitions' }) }))
   render(<StudyScreen />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Set this area aside for now' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Set this skill aside for now' }))
   await waitFor(() => expect(api.studyDefer).toHaveBeenCalledWith('circles'))
   await screen.findByRole('heading', { name: /Transitions/ })
 })

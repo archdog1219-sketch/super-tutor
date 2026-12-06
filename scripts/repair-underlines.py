@@ -107,6 +107,7 @@ def repair(db: Path, pdfs: list[Path]) -> dict[str, int]:
 def _unwrap_money_in_generated(db: Path) -> int:
     """Questions the tutor wrote before it was caught: "$\\$35$" garbles on the page, "\\$35" reads as $35."""
     from supertutor.bank import BankQuestion
+    from supertutor.desmos import strip_choice_labels
     from supertutor.mathlint import unwrap_money
 
     count = 0
@@ -119,6 +120,9 @@ def _unwrap_money_in_generated(db: Path) -> int:
             q.desmos_method = q.desmos_method and unwrap_money(q.desmos_method)
             for c in q.choices or []:
                 c.text_latex = unwrap_money(c.text_latex)
+            if q.choices:
+                for c, text in zip(q.choices, strip_choice_labels([c.text_latex for c in q.choices])):
+                    c.text_latex = text
             if q.model_dump_json() != BankQuestion.model_validate_json(payload).model_dump_json():
                 conn.execute("UPDATE bank_questions SET payload_json=? WHERE id=?", (q.model_dump_json(), qid))
                 print(f"  {qid}: dollar amount written as math, now plain text")

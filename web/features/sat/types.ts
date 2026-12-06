@@ -393,6 +393,8 @@ export interface TutorReply {
   /** What the tutor changed, in words (plan rules, a new set). */
   changes: string[]
   sets: TutorSet[]
+  /** Things the student asked for that could not be done (a set that was refused): shown as plain text, not as a change. */
+  problems?: string[]
 }
 
 export type BrainOverview = {
