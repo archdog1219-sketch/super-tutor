@@ -57,3 +57,14 @@ def test_linting_is_idempotent(text):
 def test_a_dollar_amount_written_as_math_is_flagged_and_made_plain_text():
     r = lint_math(r"A ticket costs $\$12$ and a snack $\$3.50$; solve $2x = 7$.")
     assert r.fixed and r.issues and r.text == r"A ticket costs \$12 and a snack \$3.50; solve $2x = 7$."
+
+
+def test_lint_math_survives_adversarial_text():
+    import time
+
+    from supertutor.mathlint import lint_math
+
+    for text in ("\\( " * 40000, "\\[ " * 40000, "`\x000\x00`", "$$\x000\x00$$", "\x005\x00"):
+        start = time.time()
+        lint_math(text)
+        assert time.time() - start < 1.0

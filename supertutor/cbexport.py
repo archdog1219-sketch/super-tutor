@@ -94,6 +94,8 @@ def _is_equation(line: str) -> bool:
 
 def parse_fields(raw_text: str) -> Fields:
     """Parse one record's text. Raises ``ValueError`` with a plain reason when the page is not a question."""
+    if len(raw_text) > 60_000:   # a real question page is a few thousand characters; a crafted one would make the parsing quadratic
+        raise ValueError("page text too long to be a question")
     text = _text(raw_text).replace("￾", "-")   # the PDF's hyphen in words like "cross-generational"
     m = re.match(r"\s*Question ID:\s*([0-9a-fA-F]+)", text)
     if not m:
