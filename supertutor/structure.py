@@ -57,5 +57,5 @@ def label_texts(text: str) -> str:
     """Two-text questions: "Text 1" and "Text 2" each stand on their own line, in bold, with a break before the text."""
     if not re.match(r"^\s*Text 1\b", text):
         return text
-    out = re.sub(r"^\s*Text 1\s*", "**Text 1**\n\n", text)
-    return re.sub(r"\s*\bText 2\s+", "\n\n**Text 2**\n\n", out, count=1)
+    out = re.sub(r"^\s*Text 1:?\s*", "**Text 1**\n\n", text)
+    return re.sub(r"\s*\bText 2:?\s+", "\n\n**Text 2**\n\n", out, count=1)
