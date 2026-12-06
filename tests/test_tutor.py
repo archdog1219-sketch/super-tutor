@@ -359,3 +359,15 @@ def test_a_few_more_give_aways_are_caught():
         assert reveals_answer(leak, q), leak
     for fine in ("Pick a number and test it.", "Compare A and B first.", "Is C plausible? Check the slope.", "Try the choices from the middle."):
         assert not reveals_answer(fine, q), fine
+
+
+def test_the_give_away_check_stays_fast_on_long_runs_of_spaces():
+    import time
+
+    from supertutor.explain import reveals_answer
+
+    q = question().model_copy(update={"key": "C"})
+    for text in ("leaning" + " " * 50000 + "x", "trust me" + " , " * 20000, "it is" + " " * 50000 + "x", "C" + " " * 50000 + "it is"):
+        start = time.time()
+        reveals_answer(text, q)
+        assert time.time() - start < 1.0
