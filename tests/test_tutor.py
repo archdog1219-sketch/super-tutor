@@ -339,6 +339,9 @@ def test_a_refused_set_is_a_problem_not_a_change(env):
     holder["llm"] = Spy(text=json.dumps({"reply": "On it.", "actions": [{"type": "make_set", "from": "bank", "skills": ["no-such-skill"]}]}))
     got = chat(client, "make me a set of foo problems").json()
     assert got["sets"] == [] and got["changes"] == [] and "couldn't match" in got["problems"][0]
+    holder["llm"] = Spy(text=json.dumps({"reply": "", "actions": [{"type": "make_set", "from": "bank", "skills": ["no-such-skill"]}]}))
+    got = chat(client, "make me another set of foo problems").json()
+    assert "couldn't match" in got["reply"] and got["problems"] == []   # an empty reply becomes the notice, so a reload keeps it
 
 
 def test_more_common_ways_of_giving_the_choice_away_are_caught_and_point_labels_are_not():
