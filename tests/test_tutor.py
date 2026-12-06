@@ -319,3 +319,16 @@ def test_words_then_json_without_a_reply_key_is_not_shown_raw():
     for raw in ('I made you a set! {"actions":[{"type":"make_set"', 'Sure, here you go:\n{"actions": [{"type": "make_set"}]}'):
         text, actions = parse_reply(raw)
         assert actions == [] and "{" not in text and "made you a set" not in text.lower()
+
+
+def test_a_set_asked_for_one_skill_as_a_plain_string_uses_that_skill(env):
+    import asyncio
+
+    from supertutor.tutor import Tutor
+
+    client, services, holder = env
+    services.bank.add_many([question().model_copy(update={"id": f"s{i}", "skill_id": "linear-functions"}) for i in range(3)])
+    made, _ = asyncio.run(Tutor(services)._make_set({"from": "bank", "skills": "linear-functions", "count": 2}))
+    assert made and all(services.bank.get(i).skill_id == "linear-functions" for i in services.sets.get(made["id"])["question_ids"])
+    refused, note = asyncio.run(Tutor(services)._make_set({"from": "bank", "skills": "no-such-skill"}))
+    assert refused is None and "couldn't match" in note
