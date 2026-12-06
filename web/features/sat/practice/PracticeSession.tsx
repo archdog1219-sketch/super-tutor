@@ -90,12 +90,6 @@ export function PracticeSession({ tool, setId, mode, skillIds, domainId, track, 
   useEffect(() => () => setTutorScreen(null), [])
   // A Desmos question opens the calculator once, after its card is on screen (so the panel can open clear of the card);
   // once the student closes it, later questions don't open it again.
-  const calcOffered = useRef(false)
-  useEffect(() => {
-    if (question?.tool !== 'desmos' || calcOffered.current) return
-    calcOffered.current = true
-    if (window.innerWidth >= 1600) setCalculatorOpen(true) // a narrower window has no room beside the question: the button opens it
-  }, [question])
 
   const onPick = useCallback((choice: string) => setLeaning(choice), [])
 
