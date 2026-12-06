@@ -1096,7 +1096,9 @@ async def study_next(body: StudyNextBody, services: SatServices = Services):
         return []
 
     skip = set(body.exclude)
-    found = pick(skip | answered, levels) or pick(skip, levels) or pick(set(), levels) or pick(skip | answered, order) or pick(set(), [*order, None])
+    last = set(body.exclude[-1:])  # starting over never begins with the question just shown
+    found = (pick(skip | answered, levels) or pick(skip, levels) or pick(last, levels) or pick(set(), levels)
+             or pick(skip | answered, order) or pick(last, [*order, None]) or pick(set(), [*order, None]))
     if not found:
         raise _error(404, "bank_empty", "There are no questions for this skill yet. Add some in the Question bank.")
     return _public(found[0], services)

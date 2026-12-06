@@ -311,3 +311,11 @@ def test_the_model_sending_the_wrong_type_where_a_list_belongs_is_ignored():
     p = Prefs.from_dict({"levels": True, "areas": 5, "skills": 1.5, "max_units": "x"})
     assert p.levels == () and p.areas == () and p.skills == () and p.max_units is None
     assert Prefs.from_dict({"levels": "hard"}).levels == ("hard",) and Prefs.from_dict([1, 2]).empty
+
+
+def test_words_then_json_without_a_reply_key_is_not_shown_raw():
+    from supertutor.coach import parse_reply
+
+    for raw in ('I made you a set! {"actions":[{"type":"make_set"', 'Sure, here you go:\n{"actions": [{"type": "make_set"}]}'):
+        text, actions = parse_reply(raw)
+        assert actions == [] and "{" not in text and "made you a set" not in text.lower()
