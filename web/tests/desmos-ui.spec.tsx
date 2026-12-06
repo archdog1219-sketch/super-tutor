@@ -133,8 +133,7 @@ it('the key form saves a key, then shows only its last four characters', async (
   expect((screen.getByLabelText('Desmos API key') as HTMLInputElement).value).toBe('')
 })
 
-it('the Desmos page makes a set with the chosen topic and then practises it with the calculator open', async () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1700 }) // wide enough to open beside the question
+it('the Desmos page makes a set with the chosen topic and then practises it, and the calculator opens from its button', async () => {
   api.desmosConfig.mockResolvedValue({ key: 'k'.repeat(32) })
   api.desmosMakeSet.mockResolvedValue({ added: 3, ids: ['a', 'b', 'c'] })
   api.next.mockResolvedValue({ id: 'dz-1', skill_id: 'linear-functions', kind: 'mcq', difficulty: 'easy', tool: 'desmos', stem_latex: 'Where do the lines cross?', choices: ['A', 'B', 'C', 'D'].map(label => ({ label, text_latex: `option ${label}` })) })
@@ -145,7 +144,9 @@ it('the Desmos page makes a set with the chosen topic and then practises it with
   expect(api.desmosMakeSet).toHaveBeenCalledWith({ count: 5, topic: 'quadratics' })
   await screen.findByText(/option A/)
   expect(api.next).toHaveBeenCalledWith(expect.objectContaining({ tool: 'desmos' }))
-  await screen.findByRole('dialog', { name: 'Calculator' })                                   // it opens beside the question by itself
+  expect(screen.queryByRole('dialog', { name: 'Calculator' })).toBeNull()                     // never covers the question by itself
+  fireEvent.click(screen.getByRole('button', { name: /Calculator/ }))
+  await screen.findByRole('dialog', { name: 'Calculator' })
 })
 
 it('after a Desmos question is answered, the tutor shows the steps for doing it on Desmos', async () => {

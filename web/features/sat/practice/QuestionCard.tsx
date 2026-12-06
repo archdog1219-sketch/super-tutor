@@ -67,9 +67,10 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
 export function clampGridIn(value: string): string {
   // The real answer box takes digits, one leading minus, . and /, and 5 characters (6 with the minus). Anything else is
   // refused as it is typed; a malformed answer like 1.2.3 is kept as typed and explained by gridInProblem, not rewritten.
-  const cleaned = value.replace(/[\u2212\u2013\u2014]/g, '-').replace(/[^0-9./\- ]/g, '').trim()
+  const cleaned = value.replace(/[\u2212\u2013\u2014]/g, '-').replace(/[^0-9./\- ]/g, '').replace(/\s+/g, ' ').trimStart()
   // A space inside is kept so "1 1/2" is shown and explained (no mixed numbers), not silently turned into 11/2.
-  if (/\S\s+\S/.test(cleaned)) return cleaned.slice(0, 8)
+  if (/\S\s\S/.test(cleaned.trimEnd()) || / $/.test(cleaned)) return cleaned.slice(0, 8)  // a trailing space is kept: the next key may make it "1 1"
+
   const negative = cleaned.startsWith('-')
   return (negative ? '-' : '') + (negative ? cleaned.slice(1) : cleaned).replace(/-/g, '').slice(0, 5)
 }
@@ -236,7 +237,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         disabled={disabled}
         onChange={event => {
           const next = clampGridIn(event.target.value)
-          const refused = next !== event.target.value.trim().replace(/[\u2212\u2013\u2014]/g, '-')
+          const refused = next !== event.target.value.replace(/\s+/g, ' ').trimStart().replace(/[\u2212\u2013\u2014]/g, '-')
           // the note stays until the box is cleared, so "1e5" turning into "15" is never silent
           if (refused) setGridNote('The answer box only takes digits, - . and /, and 5 characters (6 with a minus sign), like the real test.')
           else if (!next) setGridNote(null)
