@@ -112,6 +112,9 @@ def parse_set(text: str, *, limit: int, tool: str | None = "desmos", source: str
     return made
 
 
+_CHOICE_LABEL = re.compile(r"^\(?[A-Da-d][.):]\s+")
+
+
 def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
     if not isinstance(item, dict):
         return None
@@ -130,7 +133,8 @@ def _one(item: Any, tool: str | None, source: str) -> BankQuestion | None:
     if isinstance(choices, list) and len(choices) == 4 and all(isinstance(c, str) and c.strip() for c in choices):
         if answer.upper()[:1] not in "ABCD":
             return None
-        return BankQuestion(kind="mcq", choices=[Choice(label=l, text_latex=unwrap_money(c.strip())) for l, c in zip("ABCD", choices)], key=answer.upper()[:1], **common)
+        # the card draws its own A-D circles: a model's own "A. " or "(B) " in front would show twice
+        return BankQuestion(kind="mcq", choices=[Choice(label=l, text_latex=unwrap_money(_CHOICE_LABEL.sub("", c.strip(), count=1))) for l, c in zip("ABCD", choices)], key=answer.upper()[:1], **common)
     if choices is None and re.fullmatch(r"-?[0-9./]+", answer):
         return BankQuestion(kind="grid_in", key=answer, **common)
     return None

@@ -67,7 +67,9 @@ export function needsStack(stemWidth: number | null, choiceWidths: number[]): bo
 export function clampGridIn(value: string): string {
   // The real answer box takes digits, one leading minus, . and /, and 5 characters (6 with the minus). Anything else is
   // refused as it is typed; a malformed answer like 1.2.3 is kept as typed and explained by gridInProblem, not rewritten.
-  const cleaned = value.replace(/[\u2212\u2013\u2014]/g, '-').replace(/[^0-9./-]/g, '')
+  const cleaned = value.replace(/[\u2212\u2013\u2014]/g, '-').replace(/[^0-9./\- ]/g, '').trim()
+  // A space inside is kept so "1 1/2" is shown and explained (no mixed numbers), not silently turned into 11/2.
+  if (/\S\s+\S/.test(cleaned)) return cleaned.slice(0, 8)
   const negative = cleaned.startsWith('-')
   return (negative ? '-' : '') + (negative ? cleaned.slice(1) : cleaned).replace(/-/g, '').slice(0, 5)
 }
@@ -76,6 +78,7 @@ export function clampGridIn(value: string): string {
 export function gridInProblem(value: string): string | null {
   const v = value.trim()
   if (!v || /^-?(\d+\.?\d*|\.\d+|\d+\/\d+)$/.test(v)) return null
+  if (/\S\s+\S/.test(v)) return 'Mixed numbers like 1 1/2 are not accepted: write 3/2 or 1.5.'
   if ((v.match(/[./]/g) ?? []).length > 1) return 'Use one decimal point or one fraction bar, not both or two.'
   if (/\/$|^-?\//.test(v)) return 'Finish the fraction: a number on both sides of the /.'
   return 'Enter a number, a decimal or a fraction like 3/4.'
@@ -99,6 +102,15 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
   const [stemWidth, setStemWidth] = useState<number | null>(null)
   const [choiceWidths, setChoiceWidths] = useState<Record<string, number>>({})
   const body = useRef<HTMLDivElement>(null)
+  // The two panes need room: when the card is narrow (a window with the Tutor docked beside it) they stack instead.
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const el = body.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => setNarrow(el.clientWidth < 600))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
   const { clear, supported } = useHighlighter(highlightOn, body)
 
   // Save the work in progress a moment after each change, and the clock every few seconds, so a crash loses almost nothing.
@@ -129,7 +141,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
     setEliminated(prev => (prev.includes(label) ? prev.filter(l => l !== label) : [...prev, label]))
 
   const isImage = Boolean(question.image)
-  const stacked = isImage && needsStack(stemWidth, Object.values(choiceWidths))
+  const stacked = narrow || (isImage && needsStack(stemWidth, Object.values(choiceWidths)))
   const rowsFromPicture = isImage && Boolean(question.choice_images)
   const passage = question.passage_latex?.trim()
   const stem = <SatMath text={question.stem_latex} className="font-serif text-[17px] leading-[1.65]" />
@@ -224,7 +236,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
         disabled={disabled}
         onChange={event => {
           const next = clampGridIn(event.target.value)
-          const refused = next !== event.target.value.replace(/\s/g, '').replace(/[\u2212\u2013\u2014]/g, '-')
+          const refused = next !== event.target.value.trim().replace(/[\u2212\u2013\u2014]/g, '-')
           // the note stays until the box is cleared, so "1e5" turning into "15" is never silent
           if (refused) setGridNote('The answer box only takes digits, - . and /, and 5 characters (6 with a minus sign), like the real test.')
           else if (!next) setGridNote(null)
@@ -307,7 +319,7 @@ export function QuestionCard({ question, onSubmit, disabled = false, toolbarExtr
       </div>
 
       {/* Like the real test: the question on the left, the answers on the right, a line between. */}
-      <div ref={body} data-testid="split" className={`grid overflow-hidden rounded-lg border bg-[var(--card,transparent)] ${isImage ? (stacked ? 'grid-cols-1' : 'md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]') : 'md:grid-cols-2'}`}>
+      <div ref={body} data-testid="split" className={`grid overflow-hidden rounded-lg border bg-[var(--card,transparent)] ${stacked ? 'grid-cols-1' : isImage ? 'md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'md:grid-cols-2'}`}>
         {isImage ? (
           <>
             <div className="p-5">
