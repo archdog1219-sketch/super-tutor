@@ -58,3 +58,15 @@ def test_an_address_glued_after_another_is_still_scrubbed():
 
     for glued in ("a@b.com.c@d.com", "a@b.com-c@d.com", "ab@b.cd1@b.cd"):
         assert "@" not in scrub(glued), glued
+
+
+def test_three_glued_addresses_are_all_scrubbed_and_matching_stays_fast():
+    import time
+
+    from supertutor.privacy import scrub
+
+    for glued in ("a@b.com.c@d.com.e@f.com", "a@b.com-c@d.com-e@f.com", "a@b.com.a@b.com." * 50):
+        assert "@" not in scrub(glued), glued
+    start = time.time()
+    scrub("x" * 200000), scrub("a-" * 100000), scrub("a@b.cc" * 30000)
+    assert time.time() - start < 1.0
