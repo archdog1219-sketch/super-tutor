@@ -118,11 +118,15 @@ def lint_math(text: str) -> LintResult:
         return _MASK.format(len(saved) - 1)
 
     issues: list[str] = []
+    text = text.replace("\x00", "")   # the mask marker is a NUL: text carrying its own would be unmasked wrongly, or forever
     work = unwrap_money(text)
     money = work != text
     if money:
         issues.append("a dollar amount was written as math ($\\$35$); it is shown as plain text (\\$35)")
     for pattern in _PROTECTED:
+        closer = "\\]" if pattern.pattern.startswith("\\\\\\[") else "\\)" if pattern.pattern.startswith("\\\\\\(") else None
+        if closer and closer not in work:
+            continue   # an opener with no closer would rescan the whole text from every opener (quadratic)
         work = pattern.sub(mask, work)
     lines, fixed, rewrite = [], money, False
     for line in work.split("\n"):

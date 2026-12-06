@@ -689,3 +689,12 @@ def test_the_question_picture_stops_at_an_answer_line_that_starts_the_next_page(
     after = ([(760, 36, "Correct Answer: B"), (740, 36, "Rationale"), (724, 36, "Choice B is correct.")], "")
     pages = _first_page(_pages_pdf(tmp_path / "p.pdf", [first, after]))
     assert len(_pieces(pages, r"\n(Question)\r?\n", _ANSWER_LINE)) == 1   # nothing of page two
+
+
+def test_a_page_with_an_absurd_amount_of_text_is_refused_not_parsed():
+    import pytest
+
+    from supertutor.cbexport import parse_fields
+
+    with pytest.raises(ValueError, match="too long"):
+        parse_fields("Question ID: abc123\n" + "x\n" * 40000)
