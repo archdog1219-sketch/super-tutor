@@ -51,3 +51,10 @@ def test_scrub_is_fast_on_a_long_unbroken_run_and_still_finds_a_long_email():
     scrub("a-" * 50000)
     assert time.time() - start < 1.0
     assert scrub("write to " + "a" * 90 + "@example.com now") == f"write to {REMOVED} now"
+
+
+def test_an_address_glued_after_another_is_still_scrubbed():
+    from supertutor.privacy import REMOVED, scrub
+
+    for glued in ("a@b.com.c@d.com", "a@b.com-c@d.com", "ab@b.cd1@b.cd"):
+        assert "@" not in scrub(glued), glued

@@ -22,7 +22,11 @@ _PATTERNS = [
 
 def scrub(text: str) -> str:
     for pattern in _PATTERNS:
-        text = pattern.sub(REMOVED, text)
+        # a second pass finds an address glued straight after another match (the lookbehind keeps one pass linear)
+        for _ in range(3):
+            text, n = pattern.subn(REMOVED, text)
+            if not n:
+                break
     return text
 
 
