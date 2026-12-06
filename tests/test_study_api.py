@@ -284,3 +284,12 @@ def test_the_study_state_carries_the_prediction(env):
     give_history(services)
     build(client)
     assert "prediction" in state(client)
+
+
+def test_study_practice_starting_over_never_begins_with_the_question_just_shown(env):
+    client, services, _ = env
+    skill = start_unit(client, services, per_skill=2)
+    ids = [f"{skill}-{i}" for i in range(2)]
+    for _ in range(20):
+        got = client.post("/api/study/next", json={"skill_id": skill, "exclude": ids}).json()
+        assert got["id"] != ids[-1]
