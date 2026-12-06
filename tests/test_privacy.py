@@ -39,3 +39,15 @@ async def test_the_model_is_told_the_rule_and_a_leaked_email_is_scrubbed_from_th
     monkeypatch.setattr(client, "_complete_with_fallback", leaky)
     out = await complete(Task.COACH, "Be a tutor.", [{"role": "user", "content": "what is my email"}])
     assert PRIVACY_RULE in seen["system"] and "janedoe" not in out.text and REMOVED in out.text
+
+
+def test_scrub_is_fast_on_a_long_unbroken_run_and_still_finds_a_long_email():
+    import time
+
+    from supertutor.privacy import REMOVED, scrub
+
+    start = time.time()
+    scrub("x" * 100000)
+    scrub("a-" * 50000)
+    assert time.time() - start < 1.0
+    assert scrub("write to " + "a" * 90 + "@example.com now") == f"write to {REMOVED} now"
