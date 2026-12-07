@@ -34,17 +34,28 @@ class CoachStore:
     def __init__(self, db_path: Path):
         self._path = db_path
         with connect(db_path) as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS coach_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL)")
+            conn.execute("CREATE TABLE IF NOT EXISTS coach_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL, payload_json TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS ask_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, kind TEXT NOT NULL, question_id TEXT, skill_id TEXT, text TEXT)")
 
-    def add(self, role: str, text: str) -> None:
+    def add(self, role: str, text: str, kind: str = "text", payload: dict | None = None) -> None:
         with connect(self._path) as conn:
-            conn.execute("INSERT INTO coach_log (at, role, text) VALUES (?,?,?)", (time.time(), role, text))
+            conn.execute("INSERT INTO coach_log (at, role, kind, payload_json) VALUES (?,?,?,?)", (time.time(), role, kind, json.dumps(payload or {"text": text})))
 
     def log(self, limit: int = 60) -> list[dict]:
         with connect(self._path) as conn:
-            rows = conn.execute("SELECT role, text FROM coach_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-        return [{"role": r["role"], "text": r["text"]} for r in reversed(rows)]
+            rows = conn.execute("SELECT role, kind, payload_json FROM coach_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in reversed(rows):
+            payload = json.loads(r["payload_json"])
+            if r["role"] == "student":
+                out.append({"role": "student", "text": payload.get("text", "")})
+            else:
+                kind = r["kind"]
+                if kind == "text":
+                    out.append({"role": "tutor", "text": payload.get("text", "")})
+                else:
+                    out.append({"role": "tutor", "kind": kind, **payload})
+        return out
 
     def clear_log(self) -> None:
         with connect(self._path) as conn:
@@ -265,5 +276,5 @@ class Coach:
         changes = apply_actions(services, actions)
         if not reply:
             reply = "I've made the change." if changes else "I'm not sure what you mean. Ask me about your mistakes, your pace, or how fast your plan moves."
-        services.coach.add("tutor", reply)
+        services.coach.add("tutor", reply, kind="changes" if changes else "text", payload={"text": reply, "changes": changes} if changes else {"text": reply})
         return {"reply": reply, "changes": changes}

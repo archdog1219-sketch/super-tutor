@@ -378,7 +378,7 @@ export interface TimingReport {
   insights: string[]
 }
 export interface CoachState {
-  log: { role: 'student' | 'tutor'; text: string }[]
+  log: TutorMsg[]
   rules: { right: number; window: number; min_n: number; hard_min: number; summary: string; default: boolean }
 }
 
@@ -388,6 +388,16 @@ export interface TutorSet {
   count: number
   desmos: boolean
 }
+
+export type TutorMsg =
+  | { id: number; role: 'user'; text: string }
+  | { id: number; role: 'assistant'; kind: 'text' | 'explanation'; text: string; earlier?: boolean }
+  | { id: number; role: 'assistant'; kind: 'timing'; verdict: string; message: string; tip?: string | null }
+  | { id: number; role: 'assistant'; kind: 'official'; questionId: string; result: AnswerResult }
+  | { id: number; role: 'assistant'; kind: 'method'; text: string }
+  | { id: number; role: 'assistant'; kind: 'offer'; questionId: string; answer: string }
+  | { id: number; role: 'assistant'; kind: 'changes'; changes: string[] }
+  | { id: number; role: 'assistant'; kind: 'set'; set: TutorSet }
 export interface TutorReply {
   reply: string
   /** What the tutor changed, in words (plan rules, a new set). */

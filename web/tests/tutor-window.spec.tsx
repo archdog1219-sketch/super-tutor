@@ -207,7 +207,7 @@ it('a suggestion sends its message with one tap', async () => {
 })
 
 it('the saved conversation comes back when the window opens, and New chat clears it', async () => {
-  api.tutorLog.mockResolvedValue({ log: [{ role: 'student', text: 'Where am I slow?' }, { role: 'tutor', text: 'Geometry.' }] })
+  api.tutorLog.mockResolvedValue({ log: [{ role: 'student', kind: 'text', text: 'Where am I slow?' }, { role: 'tutor', kind: 'text', text: 'Geometry.' }] })
   render(<Screen />)
   await screen.findByText(/option A/)
   fireEvent.click(screen.getByRole('button', { name: 'Tutor' }))

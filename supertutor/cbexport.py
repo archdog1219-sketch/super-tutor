@@ -166,6 +166,32 @@ def _key_from_rationale(rationale: str, has_choices: bool) -> str:
     raise ValueError("the answer appears only inside an image, so it cannot be read")
 
 
+_ROMAN_MULTI = re.compile(r"(?:I{1,3}|IV|VI{0,3})\.\s")
+_ROMAN = re.compile(r"(?:I{1,3}|IV|VI{0,3})\.\s")   # "I. The median", "II. ..." - numbered statements
+
+
+def _split_roman_on_line(line: str) -> list[str]:
+    """A single line may contain multiple Roman statements glued together (e.g., 'I. The median II. The mean').
+    Split them into separate lines so they become separate paragraphs."""
+    parts = _ROMAN_MULTI.split(line)
+    if len(parts) <= 1:
+        return [line]
+    # _ROMAN_MULTI.split keeps the delimiters when using capturing groups; re-split with findall
+    matches = list(_ROMAN_MULTI.finditer(line))
+    if not matches:
+        return [line]
+    out = []
+    last_end = 0
+    for m in matches:
+        if m.start() > last_end:
+            out.append(line[last_end:m.start()].strip())
+        out.append(line[m.start():m.end() - 1].strip())  # the Roman numeral with its dot
+        last_end = m.end() - 1
+    if last_end < len(line):
+        out.append(line[last_end:].strip())
+    return [p for p in out if p]
+
+
 def _paragraphs(lines: list[str], tops: list[float | None]) -> list[str]:
     """Group wrapped lines into paragraphs using the vertical gap before each line."""
     gaps = [tops[i - 1] - tops[i] for i in range(1, len(lines)) if tops[i] is not None and tops[i - 1] is not None]
@@ -183,7 +209,7 @@ def _paragraphs(lines: list[str], tops: list[float | None]) -> list[str]:
     return [" ".join(p).strip() for p in out if p]
 
 
-_ROMAN = re.compile(r"(?:I{1,3}|IV|VI{0,3})\.\s")   # "I. The median", "II. ..." - numbered statements
+# _ROMAN is defined earlier with the end-of-line variant
 
 
 def split_passage(body: str, tops: list[float | None]) -> tuple[str | None, str]:

@@ -209,7 +209,11 @@ class Tutor:
             if not (changes or sets):
                 problems = []   # now the reply itself, so the saved chat keeps it
         services.coach.add("student", message)
-        services.coach.add("tutor", reply)
+        if sets:
+            for s in sets:
+                services.coach.add("tutor", "", kind="set", payload=s)
+        else:
+            services.coach.add("tutor", reply)
         return {"reply": reply, "changes": changes, "sets": sets, "problems": problems}
 
     # ---- problem sets --------------------------------------------------------------------------------------------
