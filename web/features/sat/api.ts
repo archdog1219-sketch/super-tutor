@@ -28,6 +28,7 @@ import type {
   CoachState,
   TutorReply,
   Prediction,
+  TutorMsg,
   StudyAnswerResult,
   StudyState,
   UsageTotals,
@@ -131,7 +132,7 @@ export const satApi = {
     call<{ text: string; model: string; hints_used: number; still_learning: boolean }>('/practice/hint', send('POST', body)),
   tutorChat: (body: { message: string; question_id?: string; answered?: boolean; explanation?: string; calculator?: string[] }) =>
     call<TutorReply>('/tutor/chat', send('POST', body)),
-  tutorLog: () => call<{ log: { role: 'student' | 'tutor'; text: string }[] }>('/tutor/log'),
+  tutorLog: () => call<{ log: TutorMsg[] }>('/tutor/log'),
   tutorClear: () => call<{ log: [] }>('/tutor/log', { method: 'DELETE' }),
   brain: () => call<BrainOverview>('/brain'),
   brainCourseNote: (title: string) => call<{ title: string; text: string }>(`/brain/course/${encodeURIComponent(title)}`),

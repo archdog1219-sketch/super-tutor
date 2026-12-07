@@ -64,7 +64,7 @@ async function hydrate() {
   try {
     const { log } = await satApi.tutorLog()
     if (log.length && state.messages.length === 0)
-      set({ messages: log.map(m => (m.role === 'student' ? { id: nextId++, role: 'user' as const, text: m.text } : { id: nextId++, role: 'assistant' as const, kind: 'text' as const, text: m.text })) })
+      set({ messages: log.map(m => ({ ...m, id: nextId++ })) })
   } catch {
     /* a fresh conversation is fine */
   }
