@@ -37,6 +37,7 @@ jobs:
             --collect-submodules uvicorn --collect-all pypdfium2 \
             --add-data "supertutor/seed${PATHSEP:-:}supertutor/seed" --add-data "supertutor/assets${PATHSEP:-:}supertutor/assets" \
             supertutor/__main__.py
+          python scripts/third_party_licenses.py
         env:
           PATHSEP: ${{ runner.os == 'Windows' && ';' || ':' }}
       - name: Build the installer

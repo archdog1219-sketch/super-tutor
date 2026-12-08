@@ -11,7 +11,9 @@ const web = path.join(here, '..', '..', 'web', 'out')
 if (!existsSync(path.join(stage, 'backend', 'super-tutor-server'))) throw new Error('Run PyInstaller first: stage/backend/super-tutor-server is missing.')
 if (!existsSync(path.join(web, 'index.html'))) throw new Error('Build the pages first: web/out is missing (cd web && npm run build).')
 
-rmSync(path.join(stage, 'webui'), { recursive: true, force: true })
+if (!existsSync(path.join(stage, 'legal', 'THIRD_PARTY_LICENSES.txt'))) throw new Error('Run python scripts/third_party_licenses.py first: installers must carry the license notices.')
+
+rmSync(path.join(stage, 'webui'),{ recursive: true, force: true })
 cpSync(web, path.join(stage, 'webui'), { recursive: true })
 
 rmSync(path.join(stage, 'seed'), { recursive: true, force: true })

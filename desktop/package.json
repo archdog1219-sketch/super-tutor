@@ -41,6 +41,10 @@
       {
         "from": "stage/seed",
         "to": "seed"
+      },
+      {
+        "from": "stage/legal",
+        "to": "legal"
       }
     ],
     "mac": {
