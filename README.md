@@ -21,12 +21,13 @@ own computer (Mac or Windows): no account, no website, nothing hosted.
 Download the installer for your computer from the [latest release](../../releases/latest) (Mac: Apple Silicon `arm64`
 or Intel `x64`; Windows: `x64`). Check the download against `SHA256SUMS.txt` on the same page if you like.
 
-The installers are not signed. On a Mac, macOS may say the app "is damaged" or "can't be checked": drag it to
-Applications, then run this once in Terminal and open it again:
+**First run on macOS:** macOS may say the app "is damaged" or "can't be checked" (unsigned). Fix:
 ```
 xattr -dr com.apple.quarantine "/Applications/Super Tutor.app"
 ```
-On Windows, choose **More info → Run anyway** on the SmartScreen warning.
+**First run on Windows:** SmartScreen may warn — choose **More info → Run anyway**.
+
+See [INSTALL.md](INSTALL.md) for detailed instructions, building from source, and troubleshooting.
 
 ## Run from source
 Needs Python 3.12 or newer and Node 22.
@@ -44,5 +45,12 @@ Making installers: push a `v*` tag; GitHub builds them and attaches them to a dr
 `python scripts/export-seed.py --db <your bank .db> --out seed-local`, then build with
 `SUPERTUTOR_PERSONAL_SEED=../seed-local node desktop/scripts/stage.mjs`. Keep that build to yourself: question banks from
 the College Board and other publishers are not yours to redistribute.
+
+## Documentation
+- [INSTALL.md](INSTALL.md) — Detailed install, build, troubleshooting
+- [PRIVACY.md](PRIVACY.md) — Privacy policy (local-first, no tracking)
+- [SECURITY.md](SECURITY.md) — Security model, key storage, reporting
+- [DISTRIBUTION.md](DISTRIBUTION.md) — Pre-release checklist for maintainers
+- [NOTICE](NOTICE) — Attribution and trademarks
 
 Not affiliated with or endorsed by the College Board. "SAT" is a registered trademark of the College Board. See NOTICE.
