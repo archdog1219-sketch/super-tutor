@@ -10,7 +10,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
-    setupFiles: ['./tests/setup/rendered.ts'],
+    setupFiles: ['./tests/setup/jsdom.ts'],
     include: ['tests/**/*.spec.ts', 'tests/**/*.spec.tsx'],
     clearMocks: true,
     restoreMocks: true,

@@ -1,14 +1,6 @@
 Super Tutor
 
-Super Tutor began as a private fork of HKUDS/DeepTutor (https://github.com/HKUDS/DeepTutor), which is licensed under
-the Apache License 2.0. The study logic, the AI provider layer and the local server in this repository were written
-for Super Tutor. Any file in this repository that is derived from DeepTutor keeps its original copyright notice and
-Apache-2.0 header, and is listed below.
+Super Tutor is not affiliated with, endorsed by, or sponsored by the College Board, DECA or MBA Research.
+"SAT" is a registered trademark of the College Board.
 
-Derived files:
-  web/tests/setup/rendered.ts  (test setup; from DeepTutor's web test setup, Copyright HKUDS/DeepTutor contributors,
-                                Apache License 2.0; modified for Super Tutor: clears localStorage between tests)
-
-Super Tutor is not affiliated with, endorsed by, or sponsored by the College Board, DECA, MBA Research, HKUDS or the
-DeepTutor project. "SAT" is a registered trademark of the College Board.
-
+The licenses of the third-party software the installers include are listed in THIRD_PARTY_LICENSES.txt inside the app.
