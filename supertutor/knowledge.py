@@ -66,41 +66,7 @@ def catalog() -> str:
     return "\n".join(lines)
 
 
-# ---- Course notes (from the SAT Obsidian vault, see NOTICE) --------------------------------------------------------------
-#: skill id -> vault note titles, most useful first. Only the first note(s) that fit the budget are sent.
-VAULT_MAP: dict[str, tuple[str, ...]] = {
-    "words-in-context": ("Reading Comprehension", "Red Flags and Guessing"),
-    "text-structure-and-purpose": ("Reading Comprehension", "Red Flags and Guessing"),
-    "cross-text-connections": ("Reading Comprehension", "Red Flags and Guessing"),
-    "central-ideas-and-details": ("Reading Comprehension", "Red Flags and Guessing"),
-    "command-of-evidence": ("Reading Comprehension", "Red Flags and Guessing"),
-    "inferences": ("Reading Comprehension", "Red Flags and Guessing"),
-    "boundaries": ("Grammar - Punctuation", "Grammar - Other Patterns"),
-    "form-structure-and-sense": ("Grammar - Verbs", "Grammar - Other Patterns"),
-    "rhetorical-synthesis": ("Bullet Points (Rhetorical Synthesis)",),
-    "transitions": ("Transitions",),
-    "linear-equations-in-one-variable": ("Single Variable Equations", "Number of Solutions", "Time Saving Hacks"),
-    "linear-functions": ("Functions", "Function Word Problems", "Regression"),
-    "linear-equations-in-two-variables": ("Function Word Problems", "Functions", "Regression"),
-    "systems-of-two-linear-equations-in-two-variables": ("Systems of Equations", "Number of Solutions", "Time Saving Hacks"),
-    "linear-inequalities-in-one-or-two-variables": ("Inequalities", "Function Word Problems"),
-    "nonlinear-functions": ("Functions", "Factoring", "Regression"),
-    "nonlinear-equations-in-one-variable-and-systems-of-equations-in-two-variables": ("Single Variable Equations", "Systems of Equations", "Factoring"),
-    "equivalent-expressions": ("Equivalent Expressions", "Factoring", "Isolation"),
-    "ratios-rates-proportional-relationships-and-units": ("Unit Conversion", "Percents"),
-    "percentages": ("Percents",),
-    "one-variable-data-distributions-and-measures-of-center-and-spread": ("Single Variable Data",),
-    "two-variable-data-models-and-scatterplots": ("Two Variable Data", "Regression"),
-    "probability-and-conditional-probability": ("Probability",),
-    "inference-from-sample-statistics-and-margin-of-error": ("Interpretation", "Single Variable Data"),
-    "evaluating-statistical-claims": ("Interpretation", "Generalization"),
-    "area-and-volume": ("Area and Volume",),
-    "lines-angles-and-triangles": ("Angles and Triangles", "Similar Shapes", "Proving Triangles"),
-    "right-triangles-and-trigonometry": ("Right Triangles", "Unit Circle"),
-    "circles": ("Circle Characteristics", "Circle Equations"),
-}
-
-#: How the tutor works with a student: the vault's "fix the process, not just the answer" method, in a few lines.
+#: How the tutor works with a student: "fix the process, not just the answer", in a few lines.
 METHOD = (
     "Teach the PROCESS, not just the answer: Target (what is asked) -> Tool (pick Desmos, algebra, or plugging in values -- whichever fits the question, "
     "or whichever the student asks for) -> Translate only if the tool you picked needs it (algebra does; reading a value straight off a Desmos graph "
@@ -109,7 +75,7 @@ METHOD = (
     "If the student solves it, or argues for an answer, a different way than this: judge THEIR method on its own terms, not by whether it matches this one. "
     "Actually work through their steps before you respond. If their logic is valid and lands on the correct answer, say plainly that it works and why, even "
     "if it is not the method you would have taught; never call a correct, valid method wrong, a lucky guess, or a coincidence just because it differs from "
-    "the official explanation or these course notes, which are one path among several, not the only correct one. Only after you find an actual error in "
+    "the official explanation, which is one path among several, not the only correct one. Only after you find an actual error in "
     "their reasoning (not merely a difference from this process) should you name the first step where it broke (missed trigger, wrong tool, setup, slip, "
     "misread, no pivot) and state a rule 'see X -> do Y'. "
     "Equation choices in a word problem: plug in a point from the story. Reading: predict before the choices; eliminate three with a word-level reason. "
@@ -118,24 +84,3 @@ METHOD = (
 )
 
 
-def _trim(text: str, limit: int) -> str:
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
-    return cut[: cut.rfind("\n\n")] if "\n\n" in cut[limit // 2:] else cut
-
-
-def vault_note(skill_id: str | None, limit: int = 2000) -> str:
-    """The course notes for one skill, within a character budget. Empty if the skill has none."""
-    from supertutor.vault_notes import NOTES
-
-    out: list[str] = []
-    used = 0
-    for title in VAULT_MAP.get(skill_id or "", ()):
-        body = NOTES.get(title)
-        if not body or used >= limit:
-            continue
-        piece = _trim(body, limit - used)
-        out.append(f"## {title}\n{piece}")
-        used += len(piece)
-    return "\n\n".join(out)

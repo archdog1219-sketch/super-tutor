@@ -121,12 +121,6 @@ class Tutor:
         lines = [f"On the student's screen (skill id {q.skill_id}, {SAT_PACK.skill(q.skill_id).name}, {q.difficulty or 'unrated'}):", _question_text(q)]
         if note:
             lines.append(f"About this kind of question: {note}")
-        course = knowledge.vault_note(q.skill_id)
-        if course:
-            lines.append(
-                f"Course notes for this kind of question (teach from these, but they are one way to solve it, not the only correct way; if the student "
-                f"uses a different approach, judge it on whether it is logically valid and reaches the right answer, not on whether it matches these notes):\n{course}"
-            )
         mine = self.services.brain.notes_for(q.skill_id)
         if mine:
             lines.append(mine)
