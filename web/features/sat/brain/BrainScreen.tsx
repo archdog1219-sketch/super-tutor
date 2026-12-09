@@ -2,10 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { SatApiError, satApi } from '../api'
-import { Markdown } from '@/components/Markdown'
 import type { BrainOverview } from '../types'
 
-type Tab = 'course' | 'mine' | 'memory'
+type Tab = 'mine' | 'memory'
 const message = (e: unknown) => (e instanceof SatApiError ? e.hint : (e as Error).message)
 const MAX_CHARS = 40000
 
@@ -19,12 +18,11 @@ export function cleanTranscript(name: string, text: string): string {
     .join(' ')
 }
 
-/** The tutor's second brain: the course notes it teaches from, notes you add, and what it remembers about you. */
+/** The tutor's second brain: notes you add, and what it remembers about you. */
 export function BrainScreen() {
   const [data, setData] = useState<BrainOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('course')
-  const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<Tab>('mine')
   const [open, setOpen] = useState<{ title: string; text: string } | null>(null)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -44,23 +42,11 @@ export function BrainScreen() {
   useEffect(load, [load])
 
   const skillName = useMemo(() => new Map((data?.skills ?? []).map(s => [s.id, s.name])), [data])
-  const folders = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const out = new Map<string, NonNullable<typeof data>['course']>()
-    for (const n of data?.course ?? []) {
-      if (q && !n.title.toLowerCase().includes(q)) continue
-      out.set(n.folder, [...(out.get(n.folder) ?? []), n])
-    }
-    return [...out.entries()]
-  }, [data, query])
 
-  const view = async (kind: 'course' | 'mine', key: string) => {
+  const view = async (id: string) => {
     try {
-      if (kind === 'course') setOpen(await satApi.brainCourseNote(key))
-      else {
-        const n = await satApi.brainNote(key)
-        setOpen({ title: n.title, text: n.body })
-      }
+      const n = await satApi.brainNote(id)
+      setOpen({ title: n.title, text: n.body })
     } catch (e) {
       setError(message(e))
     }
@@ -139,46 +125,9 @@ export function BrainScreen() {
       ) : (
         <>
           <div role="tablist" aria-label="Tutor brain" className="flex flex-wrap gap-2">
-            {tabBtn('course', `Course notes (${data.course.length})`)}
             {tabBtn('mine', `My notes (${data.mine.length})`)}
             {tabBtn('memory', 'What it remembers')}
           </div>
-
-          {tab === 'course' && (
-            <div className="grid gap-4 md:grid-cols-[18rem_1fr]">
-              <div className="space-y-3">
-                <input aria-label="Search course notes" placeholder="Search notes" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded border bg-[var(--card)] px-3 py-1.5 text-sm" />
-                {folders.map(([folder, notes]) => (
-                  <section key={folder} aria-label={folder}>
-                    <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--muted-foreground)]">{folder}</h2>
-                    <ul>
-                      {notes.map(n => (
-                        <li key={n.title}>
-                          <button type="button" onClick={() => void view('course', n.title)} className={`w-full rounded px-2 py-1 text-left text-sm hover:bg-black/5 ${open?.title === n.title ? 'font-semibold' : ''}`}>
-                            {n.title}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-              <article aria-label="Note" className="min-h-[12rem] rounded-xl border bg-[var(--card)] p-5">
-                {open ? (
-                  <>
-                    <h2 className="mb-2 text-lg font-semibold">{open.title}</h2>
-                    <Markdown text={open.text} className="text-[15px]" />
-                    {(() => {
-                      const used = data.course.find(n => n.title === open.title)?.skills ?? []
-                      return used.length > 0 ? <p className="mt-4 text-xs text-[var(--muted-foreground)]">Used when you work on: {used.map(s => skillName.get(s) ?? s).join(', ')}</p> : null
-                    })()}
-                  </>
-                ) : (
-                  <p className="text-sm text-[var(--muted-foreground)]">Pick a note to read it. These are the notes the tutor teaches from when a question of that kind is on your screen.</p>
-                )}
-              </article>
-            </div>
-          )}
 
           {tab === 'mine' && (
             <div className="grid gap-4 md:grid-cols-2">
@@ -221,7 +170,7 @@ export function BrainScreen() {
                 {data.mine.length === 0 && <p className="text-sm text-[var(--muted-foreground)]">Nothing added yet.</p>}
                 {data.mine.map(n => (
                   <div key={n.id} className="flex items-center gap-2 rounded-xl border bg-[var(--card)] px-4 py-2">
-                    <button type="button" onClick={() => void view('mine', n.id)} className="flex-1 text-left text-sm">
+                    <button type="button" onClick={() => void view(n.id)} className="flex-1 text-left text-sm">
                       <b>{n.title}</b>
                       <span className="block text-xs text-[var(--muted-foreground)]">{n.skill_ids.length ? n.skill_ids.map(id => skillName.get(id) ?? id).join(', ') : 'No skill picked, so the tutor will not use it yet'} · {n.chars.toLocaleString()} characters</span>
                     </button>

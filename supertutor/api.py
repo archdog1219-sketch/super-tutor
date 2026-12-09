@@ -1408,19 +1408,11 @@ class YoutubeBody(BaseModel):
 
 @router.get("/brain")
 async def brain_overview(services: SatServices = Services):
-    """Everything the tutor knows: the built-in course notes, notes the student added, and what it remembers about them."""
+    """Everything the tutor knows: notes the student added, and what it remembers about them."""
     return {
-        "course": brainmod.course_index(), "mine": services.brain.list(), "memory": brainmod.memory(services, snapshot(services)),
+        "mine": services.brain.list(), "memory": brainmod.memory(services, snapshot(services)),
         "skills": [{"id": s.id, "name": s.name} for s in SAT_PACK.skills()],
     }
-
-
-@router.get("/brain/course/{title}")
-async def brain_course_note(title: str):
-    from supertutor.vault_notes import NOTES
-    if title not in NOTES:
-        raise _error(404, "unknown_note", "That course note doesn't exist.")
-    return {"title": title, "text": NOTES[title]}
 
 
 @router.get("/brain/notes/{note_id}")

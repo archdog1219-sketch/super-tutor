@@ -408,7 +408,6 @@ export interface TutorReply {
 }
 
 export type BrainOverview = {
-  course: { title: string; folder: string; chars: number; skills: string[] }[]
   mine: { id: string; title: string; skill_ids: string[]; source: string; added_at: number; chars: number }[]
   skills: { id: string; name: string }[]
   memory: {

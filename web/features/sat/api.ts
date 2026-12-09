@@ -135,7 +135,6 @@ export const satApi = {
   tutorLog: () => call<{ log: TutorMsg[] }>('/tutor/log'),
   tutorClear: () => call<{ log: [] }>('/tutor/log', { method: 'DELETE' }),
   brain: () => call<BrainOverview>('/brain'),
-  brainCourseNote: (title: string) => call<{ title: string; text: string }>(`/brain/course/${encodeURIComponent(title)}`),
   brainNote: (id: string) => call<{ id: string; title: string; body: string; skill_ids: string[] }>(`/brain/notes/${encodeURIComponent(id)}`),
   brainAdd: (body: { title: string; body: string; skill_ids?: string[]; source?: string }) => call<{ id: string }>('/brain/notes', send('POST', body)),
   brainYoutube: (body: { url: string; skill_ids: string[]; title?: string }) => call<{ id: string }>('/brain/youtube', send('POST', body)),

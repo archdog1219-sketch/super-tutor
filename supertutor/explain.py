@@ -14,7 +14,6 @@ from supertutor.bank import BankQuestion
 from supertutor.db import connect
 from supertutor.explain_base import BASE_SYSTEM
 from supertutor.grading import grade
-from supertutor.knowledge import vault_note
 from supertutor.desmos import DESMOS_GUIDE, calculator_note
 from supertutor.mathlint import lint_math
 from supertutor.llm import Task
@@ -251,9 +250,7 @@ class ExplanationService:
             f"{self._prompt(q, None, with_key=False)}\n{leaning}{calculator_note(calculator or [])}\n"
             f"{'Conversation so far:' + chr(10) + talk + chr(10) + chr(10) if talk else ''}Student: {message}\nTutor:"
         )
-        course = vault_note(q.skill_id, 1500)
-        course_block = f"\nCourse notes for this kind of question (teach the method from these; never use them to reveal this question's answer):\n{course}" if course else ""
-        course_block += f"\n{extra_notes}" if extra_notes else ""
+        course_block = f"\n{extra_notes}" if extra_notes else ""
         hint_rules = f"{HINT_SYSTEM}\nThese hint rules come first: anything below about explaining an answer does not apply here."
         done = await self._llm(Task.HINT, f"{hint_rules}\n{style_system(style)}{course_block}{chr(10) + DESMOS_GUIDE if math else ''}", [{"role": "user", "content": prompt}], images=images)
         text = hint_fallback(q) if reveals_answer(done.text, q) else done.text

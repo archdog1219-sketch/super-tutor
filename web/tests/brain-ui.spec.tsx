@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ brain: vi.fn(), brainCourseNote: vi.fn(), brainNote: vi.fn(), brainAdd: vi.fn(), brainDelete: vi.fn(), brainYoutube: vi.fn() }))
+const api = vi.hoisted(() => ({ brain: vi.fn(), brainNote: vi.fn(), brainAdd: vi.fn(), brainDelete: vi.fn(), brainYoutube: vi.fn() }))
 vi.mock('@/features/sat/api', async () => {
   const actual = await vi.importActual<typeof import('@/features/sat/api')>('@/features/sat/api')
   return { ...actual, satApi: { ...actual.satApi, ...api } }
@@ -10,7 +10,6 @@ vi.mock('@/features/sat/api', async () => {
 import { BrainScreen, cleanTranscript } from '@/features/sat/brain/BrainScreen'
 
 const overview = () => ({
-  course: [{ title: 'Percents', folder: 'Non-Desmos', chars: 100, skills: ['percentages'] }, { title: 'Regression', folder: 'Desmos', chars: 90, skills: [] }],
   mine: [{ id: 'n1', title: 'My video', skill_ids: [], source: 'file', added_at: 1, chars: 12 }],
   skills: [{ id: 'percentages', name: 'Percentages' }],
   memory: { answers: 10, accuracy: 0.7, weakest: [{ skill: 'Percentages', answers: 5, accuracy: 0.4 }], strongest: [], why_you_miss: {}, plan: { now: null, instructions: null }, asked_most: [{ skill: 'Percentages', times: 3 }], recent_questions: [], chat_messages: 4, sets: [], added_notes: [] },
@@ -21,16 +20,11 @@ beforeEach(() => {
   api.brain.mockResolvedValue(overview())
 })
 
-it('lists course notes by folder, searches, and opens one with the skills that use it', async () => {
-  api.brainCourseNote.mockResolvedValue({ title: 'Percents', text: 'Start times decimal = end' })
+it('opens one of your notes', async () => {
+  api.brainNote.mockResolvedValue({ id: 'n1', title: 'My video', body: 'Start times decimal = end', skill_ids: [] })
   render(<BrainScreen />)
-  await screen.findByRole('button', { name: 'Percents' })
-  fireEvent.change(screen.getByLabelText('Search course notes'), { target: { value: 'reg' } })
-  expect(screen.queryByRole('button', { name: 'Percents' })).toBeNull()
-  fireEvent.change(screen.getByLabelText('Search course notes'), { target: { value: '' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Percents' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^My video/ }))
   await screen.findByText(/Start times decimal/)
-  expect(screen.getByText(/Used when you work on: Percentages/)).toBeInTheDocument()
 })
 
 it('saves an added note and shows what the tutor remembers', async () => {

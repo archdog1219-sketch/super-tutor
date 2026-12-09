@@ -31,8 +31,7 @@ Fine to build and use yourself. The course notes question below must be settled 
 - Documentation: INSTALL.md, PRIVACY.md and DISTRIBUTION.md corrected and committed.
 
 ## Blockers
-- [ ] Course notes: `supertutor/vault_notes.py` summarizes James Lu's "The 1550 Formula" course through a third
-  party's MIT-licensed vault, which may not cover Lu's material. Get permission or remove it.
+- [x] Third-party course notes: removed from the app and from all git history.
 
 ## Before tagging
 - Pick the version (0.1.0 now).
