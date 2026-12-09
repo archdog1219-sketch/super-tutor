@@ -5,4 +5,4 @@ c2d10dea16cc966cb51a6fe30a33690816b0f384:tests/test_llm_secrets.py:generic-api-k
 c2d10dea16cc966cb51a6fe30a33690816b0f384:tests/test_llm_secrets.py:generic-api-key:56
 c2d10dea16cc966cb51a6fe30a33690816b0f384:tests/test_llm_providers.py:generic-api-key:12
 c2d10dea16cc966cb51a6fe30a33690816b0f384:tests/test_server.py:generic-api-key:63
-c164b50642a4702b7d6ff22105c97d256f0327aa:web/tests/helper-settings.spec.tsx:generic-api-key:26
+cc90c3ee0f002f953307c2c776c54462485b56f5:web/tests/helper-settings.spec.tsx:generic-api-key:26
