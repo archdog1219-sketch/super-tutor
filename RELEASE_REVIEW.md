@@ -2,9 +2,9 @@
 
 Reviewed 2026-12-08, code at `d62b5fc` on `main`. Unfinished tutor tools were moved to branch `wip/tutor-app-tools`.
 
-## Recommendation: NOT READY for public release
+## Recommendation: READY to tag once the "Before tagging" steps are done
 
-Fine to build and use yourself. The course notes question below must be settled before others download it.
+Updated 2026-12-18: the course notes blocker is cleared (removed from the app and git history). Tests re-run: 597 backend, 232 frontend pass.
 
 ## Security: PASS
 - Secrets: gitleaks and the repo's pre-publish check found nothing (the 11 trufflehog hits are test function names).
@@ -18,7 +18,7 @@ Fine to build and use yourself. The course notes question below must be settled 
 - License notices: FIXED. The app now carries LICENSE, NOTICE and THIRD_PARTY_LICENSES.txt in `Resources/legal`.
   Five MIT web packages publish no license file and are listed by name and license only.
 - Copyrighted content: no College Board records in any commit; only the starter set ships; screenshots show original
-  questions. The course notes question below is open.
+  questions. Course notes: removed.
 - Privacy policy: PASS after rewrite. There is no in-app export button; the policy now says to copy the data folder.
 - Trademark disclaimer: PASS.
 
