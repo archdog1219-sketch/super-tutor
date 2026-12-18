@@ -112,6 +112,7 @@ def test_the_calculator_key_is_kept_in_the_secret_store_and_can_be_removed(keyed
     assert client.put("/api/desmos/key", json={"key": fake}).json()["set"] is True
     assert client.get("/api/desmos/config").json() == {"key": fake} and store.get("desmos") == fake
     assert client.put("/api/desmos/key", json={"key": "short"}).status_code == 422
+    assert client.put("/api/desmos/key", json={"key": "<script>alert(1)</script>"}).status_code == 422
     assert client.delete("/api/desmos/key").json()["set"] is False and client.get("/api/desmos/config").json() == {"key": None}
 
 

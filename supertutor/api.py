@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, field_validator
+from pypdf.errors import PyPdfError
 
 from supertutor import profile as sat_profile
 from supertutor.attempts import Attempt, Seconds
@@ -279,6 +280,8 @@ async def bank_import_preview(
             )
         except (LlmUnavailable, DeepNotConfirmed) as exc:
             raise _model_errors(exc) from exc
+        except PyPdfError as exc:
+            raise _error(422, "unreadable_pdf", "That file isn't a readable PDF. Export it again and retry.") from exc
     return {
         "questions": [q.model_dump() for q in preview.questions],
         "problems": preview.problems,
@@ -1306,7 +1309,7 @@ async def usage(services: SatServices = Services):
 # ---- Desmos --------------------------------------------------------------
 
 class DesmosKey(BaseModel):
-    key: str
+    key: str = Field(pattern=r"^[A-Za-z0-9_-]{8,128}$")  # same shape the calculator frame accepts; nothing else is ever stored
 
 
 @router.get("/desmos/config")

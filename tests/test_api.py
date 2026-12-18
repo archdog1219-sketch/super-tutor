@@ -136,6 +136,12 @@ def test_bank_import_preview_and_commit(env, monkeypatch):
     assert committed == {"inserted": 1} and client.get("/api/bank/counts").json() == {"linear-functions": 1}
 
 
+def test_a_broken_pdf_is_a_clean_422_not_a_server_error(env):
+    client, *_ = env
+    r = client.post("/api/bank/import/preview", files={"file": ("bank.pdf", b"%PDF-1.4\n1 0 obj<<", "application/pdf")})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "unreadable_pdf"
+
+
 def test_usage_starts_empty(env):
     client, *_ = env
     assert client.get("/api/usage").json() == {}
