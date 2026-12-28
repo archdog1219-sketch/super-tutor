@@ -16,9 +16,9 @@ python3 - "$report" <<'PY' || fail=1
 import json,sys
 try: f=json.load(open(sys.argv[1])) or []
 except Exception: print('no gitleaks report'); sys.exit(1)
-ok=lambda p: False  # reviewed fake keys are listed in .gitleaksignore; everything else blocks
+ok=lambda p: False  # reviewed fake keys are allowed in .gitleaks.toml; everything else blocks
 bad=sorted({(x['RuleID'],x['File']) for x in f if not ok(x['File'])})
-print(f"{len(f)} findings not in .gitleaksignore")
+print(f"{len(f)} findings (fake test keys are allowed by .gitleaks.toml)")
 print("outside tests:", bad or "none")
 sys.exit(1 if bad else 0)
 PY

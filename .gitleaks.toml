@@ -1,0 +1,10 @@
+# Reviewed: the only "keys" gitleaks finds are obvious fakes in test fixtures. Allowed by shape and place, not by commit hash
+# (hashes change whenever history is rewritten or more branches are fetched). A real key anywhere else still fails the release check.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "fake keys used by the tests"
+condition = "AND"
+paths = ['''^tests/''', '''^web/tests/''']
+regexes = ['''sk-(test|env)-1234567890[a-z]*''']

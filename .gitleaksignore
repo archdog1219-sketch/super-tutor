@@ -1,8 +1,0 @@
-# Known fake keys in test fixtures (reviewed). Anything else gitleaks finds blocks a release.
-2d72df953329d161be9bb9296f2ecb9d7467b533:web/tests/provider-settings.spec.tsx:generic-api-key:16
-bb08702a840a08d61ee0a3093e82545ed3601385:tests/test_llm_api.py:generic-api-key:15
-bb08702a840a08d61ee0a3093e82545ed3601385:tests/test_llm_secrets.py:generic-api-key:26
-bb08702a840a08d61ee0a3093e82545ed3601385:tests/test_llm_secrets.py:generic-api-key:56
-bb08702a840a08d61ee0a3093e82545ed3601385:tests/test_llm_providers.py:generic-api-key:12
-bb08702a840a08d61ee0a3093e82545ed3601385:tests/test_server.py:generic-api-key:63
-0cfb4c443a4e7e1b3a56adc0834ddd77e5c919d3:web/tests/helper-settings.spec.tsx:generic-api-key:26
